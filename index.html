@@ -52,12 +52,45 @@
         <div class="tools">
           <button id="flip">Flip</button>
           <button id="top">Top view</button>
+        </div>
+        <div class="tools">
+          <button id="photo-open">Photo</button>
           <button id="settings-open">Settings</button>
         </div>
         <button id="new" class="primary">New game</button>
       </aside>
       <button id="panel-toggle" aria-controls="panel" aria-expanded="false">Menu</button>
     </main>
+
+    <section id="photo" aria-label="Photo" hidden>
+      <div id="photo-frame"></div>
+      <form id="photo-bar">
+        <label>Shape
+          <select id="photo-shape">
+            <option value="screen">Screen</option>
+            <option value="1.7778">Wide 16:9</option>
+            <option value="1.5">Classic 3:2</option>
+            <option value="1">Square</option>
+            <option value="0.8">Portrait 4:5</option>
+            <option value="0.5625">Tall 9:16</option>
+          </select>
+        </label>
+        <label>Size
+          <select id="photo-size">
+            <option value="2">2 megapixels</option>
+            <option value="8">8 megapixels</option>
+          </select>
+        </label>
+        <label>Background
+          <select id="photo-backdrop"></select>
+        </label>
+        <div class="actions">
+          <button type="button" id="photo-close">Done</button>
+          <button class="primary" id="photo-save">Save image</button>
+        </div>
+        <p id="photo-note" role="status"></p>
+      </form>
+    </section>
 
     <dialog id="new-game" aria-labelledby="new-game-title">
       <form method="dialog">

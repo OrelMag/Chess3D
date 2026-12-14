@@ -31,10 +31,11 @@ export class Table {
     this.stage = stage
     this.listen()
     const loop = () => {
+      requestAnimationFrame(loop)
+      if (stage.exposing) return // nothing moves while the shutter is open
       const now = performance.now()
       const busy = pieces.update(now) || this.drag !== null
       stage.tick(now, busy)
-      requestAnimationFrame(loop)
     }
     requestAnimationFrame(loop)
   }
@@ -74,7 +75,19 @@ export class Table {
     this.marks = m
     this.paint()
   }
+  /** Photo mode shows the bare board and leaves the pieces alone. */
+  pose(on: boolean) {
+    this.posing = on
+    this.selected = null
+    this.paint()
+    this.stage.pose(on)
+  }
+  private posing = false
   private paint() {
+    if (this.posing) {
+      if (this.board.mark({})) this.stage.disturb(false)
+      return
+    }
     const targets = this.selected ? this.hand.movesFrom(this.selected).map((m) => ({ square: m.to, capture: m.isCapture() || m.isEnPassant() })) : []
     if (this.board.mark({ ...this.marks, selected: this.selected, targets })) this.stage.disturb(false)
   }

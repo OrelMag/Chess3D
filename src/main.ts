@@ -204,7 +204,7 @@ function finish() {
   thinking = null
   const r = game.result!
   if (r.winner && r.reason !== 'time') table.topple(other(r.winner))
-  openPanel(true)
+  if (!posing) openPanel(true)
 }
 
 // ---- advice ---------------------------------------------------------------------
@@ -493,14 +493,74 @@ const backdrop = (): BackdropName => (isBackdrop(prefs.backdrop) ? prefs.backdro
 for (const [value, { name }] of Object.entries(BACKDROPS)) {
   const label = document.createElement('label')
   const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'backdrop', value, checked: value === backdrop() })
-  input.onchange = () => {
-    prefs.backdrop = value
-    savePrefs()
-    setBackdrop(backdrop())
-  }
+  input.onchange = () => pickBackdrop(value)
   label.append(input, Object.assign(document.createElement('span'), { textContent: name }))
   $('backdrops').append(label)
+  $('photo-backdrop').append(new Option(name, value))
 }
+/** Settings and photo mode offer the same choice. */
+function pickBackdrop(value: string) {
+  prefs.backdrop = value
+  savePrefs()
+  document.querySelector<HTMLInputElement>(`input[name="backdrop"][value="${value}"]`)!.checked = true
+  setBackdrop(backdrop())
+}
+
+// ---- photo mode -------------------------------------------------------------------
+let posing = false
+const select = (id: string) => $<HTMLSelectElement>(id)
+const PHOTO_HELP = matchMedia('(pointer: coarse)').matches ? 'Drag to turn, pinch to come closer, move two fingers to shift.' : 'Drag to turn, scroll to come closer, drag with the right button to shift.'
+const shape = () => (select('photo-shape').value === 'screen' ? innerWidth / innerHeight : Number(select('photo-shape').value))
+function showFrame() {
+  $('photo').style.setProperty('--shape', String(shape()))
+  $('photo-frame').classList.toggle('whole', select('photo-shape').value === 'screen')
+}
+function openPhoto(on: boolean) {
+  if (table.stage.exposing) return
+  posing = on
+  $('photo').hidden = !on
+  $('app').hidden = on
+  openPanel(false)
+  table.pose(on)
+  if (!on) return button('photo-open').focus()
+  select('photo-backdrop').value = backdrop()
+  $('photo-note').textContent = PHOTO_HELP
+  showFrame()
+  button('photo-save').focus()
+}
+async function savePhoto() {
+  if (table.stage.exposing) return
+  const controls = document.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('#photo-bar button, #photo-bar select')
+  const note = $('photo-note')
+  controls.forEach((c) => (c.disabled = true))
+  table.stage.controls.enabled = false
+  $('photo-frame').hidden = true
+  try {
+    const picture = await table.stage.photograph(shape(), Number(select('photo-size').value) * 1e6, (f) => (note.textContent = `Exposing… ${Math.round(f * 100)}%`))
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(picture), download: `staunton-move-${game.ply}.png` })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+    note.textContent = 'Saved to your downloads.'
+  } catch (e) {
+    console.error(e)
+    note.textContent = 'The image could not be made. Try the smaller size.'
+  } finally {
+    controls.forEach((c) => (c.disabled = false))
+    table.stage.controls.enabled = true
+    $('photo-frame').hidden = false
+  }
+}
+button('photo-open').onclick = () => openPhoto(true)
+button('photo-close').onclick = () => openPhoto(false)
+select('photo-shape').onchange = showFrame
+select('photo-backdrop').onchange = () => pickBackdrop(select('photo-backdrop').value)
+$('photo-bar').addEventListener('submit', (e) => {
+  e.preventDefault()
+  void savePhoto()
+})
+addEventListener('resize', () => posing && showFrame())
+addEventListener('keydown', (e) => e.key === 'Escape' && posing && openPhoto(false))
+
 const copy = (id: string, text: () => string) => {
   const b = button(id)
   const label = b.textContent
@@ -533,7 +593,7 @@ async function open() {
   try {
     table = await Table.open(
       $<HTMLCanvasElement>('scene'),
-      { movesFrom: (s) => (started && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
+      { movesFrom: (s) => (started && !posing && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
       timbers(),
       (f) => loading.style.setProperty('--done', String(f)),
     )

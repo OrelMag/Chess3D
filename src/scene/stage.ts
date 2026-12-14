@@ -29,6 +29,7 @@ import {
   PMREMGenerator,
   Scene,
   ShaderMaterial,
+  Spherical,
   SRGBColorSpace,
   Vector2,
   Vector3,
@@ -50,6 +51,8 @@ const FADE_OUT = 160
 const ABOVE = new Plane(new Vector3(0, 1, 0), 0)
 /** lens radius as a share of the viewing distance */
 const LENS = 0.0024
+/** samples in a photograph */
+const EXPOSURE = 256
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 
 const halton = (i: number, base: number) => {
@@ -130,6 +133,10 @@ export class Stage {
   private glide: { from: Vector3; to: Vector3; start: number; length: number } | null = null
   private shadowsStale = true
   readonly modest: boolean
+  /** photo mode: the camera roams freely and keeps the player's framing */
+  private posing: { position: Vector3; aspect: number } | null = null
+  /** size of the photograph being taken, in pixels */
+  private film: { w: number; h: number } | null = null
   /** CSS pixels at the right covered by the panel; the board is centred in the rest */
   inset: () => number = () => 0
 
@@ -271,10 +278,10 @@ export class Stage {
 
   resize() {
     const canvas = this.renderer.domElement
-    const { clientWidth: w, clientHeight: h } = canvas
+    const { w, h } = this.film ?? { w: canvas.clientWidth, h: canvas.clientHeight }
     if (!w || !h) return
     const before = this.camera.aspect
-    this.renderer.setPixelRatio(this.scale)
+    this.renderer.setPixelRatio(this.film ? 1 : this.scale)
     this.renderer.setSize(w, h, false)
     const size = this.renderer.getDrawingBufferSize(new Vector2())
     this.frame.setSize(size.x, size.y)
@@ -283,7 +290,7 @@ export class Stage {
     this.camera.aspect = w / h
     this.aim(0, 0)
     this.develop.uniforms.aspect.value = w / h
-    if (Math.abs(before - this.camera.aspect) > 0.15) {
+    if (!this.posing && Math.abs(before - this.camera.aspect) > 0.15) {
       const polar = this.controls.getPolarAngle()
       this.place(new Vector3(this.fit(polar), polar, this.controls.getAzimuthalAngle()))
     }
@@ -294,7 +301,8 @@ export class Stage {
   /** Points the film: shifted for the panel, and by a fraction of a pixel (dx, dy). */
   private aim(dx: number, dy: number) {
     const { x: w, y: h } = this.renderer.getDrawingBufferSize(new Vector2())
-    this.camera.setViewOffset(w, h, (this.inset() / 2) * this.renderer.getPixelRatio() + dx, dy, w, h)
+    const inset = this.posing ? 0 : this.inset()
+    this.camera.setViewOffset(w, h, (inset / 2) * this.renderer.getPixelRatio() + dx, dy, w, h)
   }
 
   private pass(material: ShaderMaterial, target: WebGLRenderTarget | null) {
@@ -403,8 +411,76 @@ export class Stage {
     this.last = now
   }
 
+  /** Enters or leaves photo mode.  Leaving puts the camera back where it was. */
+  pose(on: boolean) {
+    if (on === !!this.posing) return
+    const { controls, camera } = this
+    this.glide = null
+    if (on) this.posing = { position: camera.position.clone(), aspect: camera.aspect }
+    else {
+      const { position, aspect } = this.posing!
+      controls.target.set(0, 0, 0)
+      camera.position.copy(position)
+      this.posing = null
+      if (Math.abs(aspect - camera.aspect) > 0.15) {
+        const { theta, phi } = new Spherical().setFromVector3(position)
+        camera.position.setFromSphericalCoords(this.fit(phi), phi, theta)
+      }
+    }
+    controls.enablePan = on
+    controls.minDistance = on ? 2.5 : 7
+    controls.update()
+    this.resize()
+  }
+
+  /** Takes a photograph of the given shape (width over height) and about `pixels` pixels. */
+  async photograph(shape: number, pixels: number, progress: (share: number) => void): Promise<Blob> {
+    const { camera, renderer } = this
+    const { aspect, fov } = camera
+    const w = 2 * Math.round(Math.sqrt(pixels * shape) / 2)
+    const h = 2 * Math.round(w / shape / 2)
+    this.glide = null
+    this.film = { w, h }
+    // the frame on the screen is the largest of this shape that fits, so a wider one sees less height
+    if (shape > aspect) camera.fov = (2 * Math.atan((Math.tan((fov * Math.PI) / 360) * aspect) / shape) * 180) / Math.PI
+    // averaging smooths the edges; multisampling would only cost memory
+    const { samples } = this.frame
+    const multisample = (n: number) => {
+      this.frame.dispose()
+      this.frame.samples = n
+    }
+    try {
+      multisample(0)
+      this.resize()
+      this.shadowsStale = true
+      while (this.samples <= EXPOSURE) {
+        await new Promise(requestAnimationFrame)
+        for (let i = 0; i < 2; i++) this.shoot(performance.now())
+        progress(Math.min(1, this.samples / EXPOSURE))
+      }
+      // read before the browser clears the canvas
+      return await new Promise<Blob>((done, fail) => renderer.domElement.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be read'))), 'image/png'))
+    } finally {
+      multisample(samples)
+      this.film = null
+      camera.fov = fov
+      this.resize()
+    }
+  }
+  get exposing(): boolean {
+    return this.film !== null
+  }
+
   /** One display frame. `busy` says the pieces are moving. */
   tick(now: number, busy: boolean) {
+    if (this.film) return
+    if (this.posing) {
+      const { target } = this.controls
+      const { x, y, z } = target
+      // stay near the board and above it
+      target.set(Math.max(-6, Math.min(6, x)), Math.max(0, Math.min(1.6, y)), Math.max(-6, Math.min(6, z)))
+      this.camera.position.add(new Vector3().subVectors(target, new Vector3(x, y, z)))
+    }
     if (this.glide) {
       const t = Math.min(1, (now - this.glide.start) / this.glide.length)
       const k = t * t * (3 - 2 * t)

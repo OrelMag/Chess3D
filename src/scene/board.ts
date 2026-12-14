@@ -199,12 +199,14 @@ export class Board {
         mirrorMap: this.mirror.map,
         mirrorMatrix: this.mirror.matrix,
         mirrorOn: this.mirror.on,
+        plainColour: this.plain.colour,
+        plainOn: this.plain.on,
       })
       s.vertexShader = PLACE_VERTEX(s.vertexShader)
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\n' + occlusionGLSL,
+          '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, plainOn;\nuniform vec3 plainColour;\n' + occlusionGLSL,
         )
         .replace(
           '#include <map_fragment>',
@@ -236,6 +238,9 @@ export class Board {
             vec4 sharp = textureLod(mirrorMap, mp.xy / mp.w, 1.0), soft = textureLod(mirrorMap, mp.xy / mp.w, 3.0);
             float nv = saturate(dot(geometryNormal, geometryViewDir));
             vec3 F = F_Schlick(material.clearcoatF0, material.clearcoatF90, nv);
+            // a low view meets the background in the lacquer, not the window of a room that is not there
+            clearcoatSpecularIndirect = mix(clearcoatSpecularIndirect, clearcoatSpecularIndirect * 0.12 + plainColour * F, plainOn);
+            reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, reflectedLight.indirectSpecular * 0.12 + plainColour * F * 0.35, plainOn);
             clearcoatSpecularIndirect = clearcoatSpecularIndirect * (1.0 - sharp.a) + sharp.rgb * F;
             reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - soft.a) + soft.rgb * F * 0.35;
           }
