@@ -56,4 +56,4 @@ In a watched game (`settings.watch`) both sides are artificial: `playerElo` is t
 - A moving frame must match the still picture, or shadows jump at every move. With a still camera only changed pixels may differ.
 - `.shots/` is git-ignored scratch space.
 - The site lives under `/Chess3D/`, so asset paths must be relative. Git Bash rewrites arguments such as `/Chess3D/`; set `MSYS_NO_PATHCONV=1`.
-- If publishing fails with `No artifacts named "github-pages"`, GitHub had not listed the upload yet. Start a new run (`gh workflow run pages.yml --ref main`) instead of re-running the failed one.
+- If publishing fails with `No artifacts named "github-pages"`, GitHub had not listed the upload yet (the workflow waits for that, so it should be rare). Start a new run (`gh workflow run pages.yml --ref main`) instead of re-running the failed one.
