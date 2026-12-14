@@ -137,8 +137,32 @@ body {
 #moves li > :first-child {
   color: var(--soft);
 }
+#moves button {
+  justify-self: start;
+  padding: 0 4px;
+  margin-left: -4px;
+  background: none;
+  font-size: inherit;
+  text-align: left;
+}
+#moves button:hover {
+  background: rgb(242 230 211 / 0.15);
+}
 #moves .now {
   color: var(--brass);
+}
+#moves b {
+  font-weight: 600;
+  margin-left: 2px;
+}
+#moves .inaccuracy b {
+  color: #d9c36a;
+}
+#moves .mistake b {
+  color: #e8974a;
+}
+#moves .blunder b {
+  color: #f0705a;
 }
 #moves:empty::before {
   content: 'Moves appear here.';
@@ -532,6 +556,14 @@ a {
   #moves {
     height: 148px;
     flex: none;
+  }
+  /* looking back through a game: a strip that leaves the board in sight */
+  .past #panel {
+    left: max(16px, env(safe-area-inset-left));
+    width: auto;
+  }
+  .past #panel > :not(#steps, #evaluation, #advice, #reviewing) {
+    display: none;
   }
   #panel-toggle {
     display: block;

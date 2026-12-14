@@ -23,6 +23,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | --- | --- |
 | `src/main.ts` | Page logic: dialogs, turns, clocks on screen, preferences (`localStorage` keys `staunton.prefs`, `staunton.game`) |
 | `src/game.ts` | Rules, clocks and results around chess.js. No DOM, no pixels |
+| `src/review.ts` | Goes over a finished game with Stockfish and judges moves by lost winning chances. No DOM |
 | `src/engine/opponent.ts` | Chooses a move: samples Maia-3, reweighs with Stockfish from 1900 up, Stockfish alone at `ENGINE_LEVEL` |
 | `src/engine/{maia,maia.worker,encoding}.ts` | Maia-3 in a worker through onnxruntime-web |
 | `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, carrying the last picture over while something moves (`follow`), photographs (`pose`, `photograph`) |
@@ -34,6 +35,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `tools/maia` | Quantising, checking and self-play of the network |
 
 In a watched game (`settings.watch`) both sides are artificial: `playerElo` is the level of `player` (always White) and `elo` is Black's. Use `game.eloOf(color)`.
+
+While the player looks back, `viewed` in `main.ts` is the half-move on the board. Draw from `position()`, not `game.chess`.
 
 ## Pieces
 

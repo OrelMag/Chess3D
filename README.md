@@ -7,6 +7,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 ![The set in boxwood and ebony](docs/set.jpg)
 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
+- Step back through the moves on the board, even during a game. When it is over, have it reviewed: mistakes are marked, better moves shown, and Maia says how many players of your level would have done the same.
 - Watch AI against AI: set a level for each side, then pause or speed up the game.
 - Choose the wood: ebony, rosewood, walnut, padauk or stained red for Black, boxwood, antique boxwood or maple for White, and one of four boards. New or worn by years of play, with knights facing the opponent or their own king.
 - Choose the background: the room, pitch black, or a plain studio colour.

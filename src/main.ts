@@ -2,12 +2,14 @@ import { Maia } from './engine/maia'
 import { describeLevel, ELO_STEP, ENGINE_LEVEL, MAX_HUMAN_ELO, MIN_ELO } from './engine/levels'
 import { choose, thinkingTime, type Minds } from './engine/opponent'
 import { browserStockfish, isMate, mateIn } from './engine/stockfish'
+import { Chess, type Move } from 'chess.js'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardName } from './scene/board'
 import { SIZE } from './scene/layout'
 import { Table } from './scene/table'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
+import { reviewGame, SIGN, tally, type Fault, type Review } from './review'
 import { knock, setSound, wakeSound } from './sound'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -80,6 +82,10 @@ let paused = false
 /** no engine answered, and the opponent waits for another try */
 let stuck = false
 let hurried = false
+/** half-moves on the board while the player looks back through the game; null shows the game as it stands */
+let viewed: number | null = null
+/** the better move is on the board in place of the one that was played */
+let improving = false
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -87,12 +93,121 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true })
   })
 
+// ---- looking back ---------------------------------------------------------------
+/** The position on the board, which is an older one while the player looks back. */
+function position(): Chess {
+  if (viewed === null) return game.chess
+  const c = new Chess()
+  for (const m of game.history.slice(0, improving ? viewed - 1 : viewed)) c.move(m.san)
+  const fault = improving && faultAt(viewed)
+  if (fault) c.move(fault.better.san)
+  return c
+}
+const shown = () => viewed ?? game.ply
+function look(ply: number, better = false) {
+  if (!started) return
+  const before = shown()
+  const to = Math.max(0, Math.min(game.ply, ply))
+  improving = better && !!faultAt(to)
+  viewed = to === game.ply && !improving ? null : to
+  const c = position()
+  const last = c.history({ verbose: true }).at(-1)
+  // one step back is the last move undone, so the same piece makes the way back
+  const undone: Move | undefined = to === before - 1 ? game.history[to] : undefined
+  table.arrange(c, true, undone ? undone.to : last?.from)
+  const r = game.result
+  if (viewed === null && r?.winner && r.reason !== 'time') table.topple(other(r.winner))
+  explain()
+  sync()
+}
+/** Leaves the past, because the game went on or came to its end. */
+function present(): boolean {
+  const past = viewed !== null
+  viewed = null
+  improving = false
+  return past
+}
+
+// ---- review ---------------------------------------------------------------------
+let review: Review | null = null
+let reviewing: AbortController | null = null
+const faultAt = (ply: number): Fault | undefined => review?.faults.find((f) => f.ply === ply)
+/** the player's own mistakes, or everybody's in a watched game */
+const lessons = () => (review?.faults ?? []).filter((f) => game.settings.watch || f.by === game.settings.player)
+function forgetReview() {
+  reviewing?.abort()
+  reviewing = review = null
+}
+async function startReview() {
+  if (!game.result || reviewing || review) return
+  const mine = game
+  const control = (reviewing = new AbortController())
+  showReview()
+  try {
+    const done = await reviewGame(
+      mine.history,
+      mine.result,
+      (fen, o) => adviser.search(fen, o),
+      (share) => !control.signal.aborted && (button('review').textContent = `Reviewing… ${Math.round(share * 100)}%`),
+      control.signal,
+    )
+    if (control.signal.aborted || !done) return
+    review = done
+  } catch (e) {
+    if (control.signal.aborted) return
+    console.error(e)
+    say('The game could not be reviewed. Check the connection, then try again.')
+    return
+  } finally {
+    if (reviewing === control) reviewing = null
+    showReview()
+  }
+  const [w, b] = (['w', 'b'] as const).map((c) => tally(review!.faults, c))
+  const { watch, player } = game.settings
+  say(watch ? `White: ${w}. Black: ${b}.` : `You: ${player === 'w' ? w : b}. Opponent: ${player === 'w' ? b : w}.`)
+  evaluated.ply = -1
+  sync()
+}
+function showReview() {
+  const fault = faultAt(shown())
+  $('reviewing').hidden = !game.result || game.ply < 2 || (!!review && !fault && !lessons().length)
+  button('review').hidden = !!review
+  button('review').disabled = !!reviewing
+  if (!reviewing) button('review').textContent = 'Review game'
+  button('better').hidden = !fault
+  button('better').textContent = improving ? 'Show played' : 'Show better'
+  button('better').setAttribute('aria-pressed', String(improving))
+  button('next-fault').hidden = !lessons().length
+}
+const LOSS = { inaccuracy: 'gives a little away', mistake: 'is a mistake', blunder: 'is a blunder' }
+/** Says what was wrong with the move on show, and how many people would have played it too. */
+function explain() {
+  const ply = shown()
+  const fault = faultAt(ply)
+  if (!fault) return say(null)
+  const text = `${fault.san} ${LOSS[fault.verdict]}. Better is ${fault.better.san}.`
+  say(text)
+  const elo = game.eloOf(fault.by)
+  if (elo >= ENGINE_LEVEL || maia.state !== 'ready') return
+  const asked = review
+  maia.predict(fault.fen, elo, Math.min(game.eloOf(other(fault.by)), MAX_HUMAN_ELO)).then(
+    ({ policy }) => {
+      if (review !== asked || shown() !== ply) return
+      const share = policy.find((c) => c.uci === fault.uci)?.p ?? 0
+      say(`${text} ${share < 0.01 ? `Hardly anyone rated ${elo} plays it.` : `About ${Math.round(share * 100)}% of players rated ${elo} play it too.`}`)
+    },
+    () => undefined, // the sentence above is enough without it
+  )
+}
+
 // ---- the game -------------------------------------------------------------------
 function begin(settings: Settings) {
   thinking?.abort()
   thinking = null // or the new game would wait for the old one's answer
   game = new Game(settings)
   started = true
+  present()
+  forgetReview()
   despair = { w: 0, b: 0 }
   paused = stuck = false
   side = settings.player
@@ -112,6 +227,7 @@ function perform(uci: string, animate = true) {
     return finish()
   }
   const move = game.play(uci)
+  present()
   table.arrange(game.chess, animate, move.from)
   say(null)
   sync()
@@ -225,6 +341,10 @@ function finish() {
   thinking?.abort()
   thinking = null
   const r = game.result!
+  if (present()) {
+    table.arrange(game.chess)
+    sync()
+  }
   if (r.winner && r.reason !== 'time') table.topple(other(r.winner))
   if (!posing) openPanel(true)
 }
@@ -235,19 +355,25 @@ function evaluate() {
   evaluating?.abort()
   $('evaluation').hidden = !prefs.evaluation
   if (!prefs.evaluation || !started) return
-  if (game.result) return showScore(game.result.winner === null ? 0 : game.result.winner === 'w' ? 1e5 : -1e5, outcomeScore(game.result))
+  const past = viewed !== null
+  const known = !improving && past ? review?.scores[viewed!] : undefined
+  if (known !== undefined) return showScore(known, scoreLabel(known))
+  if (game.result && !past) return showScore(game.result.winner === null ? 0 : game.result.winner === 'w' ? 1e5 : -1e5, outcomeScore(game.result))
   const control = (evaluating = new AbortController())
-  const sign = game.turn === 'w' ? 1 : -1
+  const chess = position()
+  if (chess.isGameOver()) return showScore(chess.isCheckmate() ? (chess.turn() === 'w' ? -1e5 : 1e5) : 0, chess.isCheckmate() ? '#' : '0.0')
+  const sign = chess.turn() === 'w' ? 1 : -1
   const show = (score: number) => {
     if (control.signal.aborted) return
     const s = score * sign
-    showScore(s, isMate(s) ? `M${Math.abs(mateIn(s))}` : `${s > 0 ? '+' : s < 0 ? '−' : ''}${Math.abs(s / 100).toFixed(1)}`)
+    showScore(s, scoreLabel(s))
   }
   adviser
-    .search(game.chess.fen(), { movetime: 700, signal: control.signal, onUpdate: ([l]) => l.depth > 7 && show(l.score) })
+    .search(chess.fen(), { movetime: 700, signal: control.signal, onUpdate: ([l]) => l.depth > 7 && show(l.score) })
     .then(([l]) => l && show(l.score))
     .catch(() => undefined)
 }
+const scoreLabel = (s: number) => (isMate(s) ? `M${Math.abs(mateIn(s))}` : `${s > 0 ? '+' : s < 0 ? '−' : ''}${Math.abs(s / 100).toFixed(1)}`)
 const outcomeScore = (r: Result) => (r.winner === null ? '½–½' : r.winner === 'w' ? '1–0' : '0–1')
 function showScore(cp: number, label: string) {
   document.querySelector<HTMLElement>('.bar i')!.style.transform = `scaleX(${1 / (1 + Math.exp(-0.0037 * cp))})`
@@ -280,8 +406,9 @@ function say(text: string | null) {
   $('advice').hidden = !text
 }
 function refreshMarks() {
-  const last = game.history.at(-1)
-  const check = game.chess.inCheck() && !game.result ? game.chess.findPiece({ type: 'k', color: game.turn })[0] : null
+  const c = position()
+  const last = c.history({ verbose: true }).at(-1)
+  const check = c.inCheck() && (viewed !== null || !game.result) ? c.findPiece({ type: 'k', color: c.turn() })[0] : null
   table.mark({ last: last && [last.from, last.to], check })
 }
 const formatClock = (ms: number) => {
@@ -346,20 +473,45 @@ function sync() {
   list.replaceChildren()
   for (let i = 0; i < history.length; i += 2) {
     const li = document.createElement('li')
-    for (const text of [`${i / 2 + 1}.`, history[i].san, history[i + 1]?.san ?? '']) li.append(Object.assign(document.createElement('span'), { textContent: text }))
-    if (i + 2 >= history.length) li.children[history[i + 1] ? 2 : 1].className = 'now'
+    li.append(Object.assign(document.createElement('span'), { textContent: `${i / 2 + 1}.` }))
+    for (const ply of [i + 1, i + 2]) {
+      const move = history[ply - 1]
+      if (!move) continue
+      const b = Object.assign(document.createElement('button'), { textContent: move.san, tabIndex: -1 })
+      b.dataset.ply = String(ply)
+      const fault = faultAt(ply)
+      if (fault) {
+        b.classList.add(fault.verdict)
+        b.title = fault.verdict
+        b.append(Object.assign(document.createElement('b'), { textContent: SIGN[fault.verdict] }))
+      }
+      if (ply === shown()) {
+        b.classList.add('now')
+        b.setAttribute('aria-current', 'true')
+      }
+      li.append(b)
+    }
     list.append(li)
   }
-  list.scrollTop = list.scrollHeight
+  const now = list.querySelector<HTMLElement>('.now')
+  // only the list scrolls, not the panel around it
+  list.scrollTop = viewed === null ? list.scrollHeight : now ? now.offsetTop - list.offsetTop - list.clientHeight / 2 : 0
+  $('steps').hidden = !history.length
+  $('app').classList.toggle('past', viewed !== null)
+  button('first').disabled = button('earlier').disabled = shown() === 0
+  button('later').disabled = button('latest').disabled = viewed === null
+  showReview()
 
-  button('hint').disabled = !started || !game.playersTurn
+  $('typed').hidden = watch || !!game.result
+  button('hint').disabled = !started || !game.playersTurn || viewed !== null
   button('back').disabled = !started || !game.canTakeBack
   button('resign').disabled = !started || !!game.result || game.ply < 1
-  $<HTMLInputElement>('typed-move').disabled = !started || !game.playersTurn
+  $<HTMLInputElement>('typed-move').disabled = !started || !game.playersTurn || viewed !== null
   refreshMarks()
   write('staunton.game', started ? game.save() : null)
-  if (game.ply !== evaluated.ply || game !== evaluated.game) {
-    evaluated = { game, ply: game.ply }
+  const ply = improving ? shown() - 0.5 : shown()
+  if (ply !== evaluated.ply || game !== evaluated.game) {
+    evaluated = { game, ply }
     evaluate()
   }
 }
@@ -443,6 +595,8 @@ button('back').onclick = () => {
   thinking = null
   despair = { w: 0, b: 0 }
   stuck = false
+  present()
+  forgetReview()
   game.takeBack()
   announced = null
   say(null)
@@ -455,6 +609,29 @@ button('resign').onclick = () => {
   sync()
   finish()
 }
+$('moves').onclick = (e) => {
+  const ply = (e.target as HTMLElement).closest('button')?.dataset.ply
+  if (ply) look(Number(ply))
+}
+button('first').onclick = () => look(0)
+button('earlier').onclick = () => look(shown() - 1)
+button('later').onclick = () => look(shown() + 1)
+button('latest').onclick = () => look(game.ply)
+button('review').onclick = () => void startReview()
+button('better').onclick = () => look(shown(), !improving)
+button('next-fault').onclick = () => {
+  const all = lessons()
+  // from the end of the game it starts again with the first one
+  look((all.find((f) => f.ply > shown()) ?? all[0]).ply)
+}
+addEventListener('keydown', (e) => {
+  if (posing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
+  if ((e.target as HTMLElement).closest?.('input, select, textarea')) return
+  const to = { ArrowLeft: shown() - 1, ArrowRight: shown() + 1, Home: 0, End: game.ply }[e.key]
+  if (to === undefined) return
+  e.preventDefault()
+  look(to)
+})
 button('answer').onclick = () => {
   say(null)
   void reply()
@@ -657,7 +834,7 @@ async function open() {
   try {
     table = await Table.open(
       $<HTMLCanvasElement>('scene'),
-      { movesFrom: (s) => (started && !posing && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
+      { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
       timbers(),
       veneers(),
       (f) => loading.style.setProperty('--done', String(f)),

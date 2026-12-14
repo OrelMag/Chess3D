@@ -30,12 +30,23 @@
       </section>
 
       <aside id="panel" aria-label="Game">
-        <ol id="moves" aria-label="Moves" tabindex="0"></ol>
+        <ol id="moves" aria-label="Moves. Arrow keys step through the game." tabindex="0"></ol>
+        <div id="steps" class="tools">
+          <button id="first" aria-label="Start of the game">«</button>
+          <button id="earlier" aria-label="Back one move">‹</button>
+          <button id="later" aria-label="Forward one move">›</button>
+          <button id="latest" aria-label="Latest position">»</button>
+        </div>
         <div id="evaluation" hidden>
           <div class="bar"><i></i></div>
           <span></span>
         </div>
         <p id="advice" role="status" hidden></p>
+        <div id="reviewing" class="tools" hidden>
+          <button id="review">Review game</button>
+          <button id="better" aria-pressed="false" hidden>Show better</button>
+          <button id="next-fault" hidden>Next mistake</button>
+        </div>
         <button id="answer" hidden>Try again</button>
         <div id="maia-trouble" role="status" hidden>
           <p id="maia-reason"></p>
