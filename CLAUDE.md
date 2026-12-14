@@ -32,6 +32,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/rooms.ts` | The rooms and the key light each one brings. A room is downloaded when it is first chosen |
 | `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS` |
+| `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |
 | `tools/pieces` | Python sculpting of `public/models/staunton.glb` |
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
 | `tools/maia` | Quantising, checking and self-play of the network |
