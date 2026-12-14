@@ -133,7 +133,8 @@ export class Game {
   }
   get canTakeBack(): boolean {
     const first = this.settings.player === 'w' ? 0 : 1
-    return this.ply > first
+    // a fallen flag stays down: there is no time left to play on with
+    return this.ply > first && this.result?.reason !== 'time'
   }
 
   pgn(): string {

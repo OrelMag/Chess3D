@@ -46,7 +46,10 @@ const write = (key: string, value: unknown) => {
 }
 const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
 const savePrefs = () => write('staunton.prefs', prefs)
-const timbers = () => prefs.set.split('/') as [TimberName, TimberName]
+const timbers = (): [TimberName, TimberName] => {
+  const [white, black] = prefs.set.split('/')
+  return [white === 'antique' ? white : 'boxwood', black === 'rosewood' ? black : 'ebony']
+}
 
 // ---- state ----------------------------------------------------------------------
 const maia = new Maia()
@@ -71,6 +74,8 @@ let thinking: AbortController | null = null
 let despair: Record<Color, number> = { w: 0, b: 0 }
 /** a watched game can be paused and hurried */
 let paused = false
+/** no engine answered, and the opponent waits for another try */
+let stuck = false
 let hurried = false
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -86,17 +91,23 @@ function begin(settings: Settings) {
   game = new Game(settings)
   started = true
   despair = { w: 0, b: 0 }
-  paused = false
+  paused = stuck = false
   side = settings.player
   say(null)
   table.arrange(game.chess)
   table.mark({})
-  table.stage.view(side, 'seat', performance.now())
+  lookFrom(false)
   sync()
   void reply()
 }
 
 function perform(uci: string, animate = true) {
+  if (game.tick()) {
+    // the flag fell just before the move
+    table.arrange(game.chess)
+    sync()
+    return finish()
+  }
   const move = game.play(uci)
   table.arrange(game.chess, animate, move.from)
   say(null)
@@ -134,6 +145,7 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
 /** Lets the opponent think and move, if it is their turn. */
 async function reply() {
   if (!started || game.result || game.playersTurn || thinking || paused) return
+  stuck = false
   const mine = game
   const control = (thinking = new AbortController())
   const { signal } = control
@@ -165,7 +177,8 @@ async function reply() {
     if (signal.aborted || game !== mine || mine.result) return
     console.error(e)
     if (watch) setPaused(true)
-    say(watch ? 'No move was found. Press Resume to try again.' : 'The opponent could not find a move. Take back or start a new game.')
+    else stuck = true
+    say(watch ? 'No engine could be loaded. Check the connection, then press Resume.' : 'No engine could be loaded, so your opponent cannot move. Check the connection, then try again.')
   } finally {
     if (thinking === control) thinking = null
     if (game === mine) sync()
@@ -201,7 +214,11 @@ const outcome = (r: Result): string => {
   }
 }
 
+/** the game whose end has been announced */
+let announced: Game | null = null
 function finish() {
+  announced = game
+  if (dialog('promotion').open) dialog('promotion').close('')
   thinking?.abort()
   thinking = null
   const r = game.result!
@@ -298,6 +315,7 @@ function mindOf(who: Color): string {
   let state = ''
   if (started && !game.result && game.turn === who) {
     if (paused) return 'Paused'
+    if (stuck) return 'Not answering'
     const arriving = elo < ENGINE_LEVEL && maia.state === 'loading'
     state = !arriving ? 'Thinking…' : maia.progress < 1 ? `On the way: ${Math.round(maia.progress * 100)}% downloaded` : 'Sitting down…'
   } else if (maia.state === 'failed' && elo < ENGINE_LEVEL) state = 'Stockfish is standing in at this rating.'
@@ -308,7 +326,8 @@ function showMaia() {
   showRival()
   const { watch, elo, playerElo } = game.settings
   const needed = elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL)
-  $('maia-trouble').hidden = !(started && needed && maia.state === 'failed')
+  $('maia-trouble').hidden = !(started && needed && maia.state === 'failed') || stuck
+  button('answer').hidden = !stuck
   $('maia-reason').textContent = `Maia could not be loaded (${maia.reason}). Stockfish plays at the chosen rating until it is.`
 }
 function sync() {
@@ -420,7 +439,9 @@ button('back').onclick = () => {
   thinking?.abort()
   thinking = null
   despair = { w: 0, b: 0 }
+  stuck = false
   game.takeBack()
+  announced = null
   say(null)
   table.arrange(game.chess)
   sync()
@@ -430,6 +451,10 @@ button('resign').onclick = () => {
   game.finish({ winner: other(game.settings.player), reason: 'resignation' })
   sync()
   finish()
+}
+button('answer').onclick = () => {
+  say(null)
+  void reply()
 }
 button('pause').onclick = () => {
   setPaused(!paused)
@@ -443,14 +468,15 @@ button('pace').onclick = () => {
 button('flip').onclick = () => {
   side = other(side)
   showRival()
-  table.stage.view(side, above ? 'top' : 'seat', performance.now())
+  lookFrom(above)
 }
 let above = false
-button('top').onclick = () => {
-  above = !above
+function lookFrom(top: boolean) {
+  above = top
   button('top').textContent = above ? 'Seat view' : 'Top view'
   table.stage.view(side, above ? 'top' : 'seat', performance.now())
 }
+button('top').onclick = () => lookFrom(!above)
 button('panel-toggle').onclick = () => openPanel(!$('panel').classList.contains('open'))
 button('settings-open').onclick = () => dialog('settings').showModal()
 
@@ -604,8 +630,9 @@ maia.onchange = showMaia
 button('maia-retry').onclick = () => void maia.load(true).catch(() => undefined)
 addEventListener('online', () => maia.state === 'failed' && void maia.load(true).catch(() => undefined))
 setInterval(() => {
-  if (!game.clock || game.result) return
-  if (game.tick()) {
+  // the flag can also fall while a move is made or the game is saved
+  if (!game.clock || announced === game) return
+  if (game.tick() || game.result) {
     thinking?.abort()
     thinking = null
     sync()

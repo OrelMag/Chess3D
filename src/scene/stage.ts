@@ -241,21 +241,35 @@ export class Stage {
     this.controls.addEventListener('start', () => (this.glide = null))
     new ResizeObserver(() => this.resize()).observe(canvas)
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
-    canvas.addEventListener('webglcontextrestored', () => ((this.shadowsStale = true), this.refresh()))
+    // sleep or a driver update can wipe the graphics memory: what was drawn into it must be drawn again
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.shadowsStale = true
+      this.shown = this.base = this.rest = null
+      this.light.shadow.map?.dispose()
+      this.light.shadow.map = null
+      this.lightRoom()
+      this.refresh()
+    })
   }
 
   setRoom(hdr: Texture) {
     hdr.mapping = EquirectangularReflectionMapping
-    const pmrem = new PMREMGenerator(this.renderer)
-    this.scene.environment = pmrem.fromEquirectangular(hdr).texture
-    pmrem.dispose()
     this.scene.background = this.room = hdr
+    this.lightRoom()
     this.scene.backgroundBlurriness = 0.045
     this.scene.backgroundIntensity = 0.5
     this.scene.environmentIntensity = 0.55
     // turn the room so that its tall window stands where the key light comes from
     const turn = Math.PI * 0.25 - Math.atan2(this.sunAt.z, this.sunAt.x)
     this.scene.environmentRotation.y = this.scene.backgroundRotation.y = turn
+  }
+
+  /** Works out the light that the room throws on the set. */
+  private lightRoom() {
+    if (!this.room) return
+    const pmrem = new PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromEquirectangular(this.room).texture
+    pmrem.dispose()
   }
 
   setBoard(board: Board) {

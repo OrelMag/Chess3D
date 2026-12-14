@@ -41,40 +41,63 @@ export interface UciPort {
   postMessage(line: string): void
   onmessage: ((e: MessageEvent) => void) | null
   onerror?: ((e: ErrorEvent) => void) | null
+  terminate?(): void
 }
+
+/** An engine that says nothing for this long has died, in milliseconds. */
+const SILENCE = 20_000
 
 export class Stockfish {
   private port?: UciPort
   private queue: Promise<unknown> = Promise.resolve()
   private listener: (line: string) => void = () => {}
+  private get revivable() {
+    return this.port === undefined
+  }
   private fail: (e: Error) => void = () => {}
 
-  constructor(private open: () => UciPort) {}
+  /** `prepare` fetches what the engine needs, because the engine itself does not say when that fails. */
+  constructor(
+    private open: () => UciPort,
+    private prepare: () => Promise<void> = async () => {},
+  ) {}
 
   private async boot() {
     if (this.port) return
+    await this.prepare()
     const port = (this.port = this.open())
     port.onmessage = (e) => {
       for (const line of String(e.data).split('\n')) this.listener(line)
     }
-    port.onerror = () => {
-      this.port = undefined
-      this.fail(new Error('Stockfish stopped'))
-    }
+    port.onerror = () => this.drop(port)
     await this.ask('uci', 'uciok')
     port.postMessage('setoption name Hash value 32')
   }
 
+  /** Gives up on an engine; the next search starts another. */
+  private drop(port: UciPort) {
+    if (this.port !== port) return
+    this.port = undefined
+    port.terminate?.()
+    this.fail(new Error('Stockfish stopped'))
+  }
+  private watchdog(limit = SILENCE) {
+    const port = this.port!
+    const timer = setTimeout(() => this.drop(port), limit)
+    return () => clearTimeout(timer)
+  }
+
   private ask(command: string, until: string): Promise<void> {
-    return new Promise((resolve, reject) => {
+    const heard = this.watchdog()
+    return new Promise<void>((resolve, reject) => {
       this.fail = reject
       this.listener = (l) => l.startsWith(until) && resolve()
       this.port!.postMessage(command)
-    })
+    }).finally(heard)
   }
 
   search(fen: string, o: SearchOptions): Promise<Line[]> {
-    const run = async () => {
+    const once = async () => {
       if (o.signal?.aborted) return []
       await this.boot()
       const port = this.port!
@@ -82,9 +105,11 @@ export class Stockfish {
       port.postMessage(`setoption name UCI_LimitStrength value ${o.elo ? 'true' : 'false'}`)
       if (o.elo) port.postMessage(`setoption name UCI_Elo value ${Math.round(Math.min(3190, Math.max(1320, o.elo)))}`)
       await this.ask('isready', 'readyok')
+      if (o.signal?.aborted) return []
       const lines: Line[] = []
       const stop = () => port.postMessage('stop')
       o.signal?.addEventListener('abort', stop, { once: true })
+      const heard = this.watchdog((o.movetime ?? 0) + 2 * SILENCE)
       try {
         return await new Promise<Line[]>((resolve, reject) => {
           this.fail = reject
@@ -108,14 +133,45 @@ export class Stockfish {
           port.postMessage(`go${limit}${o.only ? ` searchmoves ${o.only.join(' ')}` : ''}`)
         })
       } finally {
+        heard()
         o.signal?.removeEventListener('abort', stop)
       }
     }
+    // an engine that died is replaced once before the search counts as failed
+    const run = () => once().catch((e) => (o.signal?.aborted || !this.revivable ? Promise.reject(e) : once()))
     const result = this.queue.then(run, run)
     this.queue = result.catch(() => undefined)
     return result
   }
 }
 
+/** Downloads the engine ahead of the worker, which then finds it in the browser's cache. Shared by all engines. */
+let fetched: Promise<void> | undefined
+let failedAt = -Infinity
+async function fetchEngine() {
+  const get = async (file: string, again: boolean) => {
+    const r = await fetch(import.meta.env.BASE_URL + file, again ? { cache: 'reload' } : undefined)
+    if (!r.ok) throw new Error(`engine request failed (${r.status})`)
+    await r.arrayBuffer()
+  }
+  for (let attempt = 0; ; attempt++)
+    try {
+      await Promise.all(['js', 'wasm'].map((kind) => get(`engine/stockfish-19-lite-single.${kind}`, attempt > 0)))
+      return
+    } catch (e) {
+      if (attempt === 2) throw e
+      await new Promise((r) => setTimeout(r, 700 + attempt * 2000))
+    }
+}
+function prepared(): Promise<void> {
+  if (!fetched && performance.now() - failedAt < 20_000) return Promise.reject(new Error('Stockfish could not be loaded'))
+  return (fetched ??= fetchEngine().catch((e) => {
+    console.warn(`Stockfish could not be loaded: ${e.message}`)
+    fetched = undefined
+    failedAt = performance.now()
+    throw e
+  }))
+}
+
 export const browserStockfish = () =>
-  new Stockfish(() => new Worker(`${import.meta.env.BASE_URL}engine/stockfish-19-lite-single.js`) as unknown as UciPort)
+  new Stockfish(() => new Worker(`${import.meta.env.BASE_URL}engine/stockfish-19-lite-single.js`) as unknown as UciPort, prepared)

@@ -12,6 +12,8 @@ const MODEL_BYTES = 23_489_411
 
 /** Pauses before the second and the third try, in milliseconds. */
 const PATIENCE = [800, 3000]
+/** A try that brings no news for this long is given up. Starting the network is silent, so be generous. */
+const SILENCE = 60_000
 /** After that the game goes on without Maia and looks again this much later. */
 const REST = 60_000
 
@@ -72,8 +74,10 @@ export class Maia {
     return new Promise((resolve, reject) => {
       const worker = (this.worker = new Worker(new URL('./maia.worker.ts', import.meta.url), { type: 'module' }))
       let ready = false
+      let timer = setTimeout(() => fail('the download stalled'), SILENCE)
       const fail = (message: string) => {
         const error = new Error(message)
+        clearTimeout(timer)
         worker.terminate()
         for (const w of this.waiting.values()) w.reject(error)
         this.waiting.clear()
@@ -85,10 +89,13 @@ export class Maia {
       worker.onmessage = ({ data }: MessageEvent<MaiaReply>) => {
         switch (data.type) {
           case 'progress':
+            clearTimeout(timer)
+            timer = setTimeout(() => fail('the download stalled'), SILENCE)
             this.progress = data.fraction
             return this.onchange()
           case 'ready':
             ready = true
+            clearTimeout(timer)
             return resolve()
           case 'failed':
             return fail(data.message)

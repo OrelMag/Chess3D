@@ -46,6 +46,7 @@ describe('game', () => {
     t += 61_000
     expect(g.tick()).toBe(true)
     expect(g.result).toEqual({ winner: 'w', reason: 'time' })
+    expect(g.canTakeBack).toBe(false) // there is no time left to play on with
   })
   it('lets two artificial players meet', () => {
     const g = new Game({ ...base, elo: 2650, playerElo: 900, watch: true })

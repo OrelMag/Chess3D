@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { encodeBoard, legalPolicy, MOVE_COUNT, moveIndex } from '../src/engine/encoding'
 import { ENGINE_LEVEL } from '../src/engine/levels'
 import { choose, pick, plausible, reweigh, thinkingTime, type Minds } from '../src/engine/opponent'
-import { isMate, mateIn, parseInfo } from '../src/engine/stockfish'
+import { isMate, mateIn, parseInfo, Stockfish, type UciPort } from '../src/engine/stockfish'
 
 describe('Maia encoding', () => {
   it("matches the published move table", () => {
@@ -35,6 +35,34 @@ describe('UCI output', () => {
     const loss = parseInfo('info depth 5 score mate -2 nodes 1 pv a1a8')!.score
     expect([isMate(win), mateIn(win), mateIn(loss)]).toEqual([true, 3, -2])
     expect(parseInfo('info string hello')).toBeNull()
+  })
+})
+
+describe('Stockfish worker', () => {
+  /** an engine that answers at once, or dies at the first search */
+  const engine = (dies: boolean): UciPort => {
+    const port: UciPort = {
+      onmessage: null,
+      onerror: null,
+      postMessage(line) {
+        const say = (data: string) => queueMicrotask(() => port.onmessage?.({ data } as MessageEvent))
+        if (line === 'uci') say('uciok')
+        if (line === 'isready') say('readyok')
+        if (line.startsWith('go')) dies ? queueMicrotask(() => port.onerror?.({} as ErrorEvent)) : say('bestmove e2e4')
+      },
+    }
+    return port
+  }
+  it('replaces an engine that died, once', async () => {
+    let opened = 0
+    const revived = new Stockfish(() => engine(++opened === 1))
+    expect((await revived.search('x', { depth: 1 }))[0].uci).toBe('e2e4')
+    expect(opened).toBe(2)
+    await expect(new Stockfish(() => engine(true)).search('x', { depth: 1 })).rejects.toThrow()
+  })
+  it('reports an engine that cannot be fetched', async () => {
+    const none = new Stockfish(() => engine(false), () => Promise.reject(new Error('offline')))
+    await expect(none.search('x', { depth: 1 })).rejects.toThrow('offline')
   })
 })
 
