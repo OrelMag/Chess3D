@@ -388,10 +388,10 @@ sound.onchange = () => {
   setSound(sound.checked)
   savePrefs()
 }
-document.querySelectorAll<HTMLInputElement>('input[name="set"]').forEach((i) => {
-  i.checked = i.value === prefs.set
+document.querySelectorAll<HTMLInputElement>('input[name$="-wood"]').forEach((i) => {
+  i.checked = timbers().includes(i.value as TimberName)
   i.onchange = () => {
-    prefs.set = i.value
+    prefs.set = `${chosen('white-wood')}/${chosen('black-wood')}`
     savePrefs()
     table.setTimbers(...timbers())
   }

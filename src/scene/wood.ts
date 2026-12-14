@@ -27,7 +27,7 @@ export const TIMBERS = {
   boxwood: { name: 'Boxwood', early: '#eb9a2c', late: '#ad5c0e', streak: '#d67f18', spacing: 1.3, rings: 0.34, fibre: 0.26, pores: 0.12, streaks: 0.4, figure: 0.12, roughness: 0.4, clearcoat: 0.75 },
   antique: { name: 'Antique boxwood', early: '#c0762a', late: '#6e3508', streak: '#9c5516', spacing: 1.4, rings: 0.42, fibre: 0.28, pores: 0.16, streaks: 0.5, figure: 0.2, roughness: 0.4, clearcoat: 0.7 },
   ebony: { name: 'Ebony', early: '#65402a', late: '#150b07', streak: '#2e1a10', spacing: 3.4, rings: 1, fibre: 0.45, pores: 0.4, streaks: 0.6, figure: 0.5, roughness: 0.42, clearcoat: 0.5 },
-  rosewood: { name: 'Rosewood', early: '#8a3c20', late: '#2b0f0a', streak: '#a04a24', spacing: 3.4, rings: 0.95, fibre: 0.4, pores: 0.4, streaks: 0.5, figure: 0.36, roughness: 0.4, clearcoat: 0.7 },
+  rosewood: { name: 'Rosewood', early: '#8c4a2a', late: '#210e08', streak: '#6e3018', spacing: 2.6, rings: 0.9, fibre: 0.4, pores: 0.4, streaks: 0.5, figure: 0.36, roughness: 0.4, clearcoat: 0.7 },
 } satisfies Record<string, Timber>
 export type TimberName = keyof typeof TIMBERS
 

@@ -7,6 +7,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 ![The set in boxwood and ebony](docs/set.jpg)
 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
+- Choose the wood: ebony or rosewood for Black, fresh or antique boxwood for White.
 - A game in progress is still there when you come back.
 - The opponent is a 23 MB download, once. After that the browser keeps it.
 
