@@ -31,6 +31,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `tools/pieces` | Python sculpting of `public/models/staunton.glb` |
 | `tools/maia` | Quantising, checking and self-play of the network |
 
+In a watched game (`settings.watch`) both sides are artificial: `playerElo` is the level of `player` (always White) and `elo` is Black's. Use `game.eloOf(color)`.
+
 ## Pieces
 
 - `profiles.py` holds turned profiles in **photo pixels**: the king is 583 px and 95 mm tall. `MM` converts.

@@ -1,5 +1,5 @@
 import { Maia } from './engine/maia'
-import { describeLevel, ELO_STEP, ENGINE_LEVEL, MIN_ELO } from './engine/levels'
+import { describeLevel, ELO_STEP, ENGINE_LEVEL, MAX_HUMAN_ELO, MIN_ELO } from './engine/levels'
 import { choose, thinkingTime, type Minds } from './engine/opponent'
 import { browserStockfish, isMate, mateIn } from './engine/stockfish'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
@@ -17,6 +17,10 @@ const chosen = (name: string) => document.querySelector<HTMLInputElement>(`input
 interface Preferences {
   elo: number
   side: string
+  /** the two levels of the last game watched */
+  watch: boolean
+  white: number
+  black: number
   time: string
   set: string
   evaluation: boolean
@@ -36,7 +40,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', time: 'none', set: 'boxwood/ebony', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
 const savePrefs = () => write('staunton.prefs', prefs)
 const timbers = () => prefs.set.split('/') as [TimberName, TimberName]
 
@@ -59,7 +63,11 @@ let table: Table
 let started = resumed !== null
 let side: Color = game.settings.player
 let thinking: AbortController | null = null
-let despair = 0
+/** moves in a row that each side has thought its game lost */
+let despair: Record<Color, number> = { w: 0, b: 0 }
+/** a watched game can be paused and hurried */
+let paused = false
+let hurried = false
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -70,9 +78,11 @@ const sleep = (ms: number, signal: AbortSignal) =>
 // ---- the game -------------------------------------------------------------------
 function begin(settings: Settings) {
   thinking?.abort()
+  thinking = null // or the new game would wait for the old one's answer
   game = new Game(settings)
   started = true
-  despair = 0
+  despair = { w: 0, b: 0 }
+  paused = false
   side = settings.player
   say(null)
   table.arrange(game.chess)
@@ -119,24 +129,28 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
 
 /** Lets the opponent think and move, if it is their turn. */
 async function reply() {
-  if (!started || game.result || game.playersTurn || thinking) return
+  if (!started || game.result || game.playersTurn || thinking || paused) return
   const mine = game
   const control = (thinking = new AbortController())
   const { signal } = control
+  const { watch } = mine.settings
+  const me = mine.turn
+  const elo = mine.eloOf(me)
   sync()
   const asked = performance.now()
   let pause = 2000
   try {
-    const choice = await choose(minds, mine.chess.fen(), mine.settings.elo, mine.settings.playerElo, Math.random, signal)
+    const choice = await choose(minds, mine.chess.fen(), elo, Math.min(mine.eloOf(other(me)), MAX_HUMAN_ELO), Math.random, signal)
     if (signal.aborted || game !== mine) return
-    const clock = mine.clock && { left: mine.clock[mine.turn] / 1000, increment: mine.settings.time!.increment }
-    pause = thinkingTime(choice.doubt, mine.ply, clock) * 1000 - (performance.now() - asked)
+    const clock = mine.clock && { left: mine.clock[me] / 1000, increment: mine.settings.time!.increment }
+    const think = watch && hurried ? 0.45 : thinkingTime(choice.doubt, mine.ply, clock)
+    pause = think * 1000 - (performance.now() - asked)
     if (pause > 0) await sleep(pause, signal)
     if (signal.aborted || game !== mine || mine.result) return
     // people resign lost games, though beginners play on to mate
-    despair = choice.hope < 0.04 ? despair + 1 : 0
-    if (despair >= 4 && mine.settings.elo >= 1000 && mine.settings.elo < ENGINE_LEVEL && mine.ply > 30) {
-      mine.finish({ winner: mine.settings.player, reason: 'resignation' })
+    despair[me] = choice.hope < 0.04 ? despair[me] + 1 : 0
+    if (despair[me] >= 4 && elo >= 1000 && elo < ENGINE_LEVEL && mine.ply > 30) {
+      mine.finish({ winner: other(me), reason: 'resignation' })
       sync()
       finish()
       return
@@ -146,16 +160,32 @@ async function reply() {
   } catch (e) {
     if (signal.aborted || game !== mine || mine.result) return
     console.error(e)
-    say('The opponent could not find a move. Take back or start a new game.')
+    if (watch) setPaused(true)
+    say(watch ? 'No move was found. Press Resume to try again.' : 'The opponent could not find a move. Take back or start a new game.')
   } finally {
     if (thinking === control) thinking = null
     if (game === mine) sync()
   }
+  if (watch && game === mine) void reply()
+}
+
+function setPaused(on: boolean) {
+  paused = on
+  if (on) {
+    thinking?.abort()
+    thinking = null
+    game.pause()
+  } else game.resume()
+  sync()
 }
 
 const outcome = (r: Result): string => {
   const me = game.settings.player
   if (r.winner === null) return r.reason === 'agreement' ? 'Draw agreed' : r.reason === 'time' ? 'Draw: time ran out, but mate was impossible' : `Draw by ${r.reason}`
+  if (game.settings.watch) {
+    const [winner, loser] = r.winner === 'w' ? ['White', 'Black'] : ['Black', 'White']
+    return `${r.reason === 'checkmate' ? 'Checkmate' : r.reason === 'resignation' ? `${loser} resigns` : `${loser} ran out of time`}. ${winner} wins`
+  }
   const won = r.winner === me
   switch (r.reason) {
     case 'checkmate':
@@ -246,22 +276,37 @@ function showClocks() {
     el.classList.toggle('low', !game.result && game.clock[c] < 20_000)
   }
 }
-function showRival() {
-  const { elo } = game.settings
+const title = (elo: number) => {
   const level = describeLevel(elo)
-  $('rival-name').textContent = elo >= ENGINE_LEVEL ? level.name : `${level.name}, ${level.label}`
+  return elo >= ENGINE_LEVEL ? level.name : `${level.name}, ${level.label}`
+}
+function showRival() {
+  const { watch, player } = game.settings
+  $('app').classList.toggle('flipped', side !== player)
+  $('rival-name').textContent = (watch ? 'Black: ' : '') + title(game.settings.elo)
+  $('you-name').textContent = watch ? `White: ${title(game.settings.playerElo)}` : 'You'
+  $('rival-state').textContent = mindOf(other(player))
+  $('you-state').textContent = game.result ? outcome(game.result) : !started ? '' : watch ? mindOf(player) : !game.playersTurn ? '' : game.chess.inCheck() ? 'You are in check' : 'Your move'
+}
+/** What an artificial player is doing, in a few words. */
+function mindOf(who: Color): string {
+  const elo = game.eloOf(who)
   let state = ''
-  if (started && !game.result && !game.playersTurn) {
+  if (started && !game.result && game.turn === who) {
+    if (paused) return 'Paused'
     const arriving = elo < ENGINE_LEVEL && maia.state === 'loading'
     state = !arriving ? 'Thinking…' : maia.progress < 1 ? `On the way: ${Math.round(maia.progress * 100)}% downloaded` : 'Sitting down…'
   } else if (maia.state === 'failed' && elo < ENGINE_LEVEL) state = 'Maia could not be loaded. Stockfish is playing at this rating.'
-  $('rival-state').textContent = state
+  return state
 }
 function sync() {
   showRival()
   showClocks()
-  $('you-state').textContent = game.result ? outcome(game.result) : !started ? '' : !game.playersTurn ? '' : game.chess.inCheck() ? 'You are in check' : 'Your move'
-
+  const watch = !!game.settings.watch
+  document.querySelectorAll<HTMLElement>('.playing').forEach((e) => (e.hidden = watch))
+  document.querySelectorAll<HTMLElement>('.watching').forEach((e) => (e.hidden = !watch))
+  button('pause').textContent = paused ? 'Resume' : 'Pause'
+  button('pause').disabled = button('pace').disabled = !!game.result
   const list = $('moves')
   const { history } = game
   list.replaceChildren()
@@ -292,22 +337,48 @@ function openPanel(open: boolean) {
 }
 
 // ---- controls -------------------------------------------------------------------
-const level = $<HTMLInputElement>('level')
-Object.assign(level, { min: String(MIN_ELO), max: String(ENGINE_LEVEL), step: String(ELO_STEP) })
-function showLevel() {
-  const d = describeLevel(Number(level.value))
-  $('level-elo').textContent = d.label
-  $('level-name').textContent = d.name
-  $('level-detail').textContent = d.detail
-  level.setAttribute('aria-valuetext', `${d.label}, ${d.name}`)
+/** A rating slider with the words that go with it. */
+function levelSlider(id: string) {
+  const input = $<HTMLInputElement>(id)
+  Object.assign(input, { min: String(MIN_ELO), max: String(ENGINE_LEVEL), step: String(ELO_STEP) })
+  const show = () => {
+    const d = describeLevel(Number(input.value))
+    $(`${id}-elo`).textContent = d.label
+    $(`${id}-name`).textContent = d.name
+    $(`${id}-detail`).textContent = d.detail
+    input.setAttribute('aria-valuetext', `${d.label}, ${d.name}`)
+  }
+  input.addEventListener('input', show)
+  return {
+    get elo() {
+      return Number(input.value)
+    },
+    set elo(v: number) {
+      input.value = String(v)
+      show()
+    },
+  }
 }
-level.addEventListener('input', showLevel)
+const watching = () => chosen('mode') === 'watch'
+const level = levelSlider('level')
+const whiteLevel = levelSlider('white-level')
+
+/** Playing asks for one level and a side; watching asks for two levels. */
+function showMode() {
+  const watch = watching()
+  dialog('new-game').classList.toggle('two', watch)
+  $('white-side').hidden = $('level-side').hidden = !watch
+  $('sides').hidden = watch
+  $('level-label').textContent = watch ? 'Black’s rating' : 'Opponent’s rating'
+  level.elo = watch ? prefs.black : prefs.elo
+  whiteLevel.elo = prefs.white
+}
+document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((i) => (i.onchange = showMode))
 
 function openNewGame() {
-  level.value = String(prefs.elo)
-  showLevel()
-  for (const [name, value] of [['side', prefs.side], ['time', prefs.time]])
+  for (const [name, value] of [['mode', prefs.watch ? 'watch' : 'play'], ['side', prefs.side], ['time', prefs.time]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
+  showMode()
   button('new-cancel').hidden = !started
   dialog('new-game').returnValue = ''
   dialog('new-game').showModal()
@@ -316,14 +387,19 @@ dialog('new-game').addEventListener('cancel', (e) => !started && e.preventDefaul
 dialog('new-game').addEventListener('close', () => {
   if (dialog('new-game').returnValue !== 'start') return started ? undefined : openNewGame()
   wakeSound()
-  Object.assign(prefs, { elo: Number(level.value), side: chosen('side'), time: chosen('time') })
+  const watch = watching()
+  Object.assign(prefs, watch ? { black: level.elo, white: whiteLevel.elo } : { elo: level.elo, side: chosen('side') }, { watch, time: chosen('time') })
   savePrefs()
   const [minutes, increment] = prefs.time.split('+').map(Number)
   const time: TimeControl | null = prefs.time === 'none' ? null : { minutes, increment }
+  openPanel(false)
+  if (watch) {
+    if (Math.min(prefs.white, prefs.black) < ENGINE_LEVEL) void maia.load().catch(() => undefined)
+    return begin({ elo: prefs.black, playerElo: prefs.white, player: 'w', watch, time })
+  }
   const player: Color = prefs.side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (prefs.side as Color)
   if (prefs.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)
-  openPanel(false)
-  begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, 2600), player, time })
+  begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player, time })
 })
 
 button('new').onclick = openNewGame
@@ -331,7 +407,7 @@ button('hint').onclick = () => void hint()
 button('back').onclick = () => {
   thinking?.abort()
   thinking = null
-  despair = 0
+  despair = { w: 0, b: 0 }
   game.takeBack()
   say(null)
   table.arrange(game.chess)
@@ -343,9 +419,19 @@ button('resign').onclick = () => {
   sync()
   finish()
 }
+button('pause').onclick = () => {
+  setPaused(!paused)
+  say(null)
+  void reply()
+}
+button('pace').onclick = () => {
+  hurried = !hurried
+  button('pace').setAttribute('aria-pressed', String(hurried))
+}
 button('flip').onclick = () => {
   side = other(side)
-  table.stage.view(side, 'seat', performance.now())
+  showRival()
+  table.stage.view(side, above ? 'top' : 'seat', performance.now())
 }
 let above = false
 button('top').onclick = () => {
@@ -446,7 +532,7 @@ async function open() {
   if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin } })
   loading.classList.add('gone')
   if (!started) return openNewGame()
-  if (game.settings.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)
+  if (game.settings.elo < ENGINE_LEVEL || (game.settings.watch && game.settings.playerElo < ENGINE_LEVEL)) void maia.load().catch(() => undefined)
   void reply()
 }
 void open()

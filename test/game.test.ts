@@ -47,6 +47,28 @@ describe('game', () => {
     expect(g.tick()).toBe(true)
     expect(g.result).toEqual({ winner: 'w', reason: 'time' })
   })
+  it('lets two artificial players meet', () => {
+    const g = new Game({ ...base, elo: 2650, playerElo: 900, watch: true })
+    expect(g.playersTurn).toBe(false)
+    expect([g.eloOf('w'), g.eloOf('b')]).toEqual([900, 2650])
+    run(g, 'e2e4')
+    expect(g.playersTurn).toBe(false)
+    expect(g.pgn()).toContain('[White "Maia 900"]')
+    expect(g.pgn()).toContain('[Black "Stockfish"]')
+    expect(Game.restore(JSON.parse(JSON.stringify(g.save()))).settings.watch).toBe(true)
+  })
+  it('does not charge a paused clock', () => {
+    let t = 0
+    const g = new Game({ ...base, time: { minutes: 1, increment: 0 } }, () => t)
+    run(g, 'e2e4 e7e5')
+    t += 5_000
+    g.pause()
+    t += 50_000
+    g.resume()
+    t += 1_000
+    g.tick()
+    expect(g.clock!.w).toBe(54_000)
+  })
   it('survives a round trip through storage', () => {
     const g = new Game(base)
     run(g, 'e2e4 e7e5 g1f3')

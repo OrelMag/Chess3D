@@ -57,6 +57,15 @@ body {
 .you {
   bottom: max(18px, env(safe-area-inset-bottom));
 }
+/* whoever sits on the near side of the board is named at the bottom */
+.flipped .rival {
+  top: auto;
+  bottom: max(18px, env(safe-area-inset-bottom));
+}
+.flipped .you {
+  bottom: auto;
+  top: max(18px, env(safe-area-inset-top));
+}
 .who {
   display: grid;
 }
@@ -189,6 +198,10 @@ button {
 button:hover {
   background: rgb(242 230 211 / 0.15);
 }
+button[aria-pressed='true'] {
+  background: var(--ink);
+  color: #1b120d;
+}
 button:disabled {
   opacity: 0.4;
   cursor: default;
@@ -241,6 +254,23 @@ dialog h1 {
 dialog form {
   display: grid;
   gap: 18px;
+}
+dialog h2 {
+  font: inherit;
+  color: var(--soft);
+  margin: 0 0 6px;
+}
+/* two levels to choose: shorter blocks keep the dialog on one screen */
+.two .level {
+  min-height: 70px;
+  grid-template-columns: 78px 1fr;
+}
+.two .level output {
+  font-size: 34px;
+}
+.two .level p {
+  font-size: 14px;
+  margin-top: 2px;
 }
 .level {
   display: grid;

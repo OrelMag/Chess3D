@@ -1,4 +1,5 @@
 /** Rules, clocks and result keeping around chess.js. Knows nothing about pixels. */
+import { ENGINE_LEVEL } from './engine/levels'
 import { Chess, DEFAULT_POSITION, type Color, type Move, type PieceSymbol } from 'chess.js'
 
 export type { Color, Move, PieceSymbol }
@@ -15,6 +16,8 @@ export interface Settings {
   elo: number
   playerElo: number
   player: Color
+  /** nobody plays: both sides choose their own moves, `player` at playerElo against elo */
+  watch?: boolean
   time: TimeControl | null
 }
 export interface SavedGame {
@@ -51,7 +54,11 @@ export class Game {
     return this.chess.history().length
   }
   get playersTurn(): boolean {
-    return !this.result && this.turn === this.settings.player
+    return !this.settings.watch && !this.result && this.turn === this.settings.player
+  }
+  /** The level a side plays at. */
+  eloOf(side: Color): number {
+    return side === this.settings.player ? this.settings.playerElo : this.settings.elo
   }
 
   movesFrom(square: string): Move[] {
@@ -98,6 +105,15 @@ export class Game {
     return true
   }
 
+  /** Stops the clock until `resume`. */
+  pause() {
+    this.tick()
+    this.since = null
+  }
+  resume() {
+    if (this.clock && this.ply >= 2 && !this.result) this.since = this.now()
+  }
+
   finish(result: Result) {
     this.tick()
     this.result ??= result
@@ -121,8 +137,12 @@ export class Game {
   }
 
   pgn(): string {
-    const { player, elo } = this.settings
-    const rival = `Maia ${elo}`
+    const { player, watch } = this.settings
+    const name = (side: Color) => {
+      if (!watch && side === player) return 'You'
+      const elo = this.eloOf(side)
+      return elo >= ENGINE_LEVEL ? 'Stockfish' : `Maia ${elo}`
+    }
     const score = !this.result ? '*' : this.result.winner === null ? '1/2-1/2' : this.result.winner === 'w' ? '1-0' : '0-1'
     const c = new Chess()
     for (const m of this.history) c.move(m.san)
@@ -131,8 +151,8 @@ export class Game {
     c.setHeader('Event', 'Casual game')
     c.setHeader('Site', 'Staunton')
     c.setHeader('Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`)
-    c.setHeader('White', player === 'w' ? 'You' : rival)
-    c.setHeader('Black', player === 'b' ? 'You' : rival)
+    c.setHeader('White', name('w'))
+    c.setHeader('Black', name('b'))
     c.setHeader('Result', score)
     return c.pgn()
   }
@@ -147,7 +167,7 @@ export class Game {
     for (const m of s.moves) g.chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] })
     g.clock = s.clock
     g.result = s.result
-    if (g.clock && g.ply >= 2 && !g.result) g.since = g.now()
+    g.resume()
     return g
   }
 }

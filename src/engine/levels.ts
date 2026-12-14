@@ -5,12 +5,12 @@ export const ELO_STEP = 50
 export const ENGINE_LEVEL = MAX_HUMAN_ELO + ELO_STEP
 
 const BANDS: [number, string, string][] = [
-  [600, 'Beginner', 'Knows the moves. Leaves pieces hanging and misses yours.'],
+  [600, 'Beginner', 'Knows the moves. Leaves pieces hanging and misses threats.'],
   [900, 'Casual player', 'Sees simple captures and one-move threats.'],
   [1200, 'Keen amateur', 'Develops sensibly, knows a few openings, falls for tactics.'],
   [1500, 'Club player', 'Has a plan, spots two-move combinations, errs under pressure.'],
   [1800, 'Strong club player', 'Solid openings and endgames. Punishes loose play.'],
-  [2100, 'Expert', 'Rarely blunders. You will have to outplay them.'],
+  [2100, 'Expert', 'Rarely blunders. Has to be outplayed.'],
   [2400, 'Master', 'Deep preparation and patient technique.'],
 ]
 

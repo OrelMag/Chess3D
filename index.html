@@ -23,7 +23,7 @@
 
       <section class="plate you" aria-label="You">
         <div class="who">
-          <strong>You</strong>
+          <strong id="you-name">You</strong>
           <span id="you-state" role="status"></span>
         </div>
         <output id="you-clock" class="clock" hidden></output>
@@ -36,11 +36,15 @@
           <span></span>
         </div>
         <p id="advice" role="status" hidden></p>
-        <form id="typed">
+        <form id="typed" class="playing">
           <label for="typed-move">Type a move</label>
           <input id="typed-move" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nf3" />
         </form>
-        <div class="tools">
+        <div class="tools watching" hidden>
+          <button id="pause">Pause</button>
+          <button id="pace" aria-pressed="false">Faster</button>
+        </div>
+        <div class="tools playing">
           <button id="hint">Hint</button>
           <button id="back">Take back</button>
           <button id="resign">Resign</button>
@@ -58,19 +62,41 @@
     <dialog id="new-game" aria-labelledby="new-game-title">
       <form method="dialog">
         <h1 id="new-game-title">New game</h1>
-        <div class="level">
-          <output id="level-elo" for="level"></output>
-          <div>
-            <strong id="level-name"></strong>
-            <p id="level-detail"></p>
+        <fieldset class="modes" aria-label="Who plays">
+          <label><input type="radio" name="mode" value="play" checked /><span>Play</span></label>
+          <label><input type="radio" name="mode" value="watch" /><span>Watch AI against AI</span></label>
+        </fieldset>
+        <section id="white-side" hidden>
+          <h2>White</h2>
+          <div class="level">
+            <output id="white-level-elo" for="white-level"></output>
+            <div>
+              <strong id="white-level-name"></strong>
+              <p id="white-level-detail"></p>
+            </div>
           </div>
-        </div>
-        <label class="range">
-          <span class="sr">Opponent’s rating</span>
-          <input id="level" type="range" />
-          <span class="ends"><span>600</span><span>2600</span><span>Max</span></span>
-        </label>
-        <fieldset>
+          <label class="range">
+            <span class="sr">White’s rating</span>
+            <input id="white-level" type="range" />
+            <span class="ends"><span>600</span><span>2600</span><span>Max</span></span>
+          </label>
+        </section>
+        <section>
+          <h2 id="level-side" hidden>Black</h2>
+          <div class="level">
+            <output id="level-elo" for="level"></output>
+            <div>
+              <strong id="level-name"></strong>
+              <p id="level-detail"></p>
+            </div>
+          </div>
+          <label class="range">
+            <span class="sr" id="level-label">Opponent’s rating</span>
+            <input id="level" type="range" />
+            <span class="ends"><span>600</span><span>2600</span><span>Max</span></span>
+          </label>
+        </section>
+        <fieldset id="sides">
           <legend>You play</legend>
           <label><input type="radio" name="side" value="w" checked /><span>White</span></label>
           <label><input type="radio" name="side" value="random" /><span>Either</span></label>
