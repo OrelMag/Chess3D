@@ -4,8 +4,8 @@
  * While something moves, each frame stands alone: multisampled, with soft shadows.
  * Once the scene is still, frames are accumulated.  Each one shifts the pixel grid,
  * the point on the lens and the point on the window a little, and their average is
- * what a camera would record: shadows that soften with distance, a shallow depth of
- * field and edges without stairs.  After enough samples nothing is drawn at all.
+ * what a camera would record: shadows that soften with distance, edges without stairs
+ * and, when asked for, a shallow depth of field.  After enough samples nothing is drawn at all.
  *
  * The first samples differ from one another, so they gather out of sight, and the
  * average fades in once it is steady.
@@ -189,6 +189,8 @@ export class Stage {
   private glide: { from: Vector3; to: Vector3; start: number; length: number } | null = null
   private shadowsStale = true
   readonly modest: boolean
+  /** the near and far men go a little soft, as through a camera */
+  private soft = false
   /** photo mode: the camera roams freely and keeps the player's framing */
   private posing: { position: Vector3; aspect: number } | null = null
   /** size of the photograph being taken, in pixels */
@@ -478,7 +480,8 @@ export class Stage {
     if (still) {
       this.aim(halton(n, 2) - 0.5, halton(n, 3) - 0.5)
       // slide over the lens and shear the view so that the focal plane stays put
-      const [dx, dy] = disc(n, 5, 7).map((v) => v * LENS * this.controls.getDistance())
+      const lens = this.soft ? LENS : 0
+      const [dx, dy] = disc(n, 5, 7).map((v) => v * lens * this.controls.getDistance())
       const focus = this.controls.getDistance() * 0.985
       this.camera.translateX(dx)
       this.camera.translateY(dy)
@@ -523,6 +526,12 @@ export class Stage {
     this.pass(this.develop, null)
     this.samples++
     this.last = now
+  }
+
+  setSoft(on: boolean) {
+    if (this.soft === on) return
+    this.soft = on
+    this.refresh()
   }
 
   /** Enters or leaves photo mode.  Leaving puts the camera back where it was. */

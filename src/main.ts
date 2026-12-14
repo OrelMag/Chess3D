@@ -37,6 +37,8 @@ interface Preferences {
   knights: string
   evaluation: boolean
   sound: boolean
+  /** near and far men out of focus, as through a camera */
+  soft: boolean
   /** the board turns to whoever is to move when two people play */
   turning: boolean
 }
@@ -54,7 +56,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, turning: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, soft: false, turning: true, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -808,6 +810,13 @@ showEval.onchange = () => {
   savePrefs()
   evaluate()
 }
+const soft = $<HTMLInputElement>('soft')
+soft.checked = prefs.soft
+soft.onchange = () => {
+  prefs.soft = soft.checked
+  savePrefs()
+  table.stage.setSoft(prefs.soft)
+}
 const sound = $<HTMLInputElement>('sound')
 sound.checked = prefs.sound
 setSound(prefs.sound)
@@ -992,6 +1001,7 @@ async function open() {
   table.pieces.onland = (p, hard) => knock((table.pieces.design.size[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)
   table.stage.resize()
+  table.stage.setSoft(prefs.soft)
   looks.condition()
   looks.knights(false)
   table.arrange(game.chess, false)
