@@ -102,11 +102,12 @@ export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
         float cavity = smoothstep(0.1, 0.75, vBake.r);
         grain *= mix(vec3(0.36, 0.3, 0.26), vec3(1.0), cavity);        // stain settles in the cuts
         grain *= 1.0 + (vBake.g - 0.5) * 0.35 * step(0.5, vBake.g);    // and rubs off the arrises
-        diffuseColor.rgb = grain;`,
+        float baize = 1.0 - step(0.02, vWood.y);                       // seen when a king lies down
+        diffuseColor.rgb = mix(grain, vec3(0.012, 0.06, 0.03), baize);`,
       )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + vFigure * 0.16 + (1.0 - cavity) * 0.25, 0.08, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + vFigure * 0.16 + (1.0 - cavity) * 0.25 + baize, 0.08, 1.0);')
       // open grain drinks the polish: the sheen breaks up along it
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= clamp(1.0 - vFigure * 0.7, 0.25, 1.0);\nmaterial.clearcoatRoughness = clamp(material.clearcoatRoughness + vFigure * 0.12, 0.08, 1.0);')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= clamp(1.0 - vFigure * 0.7, 0.25, 1.0) * (1.0 - baize);\nmaterial.clearcoatRoughness = clamp(material.clearcoatRoughness + vFigure * 0.12, 0.08, 1.0);')
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `

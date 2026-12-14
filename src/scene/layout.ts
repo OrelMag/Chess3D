@@ -9,12 +9,12 @@ export const TABLE_R = 15
 
 /** Base radius and height of each piece, for picking and contact shading. */
 export const SIZE: Record<PieceSymbol, { r: number; h: number }> = {
-  p: { r: 14.7 * MM, h: 46.1 * MM },
-  r: { r: 18.2 * MM, h: 54.6 * MM },
-  n: { r: 18.1 * MM, h: 59.8 * MM },
-  b: { r: 17 * MM, h: 68.7 * MM },
-  q: { r: 19 * MM, h: 75.2 * MM },
-  k: { r: 21 * MM, h: 95 * MM },
+  p: { r: 15 * MM, h: 45.9 * MM },
+  r: { r: 18.5 * MM, h: 53.8 * MM },
+  n: { r: 18.3 * MM, h: 60.3 * MM },
+  b: { r: 17.3 * MM, h: 68.2 * MM },
+  q: { r: 19.2 * MM, h: 74.7 * MM },
+  k: { r: 21.4 * MM, h: 95 * MM },
 }
 
 export const squareAt = (x: number, z: number): string | null => {

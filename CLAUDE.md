@@ -35,7 +35,7 @@ In a watched game (`settings.watch`) both sides are artificial: `playerElo` is t
 
 ## Pieces
 
-- `profiles.py` holds turned profiles in **photo pixels**: the king is 583 px and 95 mm tall. `MM` converts.
+- `profiles.py` holds turned profiles in **photo pixels**: the king is 576 px and 95 mm tall. `MM` converts. Heights come from the outline (where camera height does not shift them), not the near rim. If a height changes, update `SIZE` in `src/scene/layout.ts`.
 - `knight.py` is traced at five units per photo pixel, y down, nose to the left.
 - `build.py` carves with signed distance fields. In its space +x faces the piece's own player and z runs across the board; the output swaps the two.
 - `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb`: run the full build, then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.

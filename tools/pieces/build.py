@@ -13,9 +13,9 @@ from sdf import Grid, extrude, poly_sdf, smax, smin, spline
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models"
 FAST = "--fast" in sys.argv
-SEGMENTS = 96
+SEGMENTS = 112
 # height (profile px) above which a piece is carved, and its triangle budget
-CARVED = {"R": (297.5, 9000), "N": (None, 46000), "B": (266, 14000), "Q": (367, 14000), "K": (530, 7000)}
+CARVED = {"R": (270, 14000), "N": (None, 72000), "B": (254, 16000), "Q": (360, 18000), "K": (523, 8000)}
 
 
 def turned_field(piece, g):
@@ -40,17 +40,17 @@ def carve(piece, F, g):
         for k in range(3):
             t = np.pi * k / 3 + np.pi / 6
             across = np.abs(x * np.sin(t) - z * np.cos(t)) - 6.8 * px
-            F = smax(F, -np.maximum(across, 312 * px - y), 1.4 * px)
-    if piece == "Q":       # ten scallops filed into the coronet
+            F = smax(F, -np.maximum(across, 304 * px - y), 1.4 * px)
+    if piece == "Q":       # ten scallops filed into the coronet, meeting in points
         n = 10
         b = (a + np.pi / n) % (2 * np.pi / n) - np.pi / n
-        u, v = r * np.sin(b), y - 425 * px
-        cyl = np.hypot(u, v) - 12.5 * px
-        F = smax(F, -np.maximum(cyl, 54 * px - r), 1.2 * px)
+        u, v = r * np.sin(b), y - 424.5 * px
+        cyl = np.hypot(u, v) - 22 * px
+        F = smax(F, -np.maximum(cyl, 52 * px - r), 0.9 * px)
     if piece == "B":       # the mitre's open cleft: a round-bottomed channel falling towards the player (+x)
-        arc = [(-14 + 15 * np.cos(t), 319 + 15 * np.sin(t)) for t in np.linspace(np.pi, 2 * np.pi, 24)]
-        cleft = np.array([(-29, 460), *arc, (-7, 399), (-9, 460)]) * px
-        fall = y + 0.37 * (np.clip(x, -55 * px, 55 * px) + 45 * px)
+        arc = [(-14 + 15 * np.cos(t), 315 + 15 * np.sin(t)) for t in np.linspace(np.pi, 2 * np.pi, 24)]
+        cleft = np.array([(-29, 460), *arc, (-7, 395), (-9, 460)]) * px
+        fall = y + 0.38 * (np.clip(x, -55 * px, 55 * px) + 45 * px)
         lo, hi = fall.min() - 1, fall.max() + 1
         hs, zs = np.arange(lo, hi, g.step / 2), g.axes[2]
         d = poly_sdf(cleft, *np.meshgrid(zs, hs, indexing="ij"), step=0.02)
@@ -60,17 +60,17 @@ def carve(piece, F, g):
         j, i = np.broadcast_to(j, F.shape), np.broadcast_to(i, F.shape)
         F = smax(F, -(d[kz, j] * (1 - (i - j)) + d[kz, j + 1] * (i - j)), 1.2 * px)
     if piece == "K":       # square-armed cross with a nib, facing the player
-        c = 552.0
+        c = 547.0
         quarter = []
         for k in range(4):
             q = np.pi / 2 * k
             rot = np.array([[np.cos(q), -np.sin(q)], [np.sin(q), np.cos(q)]])
-            w, o = (13.5, 22) if k % 2 else (16, 19)
-            quarter.extend(rot @ np.array(p) for p in [(-w, o), (w, o), (9.6, 8.8)][::-1])
+            w, o = (11.2, 22.4) if k % 2 else (15.8, 18.2)
+            quarter.extend(rot @ np.array(p) for p in [(-w, o), (w, o), (9.2, 8)][::-1])
         Z, Y = np.meshgrid(g.axes[2], g.axes[1], indexing="ij")
         d = poly_sdf(np.array(quarter) * px + [0, c * px], Z, Y, step=0.02).T[None]
         F = smin(F, extrude(d, np.abs(x), 6.2 * px, 1.4 * px), 1 * px)
-        nib = np.sqrt(x * x + z * z + (y - 575 * px) ** 2) - 6.4 * px
+        nib = np.sqrt(x * x + z * z + (y - 569.5 * px) ** 2) - 6.2 * px
         F = smin(F, nib, 1.5 * px)
     return F
 
@@ -128,7 +128,7 @@ def build(piece):
         K = knight.field(g.axes[0], g.axes[1], g.axes[2])
         F = np.minimum(F, K)
         parts.append(revolve("N", g, F))
-        fine = Grid([-19.5, KNIGHT_SEAT * MM - 0.5, -15], [19.5, 63, 15], 0.2 if FAST else 0.13)
+        fine = Grid([-19.5, KNIGHT_SEAT * MM - 0.5, -15], [19.5, 63, 15], 0.2 if FAST else 0.1)
         Kf = knight.field(*fine.axes)
         parts.append(carved_mesh(Kf, fine, CARVED["N"][1], None))
     else:

@@ -4,12 +4,13 @@ Everything is traced in side elevation (five units per photo pixel, y down, nose
 depth by rounded extrusions; the carver's gouge marks are a relief field on top.
 """
 import numpy as np
+from scipy.ndimage import gaussian_filter
 
 from profiles import KNIGHT_SEAT, MM
 from sdf import capsule, curve_field, extrude, poly_sdf, smax, smin, smoothstep, spline
 
 PX = 5.0            # trace pixels per profile pixel
-X0, Y0 = 587.5, 1480  # turning axis and seat line
+X0, Y0 = 587.5, 1510  # turning axis and seat line
 S = MM / PX
 
 HEAD = [(690, 186), (600, 192), (500, 206), (400, 223), (300, 239), (205, 256), (163, 280), (140, 316), (131, 355),
@@ -38,6 +39,11 @@ def bump(D, X, Y, c, a, b, ang, amount):
     return D + amount * np.exp(-((u / a) ** 2 + (v / b) ** 2) ** 1.5)
 
 
+def soften(d, width, pitch):
+    """Smooths the ridge a distance field has along its middle, leaving the outline alone."""
+    return d + (gaussian_filter(d, width / pitch) - d) * smoothstep(-0.6 * width, -2.2 * width, d)
+
+
 def taper(curve, X, Y, lo=0.25, hi=0.25):
     d, s, L = curve_field(spline(curve, n=200), X, Y)
     t = s / L
@@ -47,11 +53,13 @@ def taper(curve, X, Y, lo=0.25, hi=0.25):
 def field(gx, gy, gz):
     """SDF in mm.  gx: along the board with the nose at -x, gy: up, gz: thickness."""
     X, Y = np.meshgrid(gx / S + X0, Y0 - (gy / MM - KNIGHT_SEAT) * PX, indexing="ij")
-    z = np.abs(gz / S)[None, None, :]
+    half, mirror = np.unique(np.round(np.abs(gz), 6), return_inverse=True)  # both flanks are alike
+    z = (half / S)[None, None, :]
     e = lambda a: a[:, :, None]
 
-    dh = poly_sdf(spline(HEAD, True), X, Y)
-    db = poly_sdf(spline(BODY, True), X, Y)
+    pitch = (gx[1] - gx[0]) / S
+    dh = soften(poly_sdf(spline(HEAD, True), X, Y), 26, pitch)
+    db = soften(poly_sdf(spline(BODY, True), X, Y), 44, pitch)
     dm = poly_sdf(np.vstack([spline(MANE_OUT, n=600), spline(MANE_IN, n=600)]), X, Y)
 
     # ---- relief of the head -------------------------------------------------
@@ -75,39 +83,48 @@ def field(gx, gy, gz):
     ]:
         d, w8, _ = taper(pts, X, Y)
         H = gouge(H, d, w, dep * w8)
-    r = np.hypot((X - 600) / 1.45, (Y - 290) + (X - 600) * 0.12)  # a small almond eye under the brow
-    H += 12 * np.sqrt(np.clip(1 - (r / 21) ** 2, 0, 1))
-    H = gouge(H, np.minimum(r - 21, 0) + np.maximum(r - 21, 0) * 0.35, 5, 6)
-    n = np.hypot(X - 212, (Y - 298) * 1.1)
-    H += 9 * np.exp(-((n - 27) / 12) ** 2)             # nostril
-    H -= 34 * np.exp(-(n / 15) ** 3)
+    r = np.hypot((X - 602) / 1.75, (Y - 290) + (X - 602) * 0.16)   # the eye stands out, as on the horse of Selene
+    H += 12 * np.clip(1 - (r / 17) ** 2, 0, 1) ** 0.7
+    for pts, w, dep in [
+        ([(560, 297), (578, 272), (604, 264), (630, 271), (650, 290)], 8, -12),    # upper lid
+        ([(562, 300), (584, 314), (610, 315), (644, 296)], 7, -7),                 # lower lid
+    ]:
+        d, w8, _ = taper(pts, X, Y, 0.15, 0.15)
+        H = gouge(H, d, w, dep * w8)
+    u, v = (X - 210) * 0.94 + (Y - 298) * 0.34, (Y - 298) * 0.94 - (X - 210) * 0.34
+    n = np.hypot(u / 1.35, v)
+    H += 8 * np.exp(-((n - 27) / 16) ** 2) * (1 + 0.5 * np.clip(u / 30, -1, 1))   # flared nostril
+    H -= 36 * np.exp(-(n / 14) ** 2.4)
 
     hh = np.interp(X, [120, 160, 230, 330, 480, 640, 780, 860], [72, 88, 98, 108, 138, 160, 156, 142])
     hh *= 1 - 0.16 * smoothstep(400, 200, Y)           # narrower over the brow
-    head = extrude(e(dh), z, e(hh), e(np.clip(hh * 0.72, 18, 106))) - e(H * smoothstep(3, -32, dh))
+    jaw = smoothstep(470, 530, Y) * smoothstep(420, 330, X)
+    hh = hh * (1 - 0.2 * jaw)                           # the lower lip is slighter
+    full = 0.82 + 0.14 * np.maximum(jaw, smoothstep(300, 170, X))      # muzzle and chin are round, not sawn
+    head = extrude(e(dh), z, e(hh), e(hh * full)) - e(H * smoothstep(3, -32, dh))
 
     lips = [(60, 450), (165, 450), (215, 457), (262, 445), (300, 437), (319, 455), (306, 480), (262, 492), (215, 500),
             (185, 514), (60, 520)]
     dl = poly_sdf(spline(lips, True), X, Y)
     core = poly_sdf([(262, 400), (345, 400), (345, 540), (262, 540)], X, Y)
-    head = smax(head, -np.maximum(e(dl), -extrude(e(core), z, e(hh - 34), 14)), 8)
-    teeth = poly_sdf([(152, 436), (290, 430), (290, 452), (222, 467), (158, 462)], X, Y)
+    head = smax(head, -np.maximum(e(dl), -extrude(e(core), z, e(hh - 34), 14)), 13)
+    teeth = poly_sdf([(170, 430), (290, 426), (290, 452), (222, 468), (176, 464)], X, Y)
     notch = 6 * np.exp(-(((X - 170) % 26 - 13) / 3.6) ** 2)
-    head = np.minimum(head, extrude(e(teeth), z, e(hh - 20), 9) + e(notch))
+    head = np.minimum(head, extrude(e(teeth), z, e(hh - 24), e(hh * 0.4)) + e(notch))
 
     # ---- neck and breast ----------------------------------------------------
     B = np.zeros_like(X)
     for pts, w, dep in [
-        ([(895, 520), (820, 720), (735, 890), (692, 1060), (705, 1220), (790, 1340)], 78, 46),   # the long hollow
+        ([(895, 520), (820, 720), (735, 890), (690, 1060), (690, 1200), (720, 1330)], 100, 27),   # the long hollow
         ([(862, 350), (846, 450), (806, 552), (724, 636), (612, 678), (490, 680)], 15, 22),      # behind the jaw
         ([(492, 702), (612, 712), (735, 668), (822, 580), (860, 480)], 13, -11),
         ([(500, 722), (620, 738), (752, 694), (842, 602)], 11, 13),
     ]:
-        d, w8, _ = taper(pts, X, Y, 0.15, 0.15)
+        d, w8, _ = taper(pts, X, Y, 0.35, 0.45 if w > 60 else 0.25)
         B = gouge(B, d, w, dep * w8)
     B = bump(B, X, Y, (470, 1180), 200, 250, 10, 20)
-    hb = np.interp(Y, [200, 412, 588, 712, 836, 1012, 1224, 1401, 1480], [122, 126, 133, 164, 216, 288, 342, 368, 372])
-    hb = hb - 60 * smoothstep(712, 1012, X) * smoothstep(1480, 1120, Y)
+    hb = np.interp(Y, [200, 412, 588, 712, 836, 1012, 1224, 1401, 1510], [122, 126, 133, 164, 216, 288, 342, 368, 372])
+    hb = hb - 60 * smoothstep(712, 1012, X) * smoothstep(1510, 1120, Y)
     body = extrude(e(db), z, e(hb), e(np.clip(hb * 0.93, 18, 318))) - e(B * smoothstep(0, -46, db))
     seat = np.sqrt((X[:, :, None] - X0) ** 2 + z ** 2) - 402 - 0.75 * np.maximum(e(Y0 - Y), 0)
     body = smax(body, seat, 20)
@@ -132,7 +149,9 @@ def field(gx, gy, gz):
 
     # ---- ears, laid back ----------------------------------------------------
     P = (X[:, :, None], Y[:, :, None], z)
-    ear = smin(capsule(P, (735, 236, 118), (858, 234, 152), 34, 46), capsule(P, (858, 234, 152), (992, 234, 130), 46, 7), 20)
+    leaf = poly_sdf(spline([(690, 238), (752, 198), (850, 186), (940, 203), (1006, 238), (935, 264), (850, 284), (765, 280)], True), X, Y)
+    out = np.interp(X, [690, 860, 1006], [112, 150, 126])       # they stand away from the poll, tips turned in
+    ear = extrude(e(leaf), z - e(out), 34, 32)
     f = smin(f, ear, 12)
-    f = smax(f, -smin(capsule(P, (806, 298, 182), (885, 270, 200), 8, 21), capsule(P, (885, 270, 200), (974, 244, 158), 21, 5), 9), 6)
-    return f * S
+    f = smax(f, -smin(capsule(P, (800, 262, 186), (885, 250, 198), 5, 19), capsule(P, (885, 250, 198), (978, 239, 166), 19, 4), 9), 6)
+    return (f * S)[:, :, mirror]
