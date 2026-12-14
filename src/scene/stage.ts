@@ -8,11 +8,17 @@
  * field and edges without stairs.  After enough samples nothing is drawn at all.
  *
  * The first samples differ from one another, so they gather out of sight, and the
- * average fades in once it is steady.  When something moves again it fades out.
+ * average fades in once it is steady.
+ *
+ * When something moves again the averaged picture is not thrown away.  If the camera
+ * stands still, only what changes between moving frames is changed in it, so the rest
+ * of the board stays exactly as it was.  If the camera moves, the last picture is
+ * carried along with the surfaces it shows and renewed little by little.
  */
 import {
   ACESFilmicToneMapping,
   BasicShadowMap,
+  DepthTexture,
   DirectionalLight,
   EquirectangularReflectionMapping,
   FloatType,
@@ -46,8 +52,8 @@ const SAMPLES = 160
 /** samples gathered before any are shown, and the number over which they fade in */
 const HIDDEN = 20
 const FADE_IN = 50
-/** milliseconds in which the still picture gives way to the moving one */
-const FADE_OUT = 160
+/** share of the last picture that each frame keeps while the camera moves */
+const KEEP = 0.82
 const ABOVE = new Plane(new Vector3(0, 1, 0), 0)
 /** lens radius as a share of the viewing distance */
 const LENS = 0.0024
@@ -84,10 +90,15 @@ export class Stage {
   private frame: WebGLRenderTarget
   /** the last picture drawn while something moved */
   private live: WebGLRenderTarget
-  /** the picture on show, and the one that was on show when something began to move */
-  private shown: WebGLRenderTarget
-  private past: WebGLRenderTarget
-  private parted = -Infinity
+  /** the frame that belonged to the picture at rest */
+  private reference: WebGLRenderTarget
+  private pictures: WebGLRenderTarget[]
+  /** the picture on show, the last one drawn while something moved, and the one from before it moved */
+  private shown: WebGLRenderTarget | null = null
+  private base: WebGLRenderTarget | null = null
+  private rest: WebGLRenderTarget | null = null
+  /** world to screen, for the last moving frame */
+  private seen = new Matrix4()
   private mirror: WebGLRenderTarget
   private history: [WebGLRenderTarget, WebGLRenderTarget]
   private quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -100,11 +111,53 @@ export class Stage {
     depthTest: false,
     depthWrite: false,
   })
-  private mix = new ShaderMaterial({
-    uniforms: { live: { value: null }, still: { value: null }, past: { value: null }, calm: { value: 0 }, ghost: { value: 0 } },
+  private fade = new ShaderMaterial({
+    uniforms: { base: { value: null }, still: { value: null }, calm: { value: 0 } },
     vertexShader: VERTEX,
-    fragmentShader:
-      'uniform sampler2D live, still, past; uniform float calm, ghost; varying vec2 vUv; void main() { vec3 c = mix(texture2D(live, vUv).rgb, texture2D(still, vUv).rgb, calm); gl_FragColor = vec4(mix(c, texture2D(past, vUv).rgb, ghost), 1.0); }',
+    fragmentShader: 'uniform sampler2D base, still; uniform float calm; varying vec2 vUv; void main() { gl_FragColor = vec4(mix(texture2D(base, vUv).rgb, texture2D(still, vUv).rgb, calm), 1.0); }',
+    depthTest: false,
+    depthWrite: false,
+  })
+  /** the camera stands still: bring into the picture at rest only what differs between moving frames */
+  private retouch = new ShaderMaterial({
+    uniforms: { live: { value: null }, reference: { value: null }, rest: { value: null } },
+    vertexShader: VERTEX,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D live, reference, rest; varying vec2 vUv;
+      void main() {
+        vec3 now = texture2D(live, vUv).rgb, was = texture2D(reference, vUv).rgb;
+        vec3 change = now - was, part = abs(change) / (max(now, was) + 0.04);
+        float other = smoothstep(0.04, 0.3, max(part.r, max(part.g, part.b)));
+        gl_FragColor = vec4(mix(max(texture2D(rest, vUv).rgb + change, 0.0), now, other), 1.0);
+      }`,
+    depthTest: false,
+    depthWrite: false,
+  })
+  /** the camera moves: carry the last picture along with the surfaces in it */
+  private carry = new ShaderMaterial({
+    uniforms: { live: { value: null }, depth: { value: null }, last: { value: null }, way: { value: new Matrix4() }, keep: { value: KEEP } },
+    vertexShader: VERTEX,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D live, last; uniform highp sampler2D depth; uniform mat4 way; uniform float keep; varying vec2 vUv;
+      void main() {
+        vec3 now = texture2D(live, vUv).rgb;
+        vec4 from = way * vec4(vec3(vUv, texture2D(depth, vUv).r) * 2.0 - 1.0, 1.0);
+        vec2 at = from.xy / from.w * 0.5 + 0.5;
+        // what the neighbourhood does not contain was hidden before, or has moved
+        vec3 mean = vec3(0.0), square = vec3(0.0);
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+          vec3 c = texelFetch(live, clamp(ivec2(gl_FragCoord.xy) + ivec2(x, y), ivec2(0), textureSize(live, 0) - 1), 0).rgb;
+          c = c / (1.0 + c);
+          mean += c; square += c * c;
+        }
+        mean /= 9.0;
+        vec3 spread = sqrt(max(square / 9.0 - mean * mean, 0.0)) * 1.25 + 0.02;
+        vec3 old = texture2D(last, at).rgb;
+        old = clamp(old / (1.0 + old), max(mean - spread, 0.0), min(mean + spread, 0.995));
+        old = old / (1.0 - old);
+        float inside = step(0.0, at.x) * step(at.x, 1.0) * step(0.0, at.y) * step(at.y, 1.0) * step(0.0, from.w);
+        gl_FragColor = vec4(mix(now, old, keep * inside), 1.0);
+      }`,
     depthTest: false,
     depthWrite: false,
   })
@@ -155,12 +208,13 @@ export class Stage {
     r.info.autoReset = true
 
     const float = r.extensions.has('EXT_color_buffer_float') ? FloatType : HalfFloatType
-    this.frame = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, minFilter: LinearFilter, magFilter: LinearFilter })
+    this.frame = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, minFilter: LinearFilter, magFilter: LinearFilter, depthTexture: new DepthTexture(1, 1) })
     this.mirror = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: this.modest ? 0 : 4, generateMipmaps: true, minFilter: LinearMipmapLinearFilter })
     const accumulation = () => new WebGLRenderTarget(1, 1, { type: float, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter })
     this.history = [accumulation(), accumulation()]
-    const picture = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter })
-    ;[this.live, this.shown, this.past] = [picture(), picture(), picture()]
+    const picture = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
+    ;[this.live, this.reference] = [picture(), picture()]
+    this.pictures = [picture(), picture(), picture()]
     this.quad.frustumCulled = false
 
     this.light.castShadow = true
@@ -228,11 +282,8 @@ export class Stage {
     this.refresh()
   }
   private refresh() {
-    if (this.samples > HIDDEN) {
-      // the still picture was on show: part from it gently
-      ;[this.past, this.shown] = [this.shown, this.past]
-      this.parted = performance.now()
-    }
+    // a new still picture has come on show since the last movement
+    if (this.samples > HIDDEN) this.rest = null
     this.samples = 0
   }
 
@@ -285,7 +336,7 @@ export class Stage {
     this.renderer.setSize(w, h, false)
     const size = this.renderer.getDrawingBufferSize(new Vector2())
     this.frame.setSize(size.x, size.y)
-    for (const t of [...this.history, this.live, this.shown, this.past]) t.setSize(size.x, size.y)
+    for (const t of [...this.history, ...this.pictures, this.live, this.reference]) t.setSize(size.x, size.y)
     this.mirror.setSize(size.x >> 1, size.y >> 1)
     this.camera.aspect = w / h
     this.aim(0, 0)
@@ -295,7 +346,7 @@ export class Stage {
       this.place(new Vector3(this.fit(polar), polar, this.controls.getAzimuthalAngle()))
     }
     this.refresh()
-    this.parted = -Infinity // the pictures of the old size are gone
+    this.shown = this.base = this.rest = null // the pictures of the old size are gone
   }
 
   /** Points the film: shifted for the panel, and by a fraction of a pixel (dx, dy). */
@@ -345,6 +396,59 @@ export class Stage {
     this.scene.background = background
   }
 
+  /** A picture that none of these is using. */
+  private spare = (...busy: (WebGLRenderTarget | null)[]) => this.pictures.find((p) => !busy.includes(p))!
+
+  /** Fades from the last moving picture to the average of the still ones. */
+  private settle(n: number) {
+    const calm = Math.min(1, Math.max(0, (n - HIDDEN) / FADE_IN))
+    const { base, still, calm: share } = this.fade.uniforms
+    base.value = this.base!.texture
+    still.value = this.history[0].texture
+    share.value = calm * calm * (3 - 2 * calm)
+    const to = this.spare(this.base, this.rest)
+    this.pass(this.fade, to)
+    this.shown = to
+  }
+
+  /** Makes the picture for a frame in which something moves. */
+  private follow() {
+    const seen = new Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)
+    const turned = seen.elements.some((v, i) => Math.abs(v - this.seen.elements[i]) > 1e-6)
+    const before = this.shown
+    if (turned) this.rest = null
+    else if (!this.rest && before) {
+      this.rest = before
+      ;[this.reference, this.live] = [this.live, this.reference]
+    }
+    this.blend.uniforms.share.value = 1
+    this.pass(this.blend, this.live)
+    let how: ShaderMaterial
+    if (turned) {
+      how = this.carry
+      const u = how.uniforms
+      u.live.value = this.live.texture
+      u.depth.value = this.frame.depthTexture
+      u.last.value = (before ?? this.live).texture
+      u.keep.value = before ? KEEP : 0
+      u.way.value.copy(seen).invert().premultiply(this.seen)
+    } else if (this.rest) {
+      how = this.retouch
+      const u = how.uniforms
+      u.live.value = this.live.texture
+      u.reference.value = this.reference.texture
+      u.rest.value = this.rest.texture
+    } else {
+      how = this.fade
+      const u = how.uniforms
+      u.base.value = u.still.value = this.live.texture
+    }
+    const to = this.spare(before, this.rest)
+    this.pass(how, to)
+    this.shown = this.base = to
+    this.seen.copy(seen)
+  }
+
   private shoot(now: number) {
     const r = this.renderer
     const still = this.samples > 0
@@ -392,20 +496,9 @@ export class Stage {
       share.value = 1 / n
       this.pass(this.blend, this.history[1])
       this.history.reverse()
-    } else {
-      share.value = 1
-      this.pass(this.blend, this.live)
-    }
-    const { mix } = this
-    const calm = Math.min(1, Math.max(0, (n - HIDDEN) / FADE_IN))
-    const gone = Math.min(1, Math.max(0, (now - this.parted) / FADE_OUT))
-    mix.uniforms.live.value = this.live.texture
-    mix.uniforms.still.value = this.history[0].texture
-    mix.uniforms.past.value = this.past.texture
-    mix.uniforms.calm.value = calm * calm * (3 - 2 * calm)
-    mix.uniforms.ghost.value = 1 - gone * gone * (3 - 2 * gone)
-    this.pass(mix, this.shown)
-    this.develop.uniforms.picture.value = this.shown.texture
+      this.settle(n)
+    } else this.follow()
+    this.develop.uniforms.picture.value = this.shown!.texture
     this.pass(this.develop, null)
     this.samples++
     this.last = now
