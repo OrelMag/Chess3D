@@ -7,6 +7,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 ![The set in boxwood and ebony](docs/set.jpg)
 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
+- The opening is named as you play, whatever the order of the moves.
 - Step back through the moves on the board, even during a game. When it is over, have it reviewed: mistakes are marked, better moves shown, and Maia says how many players of your level would have done the same.
 - Watch AI against AI: set a level for each side, then pause or speed up the game.
 - Choose the set: Staunton, or one in the manner of the 1950 Dubrovnik chessmen.

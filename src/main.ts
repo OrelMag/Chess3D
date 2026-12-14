@@ -9,6 +9,7 @@ import { BOARDS, isBoard, type BoardName } from './scene/board'
 import { DESIGNS, isDesign, type DesignName } from './scene/layout'
 import { Table } from './scene/table'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
+import { openingOf, parseBook, type Book } from './openings'
 import { reviewGame, SIGN, tally, type Fault, type Review } from './review'
 import { knock, setSound, wakeSound } from './sound'
 
@@ -413,6 +414,17 @@ function refreshMarks() {
   const check = c.inCheck() && (viewed !== null || !game.result) ? c.findPiece({ type: 'k', color: c.turn() })[0] : null
   table.mark({ last: last && [last.from, last.to], check })
 }
+/** names of openings; the game does without them if they cannot be downloaded */
+let book: Book | null = null
+function showOpening() {
+  const name = book && openingOf(book, game.history.slice(0, shown()).map((m) => m.after))
+  const [family, ...variation] = (name ?? '').split(': ')
+  const el = $('opening')
+  el.hidden = !book || !game.ply
+  el.title = name ?? ''
+  el.querySelector('strong')!.textContent = family
+  el.querySelector('span')!.textContent = variation.join(': ')
+}
 const formatClock = (ms: number) => {
   if (ms < 20_000) return `0:${(ms / 1000).toFixed(1).padStart(4, '0')}`
   const s = Math.ceil(ms / 1000)
@@ -499,6 +511,7 @@ function sync() {
   // only the list scrolls, not the panel around it
   list.scrollTop = viewed === null ? list.scrollHeight : now ? now.offsetTop - list.offsetTop - list.clientHeight / 2 : 0
   $('steps').hidden = !history.length
+  showOpening()
   $('app').classList.toggle('past', viewed !== null)
   button('first').disabled = button('earlier').disabled = shown() === 0
   button('later').disabled = button('latest').disabled = viewed === null
@@ -874,6 +887,13 @@ async function open() {
   sync()
   if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin } })
   loading.classList.add('gone')
+  fetch(`${import.meta.env.BASE_URL}openings.tsv`)
+    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+    .then((text) => {
+      book = parseBook(text)
+      showOpening()
+    })
+    .catch((e) => console.warn(`The names of openings could not be loaded: ${e.message}`))
   if (!started) return openNewGame()
   if (game.settings.elo < ENGINE_LEVEL || (game.settings.watch && game.settings.playerElo < ENGINE_LEVEL)) void maia.load().catch(() => undefined)
   void reply()
