@@ -75,8 +75,7 @@ export class Table {
   }
   private paint() {
     const targets = this.selected ? this.hand.movesFrom(this.selected).map((m) => ({ square: m.to, capture: m.isCapture() || m.isEnPassant() })) : []
-    this.board.mark({ ...this.marks, selected: this.selected, targets })
-    this.stage.disturb()
+    if (this.board.mark({ ...this.marks, selected: this.selected, targets })) this.stage.disturb(false)
   }
   select(square: string | null) {
     this.selected = square && this.hand.movesFrom(square).length ? square : null

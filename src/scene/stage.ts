@@ -1,14 +1,18 @@
 /**
  * Camera, light and picture.
  *
- * While something moves, each frame stands alone: multisampled, with filtered shadows.
+ * While something moves, each frame stands alone: multisampled, with soft shadows.
  * Once the scene is still, frames are accumulated.  Each one shifts the pixel grid,
  * the point on the lens and the point on the window a little, and their average is
  * what a camera would record: shadows that soften with distance, a shallow depth of
  * field and edges without stairs.  After enough samples nothing is drawn at all.
+ *
+ * The first samples differ from one another, so they gather out of sight, and the
+ * average fades in once it is steady.  When something moves again it fades out.
  */
 import {
   ACESFilmicToneMapping,
+  BasicShadowMap,
   DirectionalLight,
   EquirectangularReflectionMapping,
   FloatType,
@@ -19,7 +23,6 @@ import {
   Mesh,
   NearestFilter,
   OrthographicCamera,
-  PCFShadowMap,
   PerspectiveCamera,
   Plane,
   PlaneGeometry,
@@ -35,12 +38,17 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Board } from './board'
+import { installShadows, SHADOW_FAR, SHADOW_HALF, SHADOW_NEAR, WHOLE_WINDOW, WINDOW } from './shadow'
 
 const SAMPLES = 160
+/** samples gathered before any are shown, and the number over which they fade in */
+const HIDDEN = 20
+const FADE_IN = 50
+/** milliseconds in which the still picture gives way to the moving one */
+const FADE_OUT = 160
 const ABOVE = new Plane(new Vector3(0, 1, 0), 0)
 /** lens radius as a share of the viewing distance */
 const LENS = 0.0024
-const WINDOW = 0.13
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 
 const halton = (i: number, base: number) => {
@@ -68,6 +76,12 @@ export class Stage {
   private light = new DirectionalLight(0xffeed6, 3.5)
   private sunAt = new Vector3(-7.2, 9.2, -5.2)
   private frame: WebGLRenderTarget
+  /** the last picture drawn while something moved */
+  private live: WebGLRenderTarget
+  /** the picture on show, and the one that was on show when something began to move */
+  private shown: WebGLRenderTarget
+  private past: WebGLRenderTarget
+  private parted = -Infinity
   private mirror: WebGLRenderTarget
   private history: [WebGLRenderTarget, WebGLRenderTarget]
   private quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
@@ -77,6 +91,14 @@ export class Stage {
     vertexShader: VERTEX,
     fragmentShader:
       'uniform sampler2D fresh, old; uniform float share; varying vec2 vUv; void main() { gl_FragColor = vec4(mix(texture2D(old, vUv).rgb, min(texture2D(fresh, vUv).rgb, vec3(24.0)), share), 1.0); }',
+    depthTest: false,
+    depthWrite: false,
+  })
+  private mix = new ShaderMaterial({
+    uniforms: { live: { value: null }, still: { value: null }, past: { value: null }, calm: { value: 0 }, ghost: { value: 0 } },
+    vertexShader: VERTEX,
+    fragmentShader:
+      'uniform sampler2D live, still, past; uniform float calm, ghost; varying vec2 vUv; void main() { vec3 c = mix(texture2D(live, vUv).rgb, texture2D(still, vUv).rgb, calm); gl_FragColor = vec4(mix(c, texture2D(past, vUv).rgb, ghost), 1.0); }',
     depthTest: false,
     depthWrite: false,
   })
@@ -113,11 +135,12 @@ export class Stage {
     const r = this.renderer
     this.modest = matchMedia('(pointer: coarse)').matches || r.capabilities.maxTextureSize < 8192
     this.scale = Math.min(devicePixelRatio, this.modest ? 1.75 : 2)
+    installShadows(this.modest)
     r.toneMapping = ACESFilmicToneMapping
     r.toneMappingExposure = 1.06
     r.outputColorSpace = SRGBColorSpace
     r.shadowMap.enabled = true
-    r.shadowMap.type = PCFShadowMap
+    r.shadowMap.type = BasicShadowMap
     r.shadowMap.autoUpdate = false
     r.info.autoReset = true
 
@@ -126,12 +149,14 @@ export class Stage {
     this.mirror = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: this.modest ? 0 : 4, generateMipmaps: true, minFilter: LinearMipmapLinearFilter })
     const accumulation = () => new WebGLRenderTarget(1, 1, { type: float, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter })
     this.history = [accumulation(), accumulation()]
+    const picture = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter })
+    ;[this.live, this.shown, this.past] = [picture(), picture(), picture()]
     this.quad.frustumCulled = false
 
     this.light.castShadow = true
     this.light.position.copy(this.sunAt)
     this.light.shadow.mapSize.setScalar(this.modest ? 2048 : 4096)
-    Object.assign(this.light.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 32 })
+    Object.assign(this.light.shadow.camera, { left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: SHADOW_NEAR, far: SHADOW_FAR })
     this.light.shadow.bias = -0.0004
     this.light.shadow.normalBias = 0.012
     this.scene.add(this.light, this.light.target)
@@ -176,12 +201,17 @@ export class Stage {
     board.mirror.on.value = 1
   }
 
-  /** Call when anything other than the camera changed. */
-  disturb() {
-    this.shadowsStale = true
+  /** Call when anything other than the camera changed; `moved` says that its shadow did too. */
+  disturb(moved = true) {
+    this.shadowsStale ||= moved
     this.refresh()
   }
   private refresh() {
+    if (this.samples > HIDDEN) {
+      // the still picture was on show: part from it gently
+      ;[this.past, this.shown] = [this.shown, this.past]
+      this.parted = performance.now()
+    }
     this.samples = 0
   }
 
@@ -234,7 +264,7 @@ export class Stage {
     this.renderer.setSize(w, h, false)
     const size = this.renderer.getDrawingBufferSize(new Vector2())
     this.frame.setSize(size.x, size.y)
-    this.history.forEach((t) => t.setSize(size.x, size.y))
+    for (const t of [...this.history, this.live, this.shown, this.past]) t.setSize(size.x, size.y)
     this.mirror.setSize(size.x >> 1, size.y >> 1)
     this.camera.aspect = w / h
     this.aim(0, 0)
@@ -244,6 +274,7 @@ export class Stage {
       this.place(new Vector3(this.fit(polar), polar, this.controls.getAzimuthalAngle()))
     }
     this.refresh()
+    this.parted = -Infinity // the pictures of the old size are gone
   }
 
   /** Points the film: shifted for the panel, and by a fraction of a pixel (dx, dy). */
@@ -310,13 +341,13 @@ export class Stage {
       const [lx, ly] = disc(n, 2, 3)
       const side = new Vector3(0, 1, 0).cross(this.sunAt).normalize()
       const up = this.sunAt.clone().cross(side).normalize()
-      const reach = this.sunAt.length() * WINDOW
-      this.light.position.copy(this.sunAt).addScaledVector(side, lx * reach * 0.8).addScaledVector(up, ly * reach * 1.2)
+      const reach = this.sunAt.length()
+      this.light.position.copy(this.sunAt).addScaledVector(side, lx * reach * WINDOW[0]).addScaledVector(up, ly * reach * WINDOW[1])
       this.light.shadow.radius = 1.2
       r.shadowMap.needsUpdate = true
     } else {
       this.light.position.copy(this.sunAt)
-      this.light.shadow.radius = 5
+      this.light.shadow.radius = WHOLE_WINDOW
       r.shadowMap.needsUpdate = this.shadowsStale || this.last === 0
       this.shadowsStale = false
     }
@@ -331,15 +362,27 @@ export class Stage {
       this.shadowsStale = true
     }
 
-    const [older, newer] = this.history
-    this.blend.uniforms.fresh.value = this.frame.texture
-    this.blend.uniforms.old.value = older.texture
-    // the first few jittered frames fade in over the moving picture instead of replacing it
-    this.blend.uniforms.share.value = still ? 1 / n : 1
-    if (n === 1) this.blend.uniforms.share.value = 0.5
-    this.pass(this.blend, newer)
-    this.history.reverse()
-    this.develop.uniforms.picture.value = newer.texture
+    const { fresh, old, share } = this.blend.uniforms
+    fresh.value = this.frame.texture
+    if (still) {
+      old.value = this.history[0].texture
+      share.value = 1 / n
+      this.pass(this.blend, this.history[1])
+      this.history.reverse()
+    } else {
+      share.value = 1
+      this.pass(this.blend, this.live)
+    }
+    const { mix } = this
+    const calm = Math.min(1, Math.max(0, (n - HIDDEN) / FADE_IN))
+    const gone = Math.min(1, Math.max(0, (now - this.parted) / FADE_OUT))
+    mix.uniforms.live.value = this.live.texture
+    mix.uniforms.still.value = this.history[0].texture
+    mix.uniforms.past.value = this.past.texture
+    mix.uniforms.calm.value = calm * calm * (3 - 2 * calm)
+    mix.uniforms.ghost.value = 1 - gone * gone * (3 - 2 * gone)
+    this.pass(mix, this.shown)
+    this.develop.uniforms.picture.value = this.shown.texture
     this.pass(this.develop, null)
     this.samples++
     this.last = now

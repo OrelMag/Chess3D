@@ -268,13 +268,16 @@ export class Board {
     this.table.receiveShadow = true
   }
 
-  mark(m: Marks) {
+  /** Colours the squares; says whether anything changed. */
+  mark(m: Marks): boolean {
+    const before = this.marks.slice()
     const a = this.marks.fill(0)
     const at = (s: string) => ((Number(s[1]) - 1) * 8 + s.charCodeAt(0) - 97) * 4
     for (const s of m.last ?? []) a[at(s)] = 255
     if (m.selected) a[at(m.selected) + 1] = 255
     for (const t of m.targets ?? []) a[at(t.square) + 2] = t.capture ? 128 : 255
     if (m.check) a[at(m.check) + 3] = 255
-    this.marksTexture.needsUpdate = true
+    if (a.every((v, i) => v === before[i])) return false
+    return (this.marksTexture.needsUpdate = true)
   }
 }

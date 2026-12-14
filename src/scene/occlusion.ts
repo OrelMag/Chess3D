@@ -26,7 +26,7 @@ float skyVisible(vec2 p, float level) {
     float e = max(d, r * 1.02);
     float wide = asin(min(r / e, 1.0)) / 3.14159;
     float tall = 1.0 - e / sqrt(e * e + o.w * o.w);
-    v *= 1.0 - min(0.92, wide * tall * 1.55);
+    v *= 1.0 - min(0.92, wide * tall * 1.55) * (1.0 - smoothstep(2.4, 3.5, d));
     v *= mix(0.25, 1.0, smoothstep(r * 0.86, r * 1.16, d));
   }
   return v;
