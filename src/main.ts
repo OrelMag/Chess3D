@@ -2,7 +2,7 @@ import { Maia } from './engine/maia'
 import { describeLevel, ELO_STEP, ENGINE_LEVEL, MAX_HUMAN_ELO, MIN_ELO } from './engine/levels'
 import { choose, thinkingTime, type Minds } from './engine/opponent'
 import { browserStockfish, isMate, mateIn } from './engine/stockfish'
-import { Chess, type Move } from 'chess.js'
+import type { Chess, Move } from 'chess.js'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardName } from './scene/board'
@@ -11,6 +11,7 @@ import { Table } from './scene/table'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, type Book } from './openings'
 import { reviewGame, SIGN, tally, type Fault, type Review } from './review'
+import { describeSetup, readSetup, type Setup } from './setup'
 import { knock, setSound, wakeSound } from './sound'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -22,8 +23,9 @@ const chosen = (name: string) => document.querySelector<HTMLInputElement>(`input
 interface Preferences {
   elo: number
   side: string
+  /** who plays: play, local or watch */
+  mode: string
   /** the two levels of the last game watched */
-  watch: boolean
   white: number
   black: number
   time: string
@@ -35,6 +37,8 @@ interface Preferences {
   knights: string
   evaluation: boolean
   sound: boolean
+  /** the board turns to whoever is to move when two people play */
+  turning: boolean
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -50,7 +54,9 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, turning: true, ...read<Preferences>('staunton.prefs') }
+// before two people could play, only this was remembered
+if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
 const timbers = (): [TimberName, TimberName] => {
   const [white, black] = prefs.set.split('/')
@@ -65,10 +71,14 @@ const rivalFish = browserStockfish()
 const adviser = browserStockfish()
 const minds: Minds = { predict: (f, e, o) => maia.predict(f, e, o), search: (f, o) => rivalFish.search(f, o) }
 
+interface Kept extends SavedGame {
+  review?: Review | null
+}
+const kept = read<Kept>('staunton.game')
 const resumed = (() => {
-  const saved = read<SavedGame>('staunton.game')
+  const saved = kept
   try {
-    return saved && saved.moves.length && !saved.result ? Game.restore(saved) : null
+    return saved && (saved.moves.length || saved.settings.start) ? Game.restore(saved) : null
   } catch {
     return null
   }
@@ -100,7 +110,7 @@ const sleep = (ms: number, signal: AbortSignal) =>
 /** The position on the board, which is an older one while the player looks back. */
 function position(): Chess {
   if (viewed === null) return game.chess
-  const c = new Chess()
+  const c = game.opening()
   for (const m of game.history.slice(0, improving ? viewed - 1 : viewed)) c.move(m.san)
   const fault = improving && faultAt(viewed)
   if (fault) c.move(fault.better.san)
@@ -118,10 +128,15 @@ function look(ply: number, better = false) {
   // one step back is the last move undone, so the same piece makes the way back
   const undone: Move | undefined = to === before - 1 ? game.history[to] : undefined
   table.arrange(c, true, undone ? undone.to : last?.from)
-  const r = game.result
-  if (viewed === null && r?.winner && r.reason !== 'time') table.topple(other(r.winner))
+  if (viewed === null) layDown()
   explain()
   sync()
+  turnBoard()
+}
+/** The king of the side that lost on the board, or gave up, lies down. */
+function layDown() {
+  const r = game.result
+  if (r?.winner && (r.reason === 'checkmate' || r.reason === 'resignation')) table.topple(other(r.winner))
 }
 /** Leaves the past, because the game went on or came to its end. */
 function present(): boolean {
@@ -132,11 +147,11 @@ function present(): boolean {
 }
 
 // ---- review ---------------------------------------------------------------------
-let review: Review | null = null
+let review: Review | null = (resumed?.result && kept?.review) || null
 let reviewing: AbortController | null = null
 const faultAt = (ply: number): Fault | undefined => review?.faults.find((f) => f.ply === ply)
-/** the player's own mistakes, or everybody's in a watched game */
-const lessons = () => (review?.faults ?? []).filter((f) => game.settings.watch || f.by === game.settings.player)
+/** the player's own mistakes, or everybody's when nobody here is "you" */
+const lessons = () => (review?.faults ?? []).filter((f) => !game.personal || f.by === game.settings.player)
 function forgetReview() {
   reviewing?.abort()
   reviewing = review = null
@@ -144,6 +159,8 @@ function forgetReview() {
 async function startReview() {
   if (!game.result || reviewing || review) return
   const mine = game
+  // a loaded game names its players' ratings, so Maia can say who else plays the mistakes
+  if (game.settings.local && (game.ratingOf('w') || game.ratingOf('b'))) void maia.load().catch(() => undefined)
   const control = (reviewing = new AbortController())
   showReview()
   try {
@@ -166,8 +183,8 @@ async function startReview() {
     showReview()
   }
   const [w, b] = (['w', 'b'] as const).map((c) => tally(review!.faults, c))
-  const { watch, player } = game.settings
-  say(watch ? `White: ${w}. Black: ${b}.` : `You: ${player === 'w' ? w : b}. Opponent: ${player === 'w' ? b : w}.`)
+  const { player } = game.settings
+  say(!game.personal ? `White: ${w}. Black: ${b}.` : `You: ${player === 'w' ? w : b}. Opponent: ${player === 'w' ? b : w}.`)
   evaluated.ply = -1
   sync()
 }
@@ -190,10 +207,10 @@ function explain() {
   if (!fault) return say(null)
   const text = `${fault.san} ${LOSS[fault.verdict]}. Better is ${fault.better.san}.`
   say(text)
-  const elo = game.eloOf(fault.by)
-  if (elo >= ENGINE_LEVEL || maia.state !== 'ready') return
+  const elo = game.ratingOf(fault.by)
+  if (!elo || elo < MIN_ELO || elo > MAX_HUMAN_ELO || maia.state !== 'ready') return
   const asked = review
-  maia.predict(fault.fen, elo, Math.min(game.eloOf(other(fault.by)), MAX_HUMAN_ELO)).then(
+  maia.predict(fault.fen, elo, Math.max(MIN_ELO, Math.min(game.ratingOf(other(fault.by)) ?? elo, MAX_HUMAN_ELO))).then(
     ({ policy }) => {
       if (review !== asked || shown() !== ply) return
       const share = policy.find((c) => c.uci === fault.uci)?.p ?? 0
@@ -204,22 +221,39 @@ function explain() {
 }
 
 // ---- the game -------------------------------------------------------------------
-function begin(settings: Settings) {
+function begin(settings: Settings, setup?: Setup) {
   thinking?.abort()
   thinking = null // or the new game would wait for the old one's answer
-  game = new Game(settings)
+  game = setup ? Game.load(settings, setup) : new Game(settings)
   started = true
   present()
   forgetReview()
   despair = { w: 0, b: 0 }
   paused = stuck = false
-  side = settings.player
+  side = seat()
   say(null)
   table.arrange(game.chess)
   table.mark({})
   lookFrom(false)
   sync()
+  if (game.result) return finish()
   void reply()
+}
+
+/** The side of the board to sit at. */
+const seat = (): Color => (game.settings.local && prefs.turning && !game.result ? game.turn : game.settings.player)
+let turner = 0
+/** Two people share the screen: the board turns to the one who is to move, once the last move has been seen. */
+function turnBoard() {
+  clearTimeout(turner)
+  if (!game.settings.local || !prefs.turning) return
+  const mine = game
+  turner = window.setTimeout(() => {
+    if (game !== mine || game.result || viewed !== null || posing || side === game.turn) return
+    side = game.turn
+    showRival()
+    lookFrom(above)
+  }, 650)
 }
 
 function perform(uci: string, animate = true) {
@@ -235,6 +269,7 @@ function perform(uci: string, animate = true) {
   say(null)
   sync()
   if (game.result) finish()
+  else turnBoard()
 }
 
 async function askPromotion(): Promise<string | null> {
@@ -281,7 +316,7 @@ async function reply() {
     const choice = await choose(minds, mine.chess.fen(), elo, Math.min(mine.eloOf(other(me)), MAX_HUMAN_ELO), Math.random, signal)
     if (signal.aborted || game !== mine) return
     const clock = mine.clock && { left: mine.clock[me] / 1000, increment: mine.settings.time!.increment }
-    const think = watch && hurried ? 0.45 : thinkingTime(choice.doubt, mine.ply, clock)
+    const think = watch && hurried ? 0.45 : thinkingTime(choice.doubt, mine.settings.start ? 24 : mine.ply, clock) // no book moves from a position of one's own
     pause = think * 1000 - (performance.now() - asked)
     if (pause > 0) await sleep(pause, signal)
     if (signal.aborted || game !== mine || mine.result) return
@@ -320,9 +355,10 @@ function setPaused(on: boolean) {
 
 const outcome = (r: Result): string => {
   const me = game.settings.player
-  if (r.winner === null) return r.reason === 'agreement' ? 'Draw agreed' : r.reason === 'time' ? 'Draw: time ran out, but mate was impossible' : `Draw by ${r.reason}`
-  if (game.settings.watch) {
+  if (r.winner === null) return r.reason === 'agreement' ? 'Draw agreed' : r.reason === 'time' ? 'Draw: time ran out, but mate was impossible' : r.reason === 'unrecorded' ? 'Draw' : `Draw by ${r.reason}`
+  if (!game.personal) {
     const [winner, loser] = r.winner === 'w' ? ['White', 'Black'] : ['Black', 'White']
+    if (r.reason === 'unrecorded') return `${winner} wins`
     return `${r.reason === 'checkmate' ? 'Checkmate' : r.reason === 'resignation' ? `${loser} resigns` : `${loser} ran out of time`}. ${winner} wins`
   }
   const won = r.winner === me
@@ -343,12 +379,11 @@ function finish() {
   if (dialog('promotion').open) dialog('promotion').close('')
   thinking?.abort()
   thinking = null
-  const r = game.result!
   if (present()) {
     table.arrange(game.chess)
     sync()
   }
-  if (r.winner && r.reason !== 'time') table.topple(other(r.winner))
+  layDown()
   if (!posing) openPanel(true)
 }
 
@@ -446,12 +481,18 @@ const title = (elo: number) => {
   return elo >= ENGINE_LEVEL ? level.name : `${level.name}, ${level.label}`
 }
 function showRival() {
-  const { watch, player } = game.settings
+  const { local, player } = game.settings
   $('app').classList.toggle('flipped', side !== player)
-  $('rival-name').textContent = (watch ? 'Black: ' : '') + title(game.settings.elo)
-  $('you-name').textContent = watch ? `White: ${title(game.settings.playerElo)}` : 'You'
-  $('rival-state').textContent = mindOf(other(player))
-  $('you-state').textContent = game.result ? outcome(game.result) : !started ? '' : watch ? mindOf(player) : !game.playersTurn ? '' : game.chess.inCheck() ? 'You are in check' : 'Your move'
+  const named = (c: Color) => {
+    const colour = c === 'w' ? 'White' : 'Black'
+    const name = local ? game.nameOf(c) : title(game.eloOf(c))
+    return name === colour ? colour : `${colour}: ${name}`
+  }
+  $('rival-name').textContent = game.personal ? title(game.settings.elo) : named(other(player))
+  $('you-name').textContent = game.personal ? 'You' : named(player)
+  const toMove = (c: Color) => (!started || game.result || !game.playersTurn || game.turn !== c ? '' : game.chess.inCheck() ? 'You are in check' : 'Your move')
+  $('rival-state').textContent = local ? toMove(other(player)) : mindOf(other(player))
+  $('you-state').textContent = game.result ? outcome(game.result) : game.settings.watch ? mindOf(player) : toMove(player)
 }
 /** What an artificial player is doing, in a few words. */
 function mindOf(who: Color): string {
@@ -465,12 +506,14 @@ function mindOf(who: Color): string {
   } else if (maia.state === 'failed' && elo < ENGINE_LEVEL) state = 'Stockfish is standing in at this rating.'
   return state
 }
+const needsMaia = () => {
+  const { watch, local, elo, playerElo } = game.settings
+  return !local && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
+}
 /** Says why Maia is missing and offers another try. */
 function showMaia() {
   showRival()
-  const { watch, elo, playerElo } = game.settings
-  const needed = elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL)
-  $('maia-trouble').hidden = !(started && needed && maia.state === 'failed') || stuck
+  $('maia-trouble').hidden = !(started && needsMaia() && maia.state === 'failed') || stuck
   button('answer').hidden = !stuck
   $('maia-reason').textContent = `Maia could not be loaded (${maia.reason}). Stockfish plays at the chosen rating until it is.`
 }
@@ -485,11 +528,15 @@ function sync() {
   const list = $('moves')
   const { history } = game
   list.replaceChildren()
-  for (let i = 0; i < history.length; i += 2) {
+  const number = game.opening().moveNumber()
+  // a game that Black began has an empty place where White's move would be
+  const skipped = history.length && game.first === 'b' ? 1 : 0
+  for (let i = 0; i < history.length + skipped; i += 2) {
     const li = document.createElement('li')
-    li.append(Object.assign(document.createElement('span'), { textContent: `${i / 2 + 1}.` }))
-    for (const ply of [i + 1, i + 2]) {
+    li.append(Object.assign(document.createElement('span'), { textContent: `${i / 2 + number}.` }))
+    for (const ply of [i + 1 - skipped, i + 2 - skipped]) {
       const move = history[ply - 1]
+      if (!ply) li.append(Object.assign(document.createElement('span'), { textContent: '…' }))
       if (!move) continue
       const b = Object.assign(document.createElement('button'), { textContent: move.san, tabIndex: -1 })
       b.dataset.ply = String(ply)
@@ -518,18 +565,22 @@ function sync() {
   showReview()
 
   $('typed').hidden = watch || !!game.result
+  button('hint').hidden = !!game.settings.local
+  button('draw').hidden = !game.settings.local
+  button('draw').disabled = !started || !!game.result || game.ply < 1
   button('hint').disabled = !started || !game.playersTurn || viewed !== null
   button('back').disabled = !started || !game.canTakeBack
   button('resign').disabled = !started || !!game.result || game.ply < 1
   $<HTMLInputElement>('typed-move').disabled = !started || !game.playersTurn || viewed !== null
   refreshMarks()
-  write('staunton.game', started ? game.save() : null)
+  keep()
   const ply = improving ? shown() - 0.5 : shown()
   if (ply !== evaluated.ply || game !== evaluated.game) {
     evaluated = { game, ply }
     evaluate()
   }
 }
+const keep = () => write('staunton.game', started ? ({ ...game.save(), review } satisfies Kept) : null)
 let evaluated: { game: Game | null; ply: number } = { game: null, ply: -1 }
 
 function openPanel(open: boolean) {
@@ -560,24 +611,70 @@ function levelSlider(id: string) {
     },
   }
 }
-const watching = () => chosen('mode') === 'watch'
 const level = levelSlider('level')
 const whiteLevel = levelSlider('white-level')
 
-/** Playing asks for one level and a side; watching asks for two levels. */
+/** Playing asks for one level and a side, watching for two levels, and two people for neither. */
 function showMode() {
-  const watch = watching()
+  const watch = chosen('mode') === 'watch'
+  const local = chosen('mode') === 'local'
   dialog('new-game').classList.toggle('two', watch)
   $('white-side').hidden = $('level-side').hidden = !watch
-  $('sides').hidden = watch
+  $('sides').hidden = watch || local
+  $('level-section').hidden = local
+  $('turning-choice').hidden = !local
   $('level-label').textContent = watch ? 'Black’s rating' : 'Opponent’s rating'
   level.elo = watch ? prefs.black : prefs.elo
   whiteLevel.elo = prefs.white
 }
 document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((i) => (i.onchange = showMode))
 
+/** the position or game to start from, once there is one in the box */
+let setup: Setup | null = null
+const setupText = $<HTMLTextAreaElement>('setup-text')
+function showSetup() {
+  setup = null
+  let wrong = false
+  let note = ''
+  if (setupText.value.trim())
+    try {
+      setup = readSetup(setupText.value)
+      note = describeSetup(setup)
+    } catch (e) {
+      wrong = true
+      note = (e as Error).message
+    }
+  $('setup-note').textContent = note
+  $('setup-note').classList.toggle('wrong', wrong)
+  setupText.setAttribute('aria-invalid', String(wrong))
+  // a finished game is opened to look at, so there is nobody to choose
+  dialog('new-game').classList.toggle('finished', !!setup?.result)
+  button('new-start').textContent = setup?.result ? 'Open game' : 'Start game'
+}
+setupText.oninput = showSetup
+button('setup-open').onclick = () => $('setup-file').click()
+$<HTMLInputElement>('setup-file').onchange = async (e) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  // reading a whole database would freeze the page, and only its first game is used
+  setupText.value = await file.slice(0, 1 << 20).text()
+  input.value = '' // so that the same file can be chosen again
+  showSetup()
+}
+dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
+  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim()) return
+  e.preventDefault()
+  $<HTMLDetailsElement>('setup').open = true
+  setupText.focus()
+})
+
 function openNewGame() {
-  for (const [name, value] of [['mode', prefs.watch ? 'watch' : 'play'], ['side', prefs.side], ['time', prefs.time]])
+  setupText.value = ''
+  $<HTMLDetailsElement>('setup').open = false
+  showSetup()
+  $<HTMLInputElement>('turning').checked = prefs.turning
+  for (const [name, value] of [['mode', prefs.mode], ['side', prefs.side], ['time', prefs.time]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   showMode()
   button('new-cancel').hidden = !started
@@ -588,19 +685,25 @@ dialog('new-game').addEventListener('cancel', (e) => !started && e.preventDefaul
 dialog('new-game').addEventListener('close', () => {
   if (dialog('new-game').returnValue !== 'start') return started ? undefined : openNewGame()
   wakeSound()
-  const watch = watching()
-  Object.assign(prefs, watch ? { black: level.elo, white: whiteLevel.elo } : { elo: level.elo, side: chosen('side') }, { watch, time: chosen('time') })
+  openPanel(false)
+  const from = setup ?? undefined
+  const two = { elo: prefs.elo, playerElo: prefs.elo, player: 'w', local: true } as const
+  if (from?.result) return begin({ ...two, time: null }, from)
+  const mode = chosen('mode')
+  const watch = mode === 'watch'
+  const turning = $<HTMLInputElement>('turning').checked
+  Object.assign(prefs, watch ? { black: level.elo, white: whiteLevel.elo } : mode === 'local' ? { turning } : { elo: level.elo, side: chosen('side') }, { mode, time: chosen('time') })
   savePrefs()
   const [minutes, increment] = prefs.time.split('+').map(Number)
   const time: TimeControl | null = prefs.time === 'none' ? null : { minutes, increment }
-  openPanel(false)
+  if (mode === 'local') return begin({ ...two, time }, from)
   if (watch) {
     if (Math.min(prefs.white, prefs.black) < ENGINE_LEVEL) void maia.load().catch(() => undefined)
-    return begin({ elo: prefs.black, playerElo: prefs.white, player: 'w', watch, time })
+    return begin({ elo: prefs.black, playerElo: prefs.white, player: 'w', watch, time }, from)
   }
   const player: Color = prefs.side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (prefs.side as Color)
   if (prefs.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)
-  begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player, time })
+  begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player, time }, from)
 })
 
 button('new').onclick = openNewGame
@@ -617,10 +720,16 @@ button('back').onclick = () => {
   say(null)
   table.arrange(game.chess)
   sync()
+  turnBoard()
   void reply()
 }
 button('resign').onclick = () => {
-  game.finish({ winner: other(game.settings.player), reason: 'resignation' })
+  game.finish({ winner: other(game.settings.local ? game.turn : game.settings.player), reason: 'resignation' })
+  sync()
+  finish()
+}
+button('draw').onclick = () => {
+  game.finish({ winner: null, reason: 'agreement' })
   sync()
   finish()
 }
@@ -790,7 +899,10 @@ function openPhoto(on: boolean) {
   $('app').hidden = on
   openPanel(false)
   table.pose(on)
-  if (!on) return button('photo-open').focus()
+  if (!on) {
+    turnBoard()
+    return button('photo-open').focus()
+  }
   select('photo-backdrop').value = backdrop()
   $('photo-note').textContent = PHOTO_HELP
   showFrame()
@@ -842,7 +954,7 @@ copy('copy-pgn', () => game.pgn())
 copy('copy-fen', () => game.chess.fen())
 for (const id of ['settings', 'promotion']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
 addEventListener('pointerdown', wakeSound, { once: true })
-addEventListener('pagehide', () => started && write('staunton.game', game.save()))
+addEventListener('pagehide', () => started && keep())
 
 maia.onchange = showMaia
 button('maia-retry').onclick = () => void maia.load(true).catch(() => undefined)
@@ -883,6 +995,7 @@ async function open() {
   looks.condition()
   looks.knights(false)
   table.arrange(game.chess, false)
+  side = seat()
   table.stage.view(side, 'seat', 0, false)
   sync()
   if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin } })
@@ -895,7 +1008,8 @@ async function open() {
     })
     .catch((e) => console.warn(`The names of openings could not be loaded: ${e.message}`))
   if (!started) return openNewGame()
-  if (game.settings.elo < ENGINE_LEVEL || (game.settings.watch && game.settings.playerElo < ENGINE_LEVEL)) void maia.load().catch(() => undefined)
+  if (game.result) finish()
+  if (needsMaia()) void maia.load().catch(() => undefined)
   void reply()
 }
 void open()

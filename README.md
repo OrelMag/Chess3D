@@ -9,12 +9,14 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
 - The opening is named as you play, whatever the order of the moves.
 - Step back through the moves on the board, even during a game. When it is over, have it reviewed: mistakes are marked, better moves shown, and Maia says how many players of your level would have done the same.
+- Two players on one device: the board turns to whoever is to move.
+- Start from any position (FEN), or load a game (PGN): play on from where it stopped, or step through a finished one and have it reviewed.
 - Watch AI against AI: set a level for each side, then pause or speed up the game.
 - Choose the set: Staunton, or one in the manner of the 1950 Dubrovnik chessmen.
 - Choose the wood: ebony, rosewood, walnut, padauk or stained red for Black, boxwood, antique boxwood or maple for White, and one of four boards. New or worn by years of play, with knights facing the opponent or their own king.
 - Choose the background: the room by day, a fireside evening, pitch black, or a plain studio colour.
 - Photo mode: move the camera freely, pick a shape and save a PNG of up to 8 megapixels.
-- A game in progress is still there when you come back.
+- Your last game is still there when you come back, and so is its review.
 - The opponent is a 23 MB download, once. After that the browser keeps it.
 
 Everything runs on the visitor's device. There is no server: the site is static files on GitHub Pages.

@@ -19,6 +19,8 @@ import { occluders } from './occlusion'
 import { setTimber, woodMaterial, type TimberName } from './wood'
 
 const CAPACITY = 10
+/** how many of each a set has for one side */
+const USUAL: Record<PieceSymbol, number> = { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 }
 const TYPES: PieceSymbol[] = ['p', 'n', 'b', 'r', 'q', 'k']
 
 export interface Piece {
@@ -122,7 +124,7 @@ export class Pieces {
     return this.all.find((p) => p.square === square)
   }
 
-  private spawn(type: PieceSymbol, color: Color, extra: boolean): Piece | null {
+  private spawn(type: PieceSymbol, color: Color): Piece | null {
     const mesh = this.meshes.get(color + type)!
     if (mesh.count >= CAPACITY) return null
     const loose = type === 'k' || type === 'q' ? 0.05 : 0.12
@@ -137,7 +139,7 @@ export class Pieces {
       inward: 0,
       fallen: 0,
       direction: 0,
-      extra,
+      extra: mesh.count >= USUAL[type],
       slot: mesh.count++,
     }
     p.yaw = this.heading(p)
@@ -192,7 +194,7 @@ export class Pieces {
     const moved: Piece[] = []
     for (const w of pending) {
       const same = [...free].filter((p) => p.type === w.type && p.color === w.color)
-      const p = same.find((q) => q.square !== null && q.square === lastFrom) ?? same.find((q) => q.square) ?? same[0] ?? this.spawn(w.type, w.color, complete)
+      const p = same.find((q) => q.square !== null && q.square === lastFrom) ?? same.find((q) => q.square) ?? same[0] ?? this.spawn(w.type, w.color)
       if (!p) continue
       free.delete(p)
       const home = /^[bg][18]$/.test(w.square)

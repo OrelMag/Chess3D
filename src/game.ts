@@ -1,9 +1,10 @@
 /** Rules, clocks and result keeping around chess.js. Knows nothing about pixels. */
-import { ENGINE_LEVEL } from './engine/levels'
+import { ENGINE_LEVEL } from './engine/levels.ts'
+import type { Setup } from './setup'
 import { Chess, DEFAULT_POSITION, type Color, type Move, type PieceSymbol } from 'chess.js'
 
 export type { Color, Move, PieceSymbol }
-export type EndReason = 'checkmate' | 'stalemate' | 'repetition' | 'fifty-move rule' | 'insufficient material' | 'resignation' | 'time' | 'agreement'
+export type EndReason = 'checkmate' | 'stalemate' | 'repetition' | 'fifty-move rule' | 'insufficient material' | 'resignation' | 'time' | 'agreement' | 'unrecorded'
 export interface Result {
   winner: Color | null
   reason: EndReason
@@ -18,7 +19,15 @@ export interface Settings {
   player: Color
   /** nobody plays: both sides choose their own moves, `player` at playerElo against elo */
   watch?: boolean
+  /** two people at one board: `player` is only the side that sat down first */
+  local?: boolean
   time: TimeControl | null
+  /** where the game began, when that is not the usual position */
+  start?: string
+  /** half-moves that were already made when the game was loaded: the clocks do not count them */
+  given?: number
+  /** what a loaded game that is over says about itself: players, event, date */
+  record?: Record<string, string>
 }
 export interface SavedGame {
   settings: Settings
@@ -29,21 +38,44 @@ export interface SavedGame {
 
 export const other = (c: Color): Color => (c === 'w' ? 'b' : 'w')
 
+/** How the position on the board ends the game, if it does. */
+export function endingOf(c: Chess): Result | null {
+  if (c.isCheckmate()) return { winner: other(c.turn()), reason: 'checkmate' }
+  if (c.isStalemate()) return { winner: null, reason: 'stalemate' }
+  if (c.isInsufficientMaterial()) return { winner: null, reason: 'insufficient material' }
+  if (c.isThreefoldRepetition()) return { winner: null, reason: 'repetition' }
+  if (c.isDrawByFiftyMoves()) return { winner: null, reason: 'fifty-move rule' }
+  return null
+}
+
 export class Game {
-  readonly chess = new Chess()
+  readonly chess: Chess
   result: Result | null = null
   /** milliseconds left */
   clock: Record<Color, number> | null
   private since: number | null = null
 
   constructor(
-    readonly settings: Settings,
+    public settings: Settings,
     private now: () => number = () => performance.now(),
   ) {
+    this.chess = this.opening()
     const t = settings.time
     this.clock = t && { w: t.minutes * 60_000, b: t.minutes * 60_000 }
   }
 
+  /** A board as it stood before the first move. */
+  opening(): Chess {
+    return new Chess(this.settings.start ?? DEFAULT_POSITION)
+  }
+  /** the side that made, or will make, the first move */
+  get first(): Color {
+    return this.settings.start?.split(' ')[1] === 'b' ? 'b' : 'w'
+  }
+  /** One person plays against the machine, and can be called "you". */
+  get personal(): boolean {
+    return !this.settings.watch && !this.settings.local
+  }
   get turn(): Color {
     return this.chess.turn()
   }
@@ -54,11 +86,29 @@ export class Game {
     return this.chess.history().length
   }
   get playersTurn(): boolean {
-    return !this.settings.watch && !this.result && this.turn === this.settings.player
+    return !this.settings.watch && !this.result && (!!this.settings.local || this.turn === this.settings.player)
   }
   /** The level a side plays at. */
   eloOf(side: Color): number {
     return side === this.settings.player ? this.settings.playerElo : this.settings.elo
+  }
+
+  /** The rating a side is known to have, also when people play. */
+  ratingOf(side: Color): number | null {
+    if (!this.settings.local) return this.eloOf(side)
+    return Number(this.settings.record?.[side === 'w' ? 'WhiteElo' : 'BlackElo']) || null
+  }
+  /** Who plays a side, for the record. */
+  nameOf(side: Color): string {
+    const { player, local, record } = this.settings
+    if (local) return record?.[side === 'w' ? 'White' : 'Black'] ?? (side === 'w' ? 'White' : 'Black')
+    if (this.personal && side === player) return 'You'
+    const elo = this.eloOf(side)
+    return elo >= ENGINE_LEVEL ? 'Stockfish' : `Maia ${elo}`
+  }
+  /** half-moves made here, not counting those the game was loaded with */
+  private get own(): number {
+    return this.ply - (this.settings.given ?? 0)
   }
 
   movesFrom(square: string): Move[] {
@@ -73,21 +123,11 @@ export class Game {
     const move = this.chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
     if (this.clock) {
       // clocks start once both sides have moved
-      if (this.ply > 2) this.clock[mover] += this.settings.time!.increment * 1000
-      this.since = this.ply >= 2 ? this.now() : null
+      if (this.own > 2) this.clock[mover] += this.settings.time!.increment * 1000
+      this.since = this.own >= 2 ? this.now() : null
     }
-    this.result = this.ending()
+    this.result = endingOf(this.chess)
     return move
-  }
-
-  private ending(): Result | null {
-    const c = this.chess
-    if (c.isCheckmate()) return { winner: other(c.turn()), reason: 'checkmate' }
-    if (c.isStalemate()) return { winner: null, reason: 'stalemate' }
-    if (c.isInsufficientMaterial()) return { winner: null, reason: 'insufficient material' }
-    if (c.isThreefoldRepetition()) return { winner: null, reason: 'repetition' }
-    if (c.isDrawByFiftyMoves()) return { winner: null, reason: 'fifty-move rule' }
-    return null
   }
 
   /** Charges elapsed time to the side to move; returns true when the flag just fell. */
@@ -111,7 +151,7 @@ export class Game {
     this.since = null
   }
   resume() {
-    if (this.clock && this.ply >= 2 && !this.result) this.since = this.now()
+    if (this.clock && this.own >= 2 && !this.result) this.since = this.now()
   }
 
   finish(result: Result) {
@@ -119,41 +159,38 @@ export class Game {
     this.result ??= result
   }
 
-  /** Takes back to the player's previous decision. */
+  /** Takes back to the player's previous decision, or one move when two people play. */
   takeBack(): number {
     const mine = this.settings.player
     let undone = 0
     this.result = null
+    // from here on it is a different game from the one on record
+    if (this.settings.record) this.settings = { ...this.settings, record: undefined }
     do {
       if (!this.chess.undo()) break
       undone++
-    } while (this.turn !== mine)
+    } while (!this.settings.local && this.turn !== mine)
     if (this.since !== null) this.since = this.now()
     return undone
   }
   get canTakeBack(): boolean {
-    const first = this.settings.player === 'w' ? 0 : 1
+    const first = this.settings.local || this.settings.player === this.first ? 0 : 1
     // a fallen flag stays down: there is no time left to play on with
-    return this.ply > first && this.result?.reason !== 'time'
+    return this.ply > first && !(this.clock && this.result?.reason === 'time')
   }
 
   pgn(): string {
-    const { player, watch } = this.settings
-    const name = (side: Color) => {
-      if (!watch && side === player) return 'You'
-      const elo = this.eloOf(side)
-      return elo >= ENGINE_LEVEL ? 'Stockfish' : `Maia ${elo}`
-    }
     const score = !this.result ? '*' : this.result.winner === null ? '1/2-1/2' : this.result.winner === 'w' ? '1-0' : '0-1'
-    const c = new Chess()
+    const c = this.opening()
     for (const m of this.history) c.move(m.san)
     const d = new Date()
     const pad = (n: number) => String(n).padStart(2, '0')
     c.setHeader('Event', 'Casual game')
     c.setHeader('Site', 'Staunton')
     c.setHeader('Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`)
-    c.setHeader('White', name('w'))
-    c.setHeader('Black', name('b'))
+    c.setHeader('White', this.nameOf('w'))
+    c.setHeader('Black', this.nameOf('b'))
+    for (const [tag, value] of Object.entries(this.settings.record ?? {})) c.setHeader(tag, value)
     c.setHeader('Result', score)
     return c.pgn()
   }
@@ -161,6 +198,12 @@ export class Game {
   save(): SavedGame {
     this.tick()
     return { settings: this.settings, moves: this.history.map((m) => m.lan), clock: this.clock, result: this.result }
+  }
+
+  /** Goes on from a loaded position or game, with full clocks. */
+  static load(settings: Settings, { start, moves, result, record }: Pick<Setup, 'start' | 'moves' | 'result' | 'record'>, now?: () => number): Game {
+    const s: Settings = { ...settings, start, given: moves.length, record: result ? record : undefined }
+    return Game.restore({ settings: s, moves, clock: new Game(s).clock, result }, now)
   }
 
   static restore(s: SavedGame, now?: () => number): Game {

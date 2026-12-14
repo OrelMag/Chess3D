@@ -146,6 +146,61 @@ await p.evaluate(() => staunton.begin({ elo: 2400, playerElo: 2400, player: 'b',
 await until(1)
 step('2400 opens with ' + (await p.evaluate(() => staunton.game().history[0].san)))
 
+// two people at one board, which turns to whoever is to move
+const facing = (side) => p.waitForFunction((side) => {
+  const { stage, pieces } = staunton.table
+  return !pieces.moving && Math.sign(stage.camera.position.z) === side && Math.abs(Math.sin(stage.controls.getAzimuthalAngle())) < 1e-3
+}, side, { timeout: 20000 })
+await p.click('#new'); await p.check('input[value=local]')
+assert.equal(await p.isVisible('#level'), false)
+await p.click('#new-start'); await facing(1); await p.waitForTimeout(1000)
+await click('e2', 0.4); await click('e4'); await facing(-1)
+await click('e7', 0.4); await click('e5'); await facing(1)
+assert.equal(await plies(), 2)
+assert.equal(await p.textContent('#you-state'), 'Your move')
+await p.click('#back'); await facing(-1)
+assert.equal(await plies(), 1)
+await p.click('#resign')
+assert.equal(await p.textContent('#you-state'), 'Black resigns. White wins')
+step('two people, the board turning')
+
+// a finished game from a file, still there with its review after a reload
+const load = async (text) => {
+  await p.click('#new'); await p.click('#setup summary')
+  await p.setInputFiles('#setup-file', { name: 'game.pgn', mimeType: 'text/plain', buffer: Buffer.from(text) })
+  await p.waitForFunction(() => document.querySelector('#setup-note').textContent)
+}
+await load('4k3/8/8/8/8/8/4R3/4K3 w - - 0 1')
+await p.click('#new-start')
+assert.equal(await p.textContent('#setup-note'), 'Black is in check, but it is not their move.')
+assert.equal(await p.isVisible('#new-game'), true)
+await p.click('#new-cancel')
+await load('[Event "Café"]\n[White "Ann"]\n[Black "Bo"]\n[BlackElo "900"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0')
+await p.click('text=Open game')
+await p.waitForFunction(() => document.querySelector('#rival-name').textContent === 'Black: Bo') // the dialog closes a moment after the click
+assert.equal(await p.textContent('#you-state'), 'Checkmate. White wins')
+await p.click('#review')
+await p.waitForFunction(() => document.querySelector('#advice').textContent.startsWith('White:'), null, { timeout: 60000 })
+await p.reload(); await p.waitForFunction(() => window.staunton)
+assert.equal(await p.textContent('#you-state'), 'Checkmate. White wins')
+await p.waitForFunction(() => !staunton.table.pieces.moving)
+await p.click('#moves .blunder')
+assert.match(await p.textContent('#advice'), /Nf6 is a blunder/)
+step('a loaded game and its review survive a reload')
+
+// a position of one's own against the opponent, who is to move
+await load('4k3/4p3/8/8/8/8/4P3/4K3 b - - 0 30')
+await p.check('input[value=play]'); await p.check('input[name=side][value=w]'); await p.click('#new-start')
+await until(1); await quiet()
+assert.match(await p.textContent('#moves'), /^30\.…/)
+assert.equal((await standing()).split(',').length, 4)
+await p.waitForTimeout(1200)
+await click('e1', 0.5); await click('d1')
+assert.equal(await p.evaluate(() => staunton.game().history[1]?.san), 'Kd1')
+await p.reload(); await p.waitForFunction(() => window.staunton)
+assert.match(await p.evaluate(() => staunton.game().pgn()), /FEN "4k3/)
+step('playing on from a position')
+
 // two artificial players, set up through the dialog
 await p.click('#new'); await p.check('input[value=watch]')
 await p.locator('#white-level').fill('1100'); await p.locator('#level').fill('2650')

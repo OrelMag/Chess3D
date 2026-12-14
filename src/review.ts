@@ -37,7 +37,7 @@ export function judge(before: number, after: number): Verdict | null {
 function ended(result: Result | null): number | null {
   if (!result) return null
   if (result.reason === 'checkmate') return result.winner === 'w' ? WON : -WON
-  return result.winner === null && result.reason !== 'time' && result.reason !== 'agreement' ? 0 : null
+  return result.winner === null && !['time', 'agreement', 'unrecorded'].includes(result.reason) ? 0 : null
 }
 
 /** Null when it was called off. */

@@ -242,6 +242,36 @@ input:not([type='range'], [type='radio'], [type='checkbox']) {
   border-radius: 5px;
   padding: 6px 8px;
 }
+textarea {
+  display: block;
+  width: 100%;
+  margin: 10px 0 8px;
+  resize: vertical;
+  font: 14px/1.45 var(--sans);
+  color: var(--ink);
+  background: rgb(0 0 0 / 0.3);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 8px;
+}
+#setup button {
+  font-size: 14px;
+  color: var(--ink);
+}
+#setup p {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+#setup p:empty {
+  display: none;
+}
+#setup .wrong {
+  color: #f0907a;
+}
+/* a finished game is only opened, so nothing is left to choose */
+.finished form > :is(.modes, section, #sides, #turning-choice, #clock-choice) {
+  display: none;
+}
 #typed input.wrong {
   border-color: #d4634a;
 }

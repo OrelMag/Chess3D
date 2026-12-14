@@ -63,6 +63,7 @@
         </div>
         <div class="tools playing">
           <button id="hint">Hint</button>
+          <button id="draw" hidden>Draw</button>
           <button id="back">Take back</button>
           <button id="resign">Resign</button>
         </div>
@@ -114,7 +115,8 @@
         <h1 id="new-game-title">New game</h1>
         <fieldset class="modes" aria-label="Who plays">
           <label><input type="radio" name="mode" value="play" checked /><span>Play</span></label>
-          <label><input type="radio" name="mode" value="watch" /><span>Watch AI against AI</span></label>
+          <label><input type="radio" name="mode" value="local" /><span>Two players</span></label>
+          <label><input type="radio" name="mode" value="watch" /><span>Watch AI</span></label>
         </fieldset>
         <section id="white-side" hidden>
           <h2>White</h2>
@@ -131,7 +133,7 @@
             <span class="ends"><span>600</span><span>2600</span><span>Max</span></span>
           </label>
         </section>
-        <section>
+        <section id="level-section">
           <h2 id="level-side" hidden>Black</h2>
           <div class="level">
             <output id="level-elo" for="level"></output>
@@ -152,16 +154,25 @@
           <label><input type="radio" name="side" value="random" /><span>Either</span></label>
           <label><input type="radio" name="side" value="b" /><span>Black</span></label>
         </fieldset>
-        <fieldset>
+        <label id="turning-choice" class="check" hidden><input id="turning" type="checkbox" /><span>Turn the board to whoever is to move</span></label>
+        <fieldset id="clock-choice">
           <legend>Clock</legend>
           <label><input type="radio" name="time" value="none" checked /><span>None</span></label>
           <label><input type="radio" name="time" value="3+2" /><span>3+2</span></label>
           <label><input type="radio" name="time" value="10+5" /><span>10+5</span></label>
           <label><input type="radio" name="time" value="30+20" /><span>30+20</span></label>
         </fieldset>
+        <details id="setup">
+          <summary>Start from a position or a game</summary>
+          <label class="sr" for="setup-text">Position (FEN) or game (PGN)</label>
+          <textarea id="setup-text" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste a position (FEN) or a game (PGN)" aria-describedby="setup-note"></textarea>
+          <button type="button" id="setup-open">Open a file</button>
+          <input id="setup-file" type="file" accept=".pgn,.fen,.txt" hidden />
+          <p id="setup-note" role="status"></p>
+        </details>
         <div class="actions">
           <button value="cancel" id="new-cancel" formnovalidate>Cancel</button>
-          <button value="start" class="primary" autofocus>Start game</button>
+          <button value="start" id="new-start" class="primary" autofocus>Start game</button>
         </div>
       </form>
     </dialog>
