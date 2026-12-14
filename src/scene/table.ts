@@ -1,12 +1,12 @@
 /** Loads the set, puts it on the table and turns pointer gestures into moves. */
-import { Plane, Raycaster, TextureLoader, SRGBColorSpace, Vector2, Vector3, type Texture } from 'three'
+import { Plane, Raycaster, TextureLoader, SRGBColorSpace, Vector2, Vector3, type Object3D, type Texture } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Chess, Color, Move } from 'chess.js'
 import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardName, type Marks } from './board'
-import { SIZE, squareAt } from './layout'
+import { DESIGNS, squareAt, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
 import { ROOMS, type RoomName } from './rooms'
 import { Stage } from './stage'
@@ -20,17 +20,26 @@ export interface Hand {
 
 const base = import.meta.env.BASE_URL
 
-const pictures = new Map<RoomName, Promise<Texture>>()
-/** Downloads a room once; a failed download is tried again the next time. */
-function enter(name: RoomName): Promise<Texture> {
-  let picture = pictures.get(name)
-  if (!picture) {
-    picture = new HDRLoader().loadAsync(`${base}textures/${ROOMS[name].file}`)
-    pictures.set(name, picture)
-    picture.catch(() => pictures.delete(name))
+/** Downloads each thing once, when it is first asked for; a failed download is tried again the next time. */
+function shelf<K, V>(fetch: (name: K) => Promise<V>): (name: K) => Promise<V> {
+  const kept = new Map<K, Promise<V>>()
+  return (name) => {
+    let item = kept.get(name)
+    if (!item) {
+      item = fetch(name)
+      kept.set(name, item)
+      item.catch(() => kept.delete(name))
+    }
+    return item
   }
-  return picture
 }
+const enter = shelf((name: RoomName): Promise<Texture> => new HDRLoader().loadAsync(`${base}textures/${ROOMS[name].file}`))
+const unbox = shelf((name: DesignName): Promise<Object3D> =>
+  new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .loadAsync(`${base}models/${DESIGNS[name].file}`)
+    .then((m) => m.scene),
+)
 
 export class Table {
   readonly stage: Stage
@@ -53,7 +62,7 @@ export class Table {
     requestAnimationFrame(loop)
   }
 
-  static async open(canvas: HTMLCanvasElement, hand: Hand, timbers: [TimberName, TimberName], veneers: BoardName, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
+  static async open(canvas: HTMLCanvasElement, hand: Hand, design: DesignName, timbers: [TimberName, TimberName], veneers: BoardName, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
     const stage = new Stage(canvas)
     let done = 0
     const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 7), v))
@@ -70,12 +79,12 @@ export class Table {
       step(picture('wood_table_001_normal.webp', false)),
       step(picture('wood_table_001_rough.webp', false)),
       step(enter(BACKDROPS[backdrop].room)),
-      step(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}models/staunton.glb`)),
+      step(unbox(design)),
     ])
     stage.setRoom(ROOMS[BACKDROPS[backdrop].room], room)
     const board = new Board({ dark, light, table, tableNormal, tableRough }, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), veneers)
     stage.setBoard(board)
-    const pieces = new Pieces(model.scene, ...timbers)
+    const pieces = new Pieces(DESIGNS[design], model, ...timbers)
     stage.scene.add(pieces.group)
     return new Table(canvas, stage, board, pieces, hand)
   }
@@ -126,6 +135,15 @@ export class Table {
   setBoard(name: BoardName) {
     if (this.board.setVeneers(name)) this.stage.disturb(false)
   }
+  /** Takes a moment when the set has to be downloaded first; the last choice wins. */
+  async setDesign(name: DesignName) {
+    this.wantedSet = name
+    const model = await unbox(name)
+    if (this.wantedSet !== name || this.pieces.design === DESIGNS[name]) return
+    this.pieces.setDesign(DESIGNS[name], model)
+    this.stage.disturb()
+  }
+  private wantedSet?: DesignName
   /** Takes a moment when the room has to be downloaded first; the last choice wins. */
   async setBackdrop(name: BackdropName) {
     this.wanted = name
@@ -165,7 +183,7 @@ export class Table {
     let near = Infinity
     for (const p of this.pieces.all) {
       if (!p.square) continue
-      const { r, h } = SIZE[p.type]
+      const { r, h } = this.pieces.design.size[p.type]
       for (let y = 0.02; y <= h; y += h / 14) {
         const t = (p.position.y + y - o.y) / d.y
         if (t <= 0 || t >= near) continue

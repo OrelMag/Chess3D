@@ -1,4 +1,4 @@
-"""Build public/models/staunton.glb:  python tools/pieces/build.py [PIECES] [--fast]"""
+"""Build public/models/staunton.glb:  python tools/pieces/build.py [PIECES] [--fast] [--dubrovnik]"""
 import pathlib
 import sys
 
@@ -6,16 +6,32 @@ import fast_simplification
 import numpy as np
 from skimage.measure import marching_cubes
 
+import dubrovnik
 import knight
+import profiles
 from glb import write_glb
-from profiles import KNIGHT_SEAT, MM, half_profile, outline
-from sdf import Grid, extrude, poly_sdf, smax, smin, spline
+from profiles import KNIGHT_SEAT, MM
+from sdf import Grid, extrude, poly_sdf, smax, smin
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models"
 FAST = "--fast" in sys.argv
+DUBROVNIK = "--dubrovnik" in sys.argv
 SEGMENTS = 112
 # height (profile px) above which a piece is carved, and its triangle budget
 CARVED = {"R": (270, 14000), "N": (None, 72000), "B": (254, 16000), "Q": (360, 18000), "K": (523, 8000)}
+CARVED = {k: (a and a * MM, n) for k, (a, n) in CARVED.items()}
+FINIAL = {}                # height above which the wood is that of the other side
+SEAT, KNIGHT_TOP, sculpt = KNIGHT_SEAT * MM, 63, knight.field
+if DUBROVNIK:
+    CARVED, FINIAL, SEAT, KNIGHT_TOP, sculpt = dubrovnik.CARVED, dubrovnik.FINIAL, dubrovnik.KNIGHT_SEAT, dubrovnik.KNIGHT_TOP, dubrovnik.knight_field
+
+
+def outline(piece):
+    return profiles.outline(piece, 0.15, dubrovnik.PROFILES, dubrovnik.SCALE) if DUBROVNIK else profiles.outline(piece)
+
+
+def half_profile(piece):
+    return profiles.half_profile(outline(piece))
 
 
 def turned_field(piece, g):
@@ -33,6 +49,8 @@ def turned_field(piece, g):
 
 
 def carve(piece, F, g):
+    if DUBROVNIK:
+        return dubrovnik.carve(piece, F, g)
     x, y, z = g.mesh()
     a, r = np.arctan2(z, x), np.sqrt(x * x + z * z)
     px = MM
@@ -119,27 +137,27 @@ def build(piece):
     if piece == "K":
         top = 96
     if piece == "N":
-        top = 63
+        top = KNIGHT_TOP
     step = 0.3 if FAST else 0.2
     g = Grid([-R, -0.6, -R], [R, top, R], step)
     parts = []
     if piece == "N":
         F = np.minimum(turned_field("N", g), 1e9)
-        K = knight.field(g.axes[0], g.axes[1], g.axes[2])
+        K = sculpt(*g.axes)
         F = np.minimum(F, K)
         parts.append(revolve("N", g, F))
-        fine = Grid([-19.5, KNIGHT_SEAT * MM - 0.5, -15], [19.5, 63, 15], 0.2 if FAST else 0.1)
-        Kf = knight.field(*fine.axes)
+        fine = Grid([-19.5, SEAT - 0.5, -15], [19.5, KNIGHT_TOP, 15], 0.2 if FAST else 0.1)
+        Kf = sculpt(*fine.axes)
         parts.append(carved_mesh(Kf, fine, CARVED["N"][1], None))
     else:
         F = carve(piece, turned_field(piece, g), g)
         cut = CARVED.get(piece)
-        parts.append(revolve(piece, g, F, cut[0] * MM if cut else None))
+        parts.append(revolve(piece, g, F, cut[0] if cut else None))
         if cut:
-            r = max(np.abs(half_profile(piece)[half_profile(piece)[:, 1] > cut[0] * MM][:, 0]).max(), 4.4) + 0.5
-            fine = Grid([-r, cut[0] * MM - 0.5, -r], [r, top, r], 0.14 if FAST else 0.09)
+            r = max(np.abs(half_profile(piece)[half_profile(piece)[:, 1] > cut[0]][:, 0]).max(), 4.4) + 0.5
+            fine = Grid([-r, cut[0] - 0.5, -r], [r, top, r], 0.14 if FAST else 0.09)
             Ff = carve(piece, turned_field(piece, fine), fine)
-            parts.append(carved_mesh(Ff, fine, cut[1], cut[0] * MM))
+            parts.append(carved_mesh(Ff, fine, cut[1], cut[0]))
     V, N, T, base = [], [], [], 0
     for v, n, t in parts:
         V.append(v), N.append(n), T.append(t + base)
@@ -152,12 +170,13 @@ def build(piece):
     # knight looks up the board (-z), everything else is indifferent
     Q = lambda a: np.stack([a[:, 2], a[:, 1], a[:, 0]], 1)
     print(f"{piece}: {len(V)} verts {len(T)} tris  h={V[:,1].max():.1f}mm  ao {ao.min():.2f}-{ao.max():.2f}", flush=True)
-    return Q(V), Q(N), T[:, ::-1], np.stack([ao, wear], 1)
+    finial = V[:, 1] > FINIAL.get(piece, 1e9)
+    return Q(V), Q(N), T[:, ::-1], np.stack([ao, wear, finial], 1)
 
 
 if __name__ == "__main__":
     want = next((a for a in sys.argv[1:] if not a.startswith("-")), "PNBRQK")
     OUT.mkdir(parents=True, exist_ok=True)
-    name = "staunton.glb" if want == "PNBRQK" and not FAST else f"_{want}.glb"
+    name = ("dubrovnik.glb" if DUBROVNIK else "staunton.glb") if want == "PNBRQK" and not FAST else f"_{want}.glb"
     write_glb(OUT / name, {k: build(k) for k in want})
     print("wrote", OUT / name, (OUT / name).stat().st_size // 1024, "KB")

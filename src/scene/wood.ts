@@ -43,7 +43,7 @@ export const timberFor = (side: 'w' | 'b', name: string | undefined): TimberName
   name && Object.hasOwn(TIMBERS, name) && TIMBERS[name as TimberName].side === side ? (name as TimberName) : side === 'w' ? 'boxwood' : 'ebony'
 
 const woodGLSL = /* glsl */ `
-uniform vec3 woodEarly, woodLate, woodStreak;
+uniform vec3 woodEarly, woodLate, woodStreak, otherEarly, otherLate, otherStreak;
 uniform float woodSpacing, woodRings, woodFibre, woodPores, woodStreaks, woodFigure, woodWear;
 uniform vec3 woodBare;
 varying vec3 vWood;
@@ -57,7 +57,7 @@ float n3(vec3 p) {
              mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
 float vFigure;
-vec3 timber(vec3 p) {
+vec3 timber(vec3 p, vec3 earlyWood, vec3 lateWood, vec3 streakWood) {
   float px = length(fwidth(p));                       // mm per pixel, to fade detail before it aliases
   vec3 q = p + vSeed * 91.7;
   vec2 pith = (vSeed.xy - 0.5) * 12.0 + vec2(cos(vSeed.z * 6.283), sin(vSeed.z * 6.283)) * 24.0;
@@ -71,13 +71,13 @@ vec3 timber(vec3 p) {
   float fade = 1.0 - clamp(px * 3.0, 0.0, 1.0);
   float fibre = (n3(q * vec3(5.0, 0.22, 5.0)) - 0.5) * fade + (n3(q * vec3(1.6, 0.09, 1.6)) - 0.5) * 0.7;
   float pore = smoothstep(0.7, 0.86, n3(q * vec3(4.2, 0.3, 4.2))) * fade;
-  vec3 col = mix(woodEarly, woodLate, late * woodRings);
-  col = mix(col, woodStreak, smoothstep(0.42, 0.75, broad) * woodStreaks);
+  vec3 col = mix(earlyWood, lateWood, late * woodRings);
+  col = mix(col, streakWood, smoothstep(0.42, 0.75, broad) * woodStreaks);
   // groups of dense rings and long dark streaks, several millimetres wide
   float band = n3(vec3(r * 0.42, vSeed.y * 40.0, p.y * 0.006));
   float vein = n3(q * vec3(0.75, 0.03, 0.75));
   float dark = smoothstep(0.45, 0.8, band) * 0.65 + smoothstep(0.52, 0.8, vein) * 0.55;
-  col = mix(col, woodLate, clamp(dark * woodFigure * 1.6, 0.0, 0.9));
+  col = mix(col, lateWood, clamp(dark * woodFigure * 1.6, 0.0, 0.9));
   col *= 1.0 + fibre * woodFibre * 2.0;
   col *= 1.0 - pore * woodPores;
   vFigure = fibre * 0.7 + pore * 0.8 + late * 0.2 + dark * 0.25;
@@ -115,13 +115,16 @@ vec3 worn(vec3 col, vec3 p, float edge, float open) {
 }
 `
 
-/** Vertex attributes: "bake" holds ambient visibility and edge wear from the sculpt. */
-export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
+/** Vertex attributes: "bake" holds ambient visibility, edge wear and finials of the `other` side's wood from the sculpt. */
+export function woodMaterial(name: TimberName, other: TimberName): MeshPhysicalMaterial {
   const m = new MeshPhysicalMaterial({ clearcoatRoughness: 0.16, ior: 1.5, shadowSide: DoubleSide })
   const uniforms = {
     woodEarly: { value: new Color() },
     woodLate: { value: new Color() },
     woodStreak: { value: new Color() },
+    otherEarly: { value: new Color() },
+    otherLate: { value: new Color() },
+    otherStreak: { value: new Color() },
     woodSpacing: { value: 1 },
     woodRings: { value: 0 },
     woodFibre: { value: 0 },
@@ -142,7 +145,8 @@ export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
-        vec3 grain = timber(vWood);
+        float finial = step(0.5, vBake.b);
+        vec3 grain = timber(vWood, mix(woodEarly, otherEarly, finial), mix(woodLate, otherLate, finial), mix(woodStreak, otherStreak, finial));
         float cavity = smoothstep(0.1, 0.75, vBake.r);
         grain *= mix(vec3(0.36, 0.3, 0.26), vec3(1.0), cavity);        // stain settles in the cuts
         grain *= 1.0 + (vBake.g - 0.5) * 0.35 * step(0.5, vBake.g);    // and rubs off the arrises
@@ -164,13 +168,16 @@ export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
         clearcoatSpecularIndirect *= computeSpecularOcclusion(nv, sky, material.clearcoatRoughness);`,
       )
   }
-  setTimber(m, name)
+  setTimber(m, name, other)
   return m
 }
 
-export function setTimber(m: MeshPhysicalMaterial, name: TimberName) {
+export function setTimber(m: MeshPhysicalMaterial, name: TimberName, other: TimberName) {
   const t = TIMBERS[name]
   const u = m.userData.uniforms
+  u.otherEarly.value.set(TIMBERS[other].early)
+  u.otherLate.value.set(TIMBERS[other].late)
+  u.otherStreak.value.set(TIMBERS[other].streak)
   u.woodEarly.value.set(t.early)
   u.woodLate.value.set(t.late)
   u.woodStreak.value.set(t.streak)

@@ -9,6 +9,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
 - Step back through the moves on the board, even during a game. When it is over, have it reviewed: mistakes are marked, better moves shown, and Maia says how many players of your level would have done the same.
 - Watch AI against AI: set a level for each side, then pause or speed up the game.
+- Choose the set: Staunton, or one in the manner of the 1950 Dubrovnik chessmen.
 - Choose the wood: ebony, rosewood, walnut, padauk or stained red for Black, boxwood, antique boxwood or maple for White, and one of four boards. New or worn by years of play, with knights facing the opponent or their own king.
 - Choose the background: the room by day, a fireside evening, pitch black, or a plain studio colour.
 - Photo mode: move the camera freely, pick a shape and save a PNG of up to 8 megapixels.
@@ -63,6 +64,7 @@ A push to `main` tests, builds and publishes the site (`.github/workflows/pages.
   npx gltf-transform meshopt public/models/staunton.glb public/models/staunton.glb
   ```
 
+  The second set is drawn in `dubrovnik.py`; add `--dubrovnik` to build it. Its knight is an original sculpt.
 - **Wood** (`src/scene/wood.ts`): a solid texture with growth rings through each piece, so the figure follows the turning.
 - **Picture** (`src/scene/stage.ts`): when nothing moves, frames with slightly shifted light, lens and pixels are averaged. That gives soft shadows and depth of field.
 - **Maia** (`tools/maia`): `quantize.py` halves the download to 23 MB. On 394 positions it chose the same top move as the original 99% of the time (`compare.mjs`). `match.mjs` runs the self-play.

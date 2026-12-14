@@ -6,7 +6,7 @@ import { Chess, type Move } from 'chess.js'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardName } from './scene/board'
-import { SIZE } from './scene/layout'
+import { DESIGNS, isDesign, type DesignName } from './scene/layout'
 import { Table } from './scene/table'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { reviewGame, SIGN, tally, type Fault, type Review } from './review'
@@ -28,6 +28,7 @@ interface Preferences {
   time: string
   set: string
   board: string
+  design: string
   backdrop: string
   condition: string
   knights: string
@@ -48,12 +49,13 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
 const savePrefs = () => write('staunton.prefs', prefs)
 const timbers = (): [TimberName, TimberName] => {
   const [white, black] = prefs.set.split('/')
   return [timberFor('w', white), timberFor('b', black)]
 }
+const design = (): DesignName => (isDesign(prefs.design) ? prefs.design : 'staunton')
 const veneers = (): BoardName => (isBoard(prefs.board) ? prefs.board : 'walnut')
 
 // ---- state ----------------------------------------------------------------------
@@ -708,6 +710,14 @@ for (const [i, side, name] of [[0, 'w', 'white-wood'], [1, 'b', 'black-wood']] a
     savePrefs()
     table.setTimbers(...timbers())
   })
+offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d.name]), design(), (value) => {
+  prefs.design = value
+  savePrefs()
+  table.setDesign(design()).catch((e) => {
+    console.warn(e)
+    if (value === prefs.design) say('These pieces could not be downloaded. Check the connection, then choose them again.')
+  })
+})
 offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.name]), veneers(), (value) => {
   prefs.board = value
   savePrefs()
@@ -842,6 +852,7 @@ async function open() {
     table = await Table.open(
       $<HTMLCanvasElement>('scene'),
       { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
+      design(),
       timbers(),
       veneers(),
       backdrop(),
@@ -853,7 +864,7 @@ async function open() {
     return
   }
   setBackdrop(backdrop())
-  table.pieces.onland = (p, hard) => knock((SIZE[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
+  table.pieces.onland = (p, hard) => knock((table.pieces.design.size[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)
   table.stage.resize()
   looks.condition()

@@ -14,7 +14,7 @@ import {
   type Object3D,
 } from 'three'
 import type { Chess, Color, PieceSymbol } from 'chess.js'
-import { BOARD_H, centre, MM, SIZE, traySpot } from './layout'
+import { BOARD_H, centre, DESIGNS, MM, traySpot, type Design } from './layout'
 import { occluders } from './occlusion'
 import { setTimber, woodMaterial, type TimberName } from './wood'
 
@@ -68,17 +68,14 @@ export class Pieces {
   private dirty = true
   private last = 0
 
-  constructor(model: Object3D, white: TimberName, black: TimberName) {
-    this.materials = { w: woodMaterial(white), b: woodMaterial(black) }
+  /** measures of the set on the board */
+  design: Design = DESIGNS.staunton
+
+  constructor(design: Design, model: Object3D, white: TimberName, black: TimberName) {
+    this.materials = { w: woodMaterial(white, black), b: woodMaterial(black, white) }
     for (const type of TYPES) {
-      const source = model.getObjectByName(type.toUpperCase()) as Mesh
-      source.updateWorldMatrix(true, false)
-      const geometry = unpack(source.geometry, source.matrixWorld)
       for (const color of ['w', 'b'] as const) {
-        const g = geometry.clone()
-        const seeds = new Float32Array(CAPACITY * 3).map(() => Math.random())
-        g.setAttribute('seed', new InstancedBufferAttribute(seeds, 3))
-        const mesh = new InstancedMesh(g, this.materials[color], CAPACITY)
+        const mesh = new InstancedMesh(undefined, this.materials[color], CAPACITY)
         mesh.count = 0
         mesh.castShadow = mesh.receiveShadow = true
         mesh.frustumCulled = false
@@ -86,14 +83,35 @@ export class Pieces {
         this.group.add(mesh)
       }
     }
+    this.setDesign(design, model)
+  }
+
+  /** Exchanges every piece for the same one of another set, where it stands. */
+  setDesign(design: Design, model: Object3D) {
+    this.design = design
+    for (const type of TYPES) {
+      const source = model.getObjectByName(type.toUpperCase()) as Mesh
+      source.updateWorldMatrix(true, false)
+      const geometry = unpack(source.geometry, source.matrixWorld)
+      for (const color of ['w', 'b'] as const) {
+        const mesh = this.meshes.get(color + type)!
+        const g = geometry.clone()
+        // each man keeps his own piece of wood
+        const seeds = mesh.geometry.getAttribute('seed')?.array ?? new Float32Array(CAPACITY * 3).map(() => Math.random())
+        g.setAttribute('seed', new InstancedBufferAttribute(seeds, 3))
+        mesh.geometry.dispose()
+        mesh.geometry = g
+      }
+    }
+    this.dirty = true
   }
 
   setWear(worn: boolean) {
     for (const m of Object.values(this.materials)) m.userData.uniforms.woodWear.value = worn ? 1 : 0
   }
   setTimbers(white: TimberName, black: TimberName) {
-    setTimber(this.materials.w, white)
-    setTimber(this.materials.b, black)
+    setTimber(this.materials.w, white, black)
+    setTimber(this.materials.b, black, white)
   }
 
   get moving(): boolean {
@@ -253,7 +271,7 @@ export class Pieces {
         const [px, pz] = centre(p.square) // the mating piece may still be on its way
         const [ox, oz] = [px - x, pz - z]
         const along = Math.max(0, Math.min(1.9, ox * dx + oz * dz))
-        gap = Math.min(gap, Math.hypot(ox - dx * along, oz - dz * along) - SIZE[p.type].r - 0.3)
+        gap = Math.min(gap, Math.hypot(ox - dx * along, oz - dz * along) - this.design.size[p.type].r - 0.3)
       }
       return gap
     }
@@ -313,10 +331,10 @@ export class Pieces {
     for (const p of this.all) {
       q.setFromEuler(new Euler(0, p.yaw, 0))
       at.copy(p.position)
-      const { r, h } = SIZE[p.type]
+      const { r, h } = this.design.size[p.type]
       if (p.fallen > 0) {
         // the king rolls over the rim of its base until the crown meets the board
-        const angle = p.fallen * (Math.PI / 2 + Math.atan((r - 0.228) / (h * 0.845)))
+        const angle = p.fallen * (Math.PI / 2 + Math.atan((r - this.design.crown.r) / this.design.crown.h))
         const heading = new Vector3(Math.cos(p.direction), 0, -Math.sin(p.direction))
         tilt.setFromAxisAngle(new Vector3(0, 1, 0).cross(heading), angle)
         const rim = heading.multiplyScalar(r)

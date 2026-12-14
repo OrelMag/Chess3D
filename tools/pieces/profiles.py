@@ -57,10 +57,10 @@ PROFILES = {
 }
 
 
-def outline(piece, fillet=0.9):
+def outline(piece, fillet=0.9, profiles=PROFILES, scale=MM):
     """Closed (r, h) polygon in mm, every arris softened as a lathe and lacquer leave it."""
-    pts = [np.array(PROFILES[piece][0][1:], float)]
-    for seg in PROFILES[piece][1:]:
+    pts = [np.array(profiles[piece][0][1:], float)]
+    for seg in profiles[piece][1:]:
         if seg[0] == "L":
             pts.append(np.array(seg[1:], float))
         else:
@@ -72,12 +72,12 @@ def outline(piece, fillet=0.9):
     g = g.buffer(-f, 12).buffer(2 * f, 12).buffer(-f, 12)
     if g.geom_type != "Polygon":
         g = max(g.geoms, key=lambda q: q.area)
-    return np.array(g.exterior.coords) * MM
+    return np.array(g.exterior.coords) * scale
 
 
-def half_profile(piece, tol=0.012):
+def half_profile(outline, tol=0.012):
     """Open polyline from the axis at the bottom to the axis at the top."""
-    g = Polygon(outline(piece)).intersection(Polygon([(0, -1), (99, -1), (99, 99), (0, 99)]))
+    g = Polygon(outline).intersection(Polygon([(0, -1), (99, -1), (99, 99), (0, 99)]))
     p = np.array(g.simplify(tol).exterior.coords)[:-1]
     a = min(range(len(p)), key=lambda i: p[i, 0] + p[i, 1])
     p = np.roll(p, -a, 0)

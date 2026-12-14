@@ -124,6 +124,18 @@ assert.equal(await plies(), 2)
 await p.keyboard.press('End')
 step('a new move brings the board back to the present')
 
+// the other set, chosen in the settings, is picked up and remembered like the first
+await p.evaluate(() => staunton.begin({ elo: 2650, playerElo: 2600, player: 'w', time: null }))
+await p.click('#settings-open'); await p.check('input[value=dubrovnik]'); await p.keyboard.press('Escape')
+await p.waitForFunction(() => staunton.table.pieces.design.name === 'Dubrovnik')
+await p.waitForTimeout(1500)
+await click('g1', 1); await click('f3')
+assert.equal(await p.evaluate(() => staunton.game().history[0]?.san), 'Nf3')
+await until(2)
+await p.reload(); await p.waitForFunction(() => window.staunton)
+assert.equal(await p.evaluate(() => staunton.table.pieces.design.name), 'Dubrovnik')
+step('the other set')
+
 // playing Black: the opponent opens
 await p.evaluate(() => staunton.begin({ elo: 2650, playerElo: 2600, player: 'b', time: null }))
 await until(1)

@@ -1,4 +1,4 @@
-"""Minimal GLB writer: one mesh per piece, AO + wear packed in COLOR_0 (normalised bytes)."""
+"""Minimal GLB writer: one mesh per piece, AO, wear and the finial packed in COLOR_0 (normalised bytes)."""
 import json
 import struct
 
@@ -24,7 +24,7 @@ def write_glb(path, meshes):
 
     for name, (v, n, t, c) in meshes.items():
         col = np.zeros((len(v), 4), np.uint8)
-        col[:, :2], col[:, 3] = np.round(np.clip(c, 0, 1) * 255), 255
+        col[:, :3], col[:, 3] = np.round(np.clip(c, 0, 1) * 255), 255
         attrs = {
             "POSITION": add(v.astype("<f4"), 5126, "VEC3", 34962, bounds=True),
             "NORMAL": add(n.astype("<f4"), 5126, "VEC3", 34962),
