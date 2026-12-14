@@ -52,4 +52,4 @@ A push to `main` tests, builds and publishes the site (`.github/workflows/pages.
 
 ## Licence
 
-GPL-3.0-or-later, to match Stockfish and the Maia platform that the weights come from. See [credits](public/credits.html).
+GPL-3.0, to match Stockfish and the Maia platform that the weights come from. See [credits](public/credits.html).
