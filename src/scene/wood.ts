@@ -24,10 +24,10 @@ export interface Timber {
 }
 
 export const TIMBERS = {
-  boxwood: { name: 'Boxwood', early: '#e8b467', late: '#a5642a', streak: '#c98a3e', spacing: 2.1, rings: 0.8, fibre: 0.3, pores: 0.14, streaks: 0.55, figure: 0.34, roughness: 0.46, clearcoat: 0.32 },
-  antique: { name: 'Antique boxwood', early: '#cf8f42', late: '#74400f', streak: '#a5611f', spacing: 2.1, rings: 0.8, fibre: 0.3, pores: 0.16, streaks: 0.65, figure: 0.38, roughness: 0.44, clearcoat: 0.36 },
-  ebony: { name: 'Ebony', early: '#65402a', late: '#150b07', streak: '#2e1a10', spacing: 3.4, rings: 1, fibre: 0.45, pores: 0.4, streaks: 0.6, figure: 0.55, roughness: 0.48, clearcoat: 0.28 },
-  rosewood: { name: 'Rosewood', early: '#8a3c20', late: '#2b0f0a', streak: '#a04a24', spacing: 3.4, rings: 0.95, fibre: 0.4, pores: 0.4, streaks: 0.6, figure: 0.5, roughness: 0.44, clearcoat: 0.34 },
+  boxwood: { name: 'Boxwood', early: '#eb9a2c', late: '#ad5c0e', streak: '#d67f18', spacing: 1.3, rings: 0.34, fibre: 0.26, pores: 0.12, streaks: 0.4, figure: 0.12, roughness: 0.4, clearcoat: 0.75 },
+  antique: { name: 'Antique boxwood', early: '#c0762a', late: '#6e3508', streak: '#9c5516', spacing: 1.4, rings: 0.42, fibre: 0.28, pores: 0.16, streaks: 0.5, figure: 0.2, roughness: 0.4, clearcoat: 0.7 },
+  ebony: { name: 'Ebony', early: '#65402a', late: '#150b07', streak: '#2e1a10', spacing: 3.4, rings: 1, fibre: 0.45, pores: 0.4, streaks: 0.6, figure: 0.5, roughness: 0.42, clearcoat: 0.5 },
+  rosewood: { name: 'Rosewood', early: '#8a3c20', late: '#2b0f0a', streak: '#a04a24', spacing: 3.4, rings: 0.95, fibre: 0.4, pores: 0.4, streaks: 0.5, figure: 0.36, roughness: 0.4, clearcoat: 0.7 },
 } satisfies Record<string, Timber>
 export type TimberName = keyof typeof TIMBERS
 
@@ -75,7 +75,7 @@ vec3 timber(vec3 p) {
 
 /** Vertex attributes: "bake" holds ambient visibility and edge wear from the sculpt. */
 export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
-  const m = new MeshPhysicalMaterial({ clearcoatRoughness: 0.24, ior: 1.5, shadowSide: DoubleSide })
+  const m = new MeshPhysicalMaterial({ clearcoatRoughness: 0.16, ior: 1.5, shadowSide: DoubleSide })
   const uniforms = {
     woodEarly: { value: new Color() },
     woodLate: { value: new Color() },
