@@ -2,7 +2,13 @@
 
 A classic Staunton chess set in the browser, with an opponent that plays like a person of the rating you choose.
 
+**Play it: https://orelmag.github.io/Chess3D/**
+
 ![The set in boxwood and ebony](docs/set.jpg)
+
+- Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
+- A game in progress is still there when you come back.
+- The opponent is a 23 MB download, once. After that the browser keeps it.
 
 Everything runs on the visitor's device. There is no server: the site is static files on GitHub Pages.
 
@@ -44,7 +50,14 @@ A push to `main` tests, builds and publishes the site (`.github/workflows/pages.
 
 ## How it is made
 
-- **Pieces** (`tools/pieces`): proportions measured from a photograph of an early Jaques set. Round parts are turned from profiles. The knight, mitre, battlements, coronet and cross are sculpted as distance fields. `python tools/pieces/build.py`, then `npx gltf-transform meshopt`, rebuilds `public/models/staunton.glb`.
+- **Pieces** (`tools/pieces`): proportions measured from a photograph of an early Jaques set. Round parts are turned from profiles. The knight, mitre, battlements, coronet and cross are sculpted as distance fields. To rebuild them:
+
+  ```sh
+  pip install numpy scipy shapely scikit-image fast-simplification
+  python tools/pieces/build.py
+  npx gltf-transform meshopt public/models/staunton.glb public/models/staunton.glb
+  ```
+
 - **Wood** (`src/scene/wood.ts`): a solid texture with growth rings through each piece, so the figure follows the turning.
 - **Picture** (`src/scene/stage.ts`): when nothing moves, frames with slightly shifted light, lens and pixels are averaged. That gives soft shadows and depth of field.
 - **Maia** (`tools/maia`): `quantize.py` halves the download to 23 MB. On 394 positions it chose the same top move as the original 99% of the time (`compare.mjs`). `match.mjs` runs the self-play.

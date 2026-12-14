@@ -1,0 +1,53 @@
+# Staunton (Chess3D)
+
+A photorealistic Staunton chess set in the browser with a human-like opponent. Static site, no server.
+Live: https://orelmag.github.io/Chess3D/. **Every push to `main` tests, builds and publishes it.**
+
+## Commands
+
+```sh
+npm run dev                                  # dev server
+npm run check                                # types only
+npm test                                     # rules, clocks, move encoding, opponent (vitest)
+npm run build                                # types + static site in dist/
+node tools/shoot.mjs out.png W H "js" [url]  # screenshot; default url http://localhost:5199/#debug
+node tools/e2e.mjs <url>                     # plays a built site in Chrome with a real mouse
+```
+
+`#debug` on the URL exposes `window.staunton` (`table`, `maia`, `game()`, `perform(uci)`, `begin(settings)`).
+In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is available.
+
+## Map
+
+| Path | What |
+| --- | --- |
+| `src/main.ts` | Page logic: dialogs, turns, clocks on screen, preferences (`localStorage` keys `staunton.prefs`, `staunton.game`) |
+| `src/game.ts` | Rules, clocks and results around chess.js. No DOM, no pixels |
+| `src/engine/opponent.ts` | Chooses a move: samples Maia-3, reweighs with Stockfish from 1900 up, Stockfish alone at `ENGINE_LEVEL` |
+| `src/engine/{maia,maia.worker,encoding}.ts` | Maia-3 in a worker through onnxruntime-web |
+| `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still |
+| `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |
+| `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board |
+| `tools/pieces` | Python sculpting of `public/models/staunton.glb` |
+| `tools/maia` | Quantising, checking and self-play of the network |
+
+## Pieces
+
+- `profiles.py` holds turned profiles in **photo pixels**: the king is 583 px and 95 mm tall. `MM` converts.
+- `knight.py` is traced at five units per photo pixel, y down, nose to the left.
+- `build.py` carves with signed distance fields. In its space +x faces the piece's own player and z runs across the board; the output swaps the two.
+- `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb`: run the full build, then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.
+- `COLOR_0` carries ambient occlusion (r) and edge wear (g). The wood shader needs both.
+
+## Conventions
+
+- No semicolons, single quotes, two spaces. Comments say why, in plain words.
+- The interface is plain HTML in `index.html` and one stylesheet. No framework.
+- Judge visual changes with renders from the player's seat, close up and from above. Unit tests do not cover looks.
+- Add only models, textures and weights whose licence allows it, and credit them in `public/credits.html`. The project is GPL-3.0. Reference photographs stay out of the repository.
+
+## Pitfalls
+
+- `.shots/` is git-ignored scratch space.
+- The site lives under `/Chess3D/`, so asset paths must be relative. Git Bash rewrites arguments such as `/Chess3D/`; set `MSYS_NO_PATHCONV=1`.
+- If publishing fails with `No artifacts named "github-pages"`, GitHub had not listed the upload yet. Start a new run (`gh workflow run pages.yml --ref main`) instead of re-running the failed one.
