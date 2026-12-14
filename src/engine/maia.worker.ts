@@ -3,7 +3,7 @@ import * as ort from 'onnxruntime-web/wasm'
 import { encodeBoard, legalPolicy, outcome, type Candidate } from './encoding'
 
 export type MaiaRequest =
-  | { type: 'load'; model: string; bytes: number }
+  | { type: 'load'; model: string; bytes: number; fresh: boolean }
   | { type: 'predict'; id: number; fen: string; elo: number; opponentElo: number }
 export type MaiaReply =
   | { type: 'progress'; fraction: number }
@@ -18,16 +18,31 @@ let session: ort.InferenceSession | undefined
 // GitHub Pages cannot send the headers that shared memory needs
 ort.env.wasm.numThreads = 1
 
-async function fetchModel(url: string, expected: number): Promise<ArrayBuffer> {
-  // The Cache API is missing in some private windows: the game still works without it.
-  const cache = await caches.open(CACHE).catch(() => undefined)
-  const hit = await cache?.match(url)
-  if (hit) {
-    const buffer = await hit.arrayBuffer()
-    if (buffer.byteLength === expected) return buffer
-    await cache?.delete(url)
+/** The model as this browser keeps it. The cache can be missing, full or damaged: then it counts as empty. */
+async function stored(url: string, expected: number): Promise<ArrayBuffer | null> {
+  try {
+    const hit = await (await caches.open(CACHE)).match(url)
+    const buffer = await hit?.arrayBuffer()
+    return buffer?.byteLength === expected ? buffer : null
+  } catch {
+    return null
   }
-  const response = await fetch(url)
+}
+async function store(url: string, data: Uint8Array<ArrayBuffer>) {
+  try {
+    const cache = await caches.open(CACHE)
+    await cache.put(url, new Response(data))
+    for (const key of await cache.keys()) if (key.url !== url) await cache.delete(key)
+  } catch {
+    // it will be downloaded again next time
+  }
+}
+
+/** `fresh` goes past everything the browser has kept, in case that is what is broken. */
+async function fetchModel(url: string, expected: number, fresh: boolean): Promise<ArrayBuffer> {
+  const kept = fresh ? null : await stored(url, expected)
+  if (kept) return kept
+  const response = await fetch(url, fresh ? { cache: 'reload' } : undefined)
   if (!response.ok || !response.body) throw new Error(`model request failed (${response.status})`)
   const data = new Uint8Array(expected)
   const reader = response.body.getReader()
@@ -41,15 +56,14 @@ async function fetchModel(url: string, expected: number): Promise<ArrayBuffer> {
     post({ type: 'progress', fraction: received / expected })
   }
   if (received !== expected) throw new Error('model download was cut short')
-  await cache?.put(url, new Response(data)).catch(() => undefined)
-  for (const key of (await cache?.keys()) ?? []) if (key.url !== url) await cache?.delete(key)
+  await store(url, data)
   return data.buffer
 }
 
 self.onmessage = async ({ data }: MessageEvent<MaiaRequest>) => {
   if (data.type === 'load') {
     try {
-      const buffer = await fetchModel(data.model, data.bytes)
+      const buffer = await fetchModel(data.model, data.bytes, data.fresh)
       session = await ort.InferenceSession.create(buffer, { graphOptimizationLevel: 'basic' })
       post({ type: 'ready' })
     } catch (e) {

@@ -298,11 +298,19 @@ function mindOf(who: Color): string {
     if (paused) return 'Paused'
     const arriving = elo < ENGINE_LEVEL && maia.state === 'loading'
     state = !arriving ? 'Thinking…' : maia.progress < 1 ? `On the way: ${Math.round(maia.progress * 100)}% downloaded` : 'Sitting down…'
-  } else if (maia.state === 'failed' && elo < ENGINE_LEVEL) state = 'Maia could not be loaded. Stockfish is playing at this rating.'
+  } else if (maia.state === 'failed' && elo < ENGINE_LEVEL) state = 'Stockfish is standing in at this rating.'
   return state
 }
-function sync() {
+/** Says why Maia is missing and offers another try. */
+function showMaia() {
   showRival()
+  const { watch, elo, playerElo } = game.settings
+  const needed = elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL)
+  $('maia-trouble').hidden = !(started && needed && maia.state === 'failed')
+  $('maia-reason').textContent = `Maia could not be loaded (${maia.reason}). Stockfish plays at the chosen rating until it is.`
+}
+function sync() {
+  showMaia()
   showClocks()
   const watch = !!game.settings.watch
   document.querySelectorAll<HTMLElement>('.playing').forEach((e) => (e.hidden = watch))
@@ -576,7 +584,9 @@ for (const id of ['settings', 'promotion']) dialog(id).addEventListener('click',
 addEventListener('pointerdown', wakeSound, { once: true })
 addEventListener('pagehide', () => started && write('staunton.game', game.save()))
 
-maia.onchange = showRival
+maia.onchange = showMaia
+button('maia-retry').onclick = () => void maia.load(true).catch(() => undefined)
+addEventListener('online', () => maia.state === 'failed' && void maia.load(true).catch(() => undefined))
 setInterval(() => {
   if (!game.clock || game.result) return
   if (game.tick()) {

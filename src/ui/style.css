@@ -173,6 +173,14 @@ body {
   margin: 0;
   color: var(--ink);
 }
+#maia-trouble {
+  font-size: 14px;
+  color: var(--soft);
+}
+#maia-trouble p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
 #typed {
   display: flex;
   align-items: center;

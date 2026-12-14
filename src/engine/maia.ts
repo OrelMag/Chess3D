@@ -10,40 +10,86 @@ export interface Prediction {
 const MODEL = 'maia/maia3-int8.onnx'
 const MODEL_BYTES = 23_489_411
 
+/** Pauses before the second and the third try, in milliseconds. */
+const PATIENCE = [800, 3000]
+/** After that the game goes on without Maia and looks again this much later. */
+const REST = 60_000
+
 /** Main-thread handle on the Maia worker. Loading starts on first use. */
 export class Maia {
   progress = 0
   state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
+  /** why the last try failed */
+  reason = ''
   onchange: () => void = () => {}
   private worker?: Worker
   private loading?: Promise<void>
+  private failedAt = -Infinity
   private waiting = new Map<number, { resolve: (p: Prediction) => void; reject: (e: Error) => void }>()
   private next = 0
 
-  load(): Promise<void> {
-    this.loading ??= new Promise<void>((resolve, reject) => {
-      this.state = 'loading'
+  /** `again` asks for a new try now, even if one has just failed. */
+  load(again = false): Promise<void> {
+    if (this.loading) return this.loading
+    if (!again && performance.now() - this.failedAt < REST) return Promise.reject(new Error(this.reason))
+    this.state = 'loading'
+    this.progress = 0
+    this.onchange()
+    this.loading = this.persist().then(
+      () => {
+        this.state = 'ready'
+        this.onchange()
+      },
+      (e: Error) => {
+        console.warn(`Maia could not be loaded: ${e.message}`)
+        this.lost(e.message)
+        throw e
+      },
+    )
+    return this.loading
+  }
+
+  private lost(reason: string) {
+    this.state = 'failed'
+    this.reason = reason
+    this.failedAt = performance.now()
+    this.loading = undefined
+    this.onchange()
+  }
+
+  private async persist() {
+    for (let attempt = 0; ; attempt++)
+      try {
+        return await this.start(attempt > 0)
+      } catch (e) {
+        if (attempt === PATIENCE.length) throw e
+        await new Promise((r) => setTimeout(r, PATIENCE[attempt]))
+      }
+  }
+
+  /** One try with a worker of its own. */
+  private start(fresh: boolean): Promise<void> {
+    return new Promise((resolve, reject) => {
       const worker = (this.worker = new Worker(new URL('./maia.worker.ts', import.meta.url), { type: 'module' }))
+      let ready = false
       const fail = (message: string) => {
         const error = new Error(message)
-        this.state = 'failed'
-        this.loading = undefined // a later call may try again
         worker.terminate()
         for (const w of this.waiting.values()) w.reject(error)
         this.waiting.clear()
-        reject(error)
-        this.onchange()
+        // a worker that stops in the middle of a game is started again at the next move
+        if (ready) this.loading = undefined
+        else reject(error)
       }
-      worker.onerror = (e) => fail(e.message || 'the Maia worker stopped')
+      worker.onerror = (e) => fail(e.message || 'part of the page is missing, reloading it may help')
       worker.onmessage = ({ data }: MessageEvent<MaiaReply>) => {
         switch (data.type) {
           case 'progress':
             this.progress = data.fraction
             return this.onchange()
           case 'ready':
-            this.state = 'ready'
-            resolve()
-            return this.onchange()
+            ready = true
+            return resolve()
           case 'failed':
             return fail(data.message)
           case 'prediction':
@@ -56,10 +102,8 @@ export class Maia {
         }
       }
       const model = new URL(import.meta.env.BASE_URL + MODEL, location.href).href
-      worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES } satisfies MaiaRequest)
-      this.onchange()
+      worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh } satisfies MaiaRequest)
     })
-    return this.loading
   }
 
   async predict(fen: string, elo: number, opponentElo: number): Promise<Prediction> {
