@@ -17,21 +17,23 @@ export interface Timber {
   fibre: number
   pores: number
   streaks: number
+  /** broad bands that still read from the player's chair */
+  figure: number
   roughness: number
   clearcoat: number
 }
 
 export const TIMBERS = {
-  boxwood: { name: 'Boxwood', early: '#e6b05a', late: '#c4842f', streak: '#d4953c', spacing: 1.5, rings: 0.6, fibre: 0.13, pores: 0.04, streaks: 0.3, roughness: 0.4, clearcoat: 0.55 },
-  antique: { name: 'Antique boxwood', early: '#c98a3a', late: '#9c5c1c', streak: '#b36d25', spacing: 1.5, rings: 0.55, fibre: 0.14, pores: 0.06, streaks: 0.5, roughness: 0.36, clearcoat: 0.6 },
-  ebony: { name: 'Ebony', early: '#1d1511', late: '#0d0a09', streak: '#3a2416', spacing: 2.4, rings: 0.6, fibre: 0.3, pores: 0.22, streaks: 0.4, roughness: 0.36, clearcoat: 0.65 },
-  rosewood: { name: 'Rosewood', early: '#6b2a17', late: '#2a0e0a', streak: '#8a3a1c', spacing: 3.0, rings: 0.85, fibre: 0.3, pores: 0.3, streaks: 0.65, roughness: 0.36, clearcoat: 0.65 },
+  boxwood: { name: 'Boxwood', early: '#e8b467', late: '#a5642a', streak: '#c98a3e', spacing: 2.1, rings: 0.8, fibre: 0.3, pores: 0.14, streaks: 0.55, figure: 0.34, roughness: 0.46, clearcoat: 0.32 },
+  antique: { name: 'Antique boxwood', early: '#cf8f42', late: '#74400f', streak: '#a5611f', spacing: 2.1, rings: 0.8, fibre: 0.3, pores: 0.16, streaks: 0.65, figure: 0.38, roughness: 0.44, clearcoat: 0.36 },
+  ebony: { name: 'Ebony', early: '#65402a', late: '#150b07', streak: '#2e1a10', spacing: 3.4, rings: 1, fibre: 0.45, pores: 0.4, streaks: 0.6, figure: 0.55, roughness: 0.48, clearcoat: 0.28 },
+  rosewood: { name: 'Rosewood', early: '#8a3c20', late: '#2b0f0a', streak: '#a04a24', spacing: 3.4, rings: 0.95, fibre: 0.4, pores: 0.4, streaks: 0.6, figure: 0.5, roughness: 0.44, clearcoat: 0.34 },
 } satisfies Record<string, Timber>
 export type TimberName = keyof typeof TIMBERS
 
 const woodGLSL = /* glsl */ `
 uniform vec3 woodEarly, woodLate, woodStreak;
-uniform float woodSpacing, woodRings, woodFibre, woodPores, woodStreaks;
+uniform float woodSpacing, woodRings, woodFibre, woodPores, woodStreaks, woodFigure;
 varying vec3 vWood;
 varying vec3 vSeed;
 varying vec4 vBake;
@@ -59,16 +61,21 @@ vec3 timber(vec3 p) {
   float pore = smoothstep(0.7, 0.86, n3(q * vec3(4.2, 0.3, 4.2))) * fade;
   vec3 col = mix(woodEarly, woodLate, late * woodRings);
   col = mix(col, woodStreak, smoothstep(0.42, 0.75, broad) * woodStreaks);
+  // groups of dense rings and long dark streaks, several millimetres wide
+  float band = n3(vec3(r * 0.42, vSeed.y * 40.0, p.y * 0.006));
+  float vein = n3(q * vec3(0.75, 0.03, 0.75));
+  float dark = smoothstep(0.45, 0.8, band) * 0.65 + smoothstep(0.52, 0.8, vein) * 0.55;
+  col = mix(col, woodLate, clamp(dark * woodFigure * 1.6, 0.0, 0.9));
   col *= 1.0 + fibre * woodFibre * 2.0;
   col *= 1.0 - pore * woodPores;
-  vFigure = fibre * 0.5 + pore * 0.6 + late * 0.15;
+  vFigure = fibre * 0.7 + pore * 0.8 + late * 0.2 + dark * 0.25;
   return col * (0.94 + 0.12 * vSeed.y);
 }
 `
 
 /** Vertex attributes: "bake" holds ambient visibility and edge wear from the sculpt. */
 export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
-  const m = new MeshPhysicalMaterial({ clearcoatRoughness: 0.16, ior: 1.5, shadowSide: DoubleSide })
+  const m = new MeshPhysicalMaterial({ clearcoatRoughness: 0.24, ior: 1.5, shadowSide: DoubleSide })
   const uniforms = {
     woodEarly: { value: new Color() },
     woodLate: { value: new Color() },
@@ -78,6 +85,7 @@ export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
     woodFibre: { value: 0 },
     woodPores: { value: 0 },
     woodStreaks: { value: 0 },
+    woodFigure: { value: 0 },
   }
   m.userData.uniforms = uniforms
   m.onBeforeCompile = (s) => {
@@ -97,6 +105,8 @@ export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
         diffuseColor.rgb = grain;`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness + vFigure * 0.16 + (1.0 - cavity) * 0.25, 0.08, 1.0);')
+      // open grain drinks the polish: the sheen breaks up along it
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= clamp(1.0 - vFigure * 0.7, 0.25, 1.0);\nmaterial.clearcoatRoughness = clamp(material.clearcoatRoughness + vFigure * 0.12, 0.08, 1.0);')
       .replace(
         '#include <aomap_fragment>',
         /* glsl */ `
@@ -123,6 +133,7 @@ export function setTimber(m: MeshPhysicalMaterial, name: TimberName) {
   u.woodFibre.value = t.fibre
   u.woodPores.value = t.pores
   u.woodStreaks.value = t.streaks
+  u.woodFigure.value = t.figure
   m.roughness = t.roughness
   m.clearcoat = t.clearcoat
 }

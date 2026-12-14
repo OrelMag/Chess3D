@@ -2,7 +2,7 @@
 
 A classic Staunton chess set in the browser, with an opponent that plays like a person of the rating you choose.
 
-![The set in antique boxwood and rosewood](docs/set.jpg)
+![The set in boxwood and ebony](docs/set.jpg)
 
 Everything runs on the visitor's device. There is no server: the site is static files on GitHub Pages.
 

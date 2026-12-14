@@ -24,8 +24,33 @@ const randoms = (seed: number) => () => {
   return seed / 2147483647
 }
 
+/** Re-dyes a veneer to a target colour and deepens its figure by `contrast`. */
+function dye(leaf: Picture, [R, G, B]: number[], contrast: number): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = leaf.width
+  c.height = leaf.height
+  const g = c.getContext('2d', { willReadFrequently: true })!
+  g.drawImage(leaf, 0, 0)
+  const picture = g.getImageData(0, 0, c.width, c.height)
+  const d = picture.data
+  let mean = 0
+  for (let i = 0; i < d.length; i += 4) mean += d[i] + d[i + 1] + d[i + 2]
+  mean /= (d.length / 4) * 3
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.max(0.12, 1 + contrast * ((d[i] + d[i + 1] + d[i + 2]) / 3 / mean - 1))
+    // the dark of the grain is also the redder part
+    d[i] = R * v ** 0.85
+    d[i + 1] = G * v
+    d[i + 2] = B * v ** 1.15
+  }
+  g.putImageData(picture, 0, 0)
+  return c
+}
+
 /** Draws the veneers as a marquetry picture seen from above, White at the bottom. */
-function marquetry(dark: Picture, light: Picture, size: number): HTMLCanvasElement {
+function marquetry(walnut: Picture, maple: Picture, size: number): HTMLCanvasElement {
+  const dark = dye(walnut, [96, 52, 29], 1.9)
+  const light = dye(maple, [226, 186, 130], 4.2)
   const c = document.createElement('canvas')
   c.width = c.height = size
   const g = c.getContext('2d')!
@@ -53,7 +78,7 @@ function marquetry(dark: Picture, light: Picture, size: number): HTMLCanvasEleme
     g.clip()
     const h = (dark.width / size) * f * 0.9
     g.drawImage(dark, 0, side * h * 1.3 + 40, dark.width, h, 0, 0, size, f)
-    tint(0, 0, size, f, ['#7a4c30', '#73472d', '#7d4f33', '#744830'][side])
+    tint(0, 0, size, f, ['#dcd2cc', '#cfc4be', '#e4dad4', '#d2c8c2'][side])
     g.restore()
   }
   g.strokeStyle = 'rgba(20,8,2,.55)'
@@ -78,9 +103,8 @@ function marquetry(dark: Picture, light: Picture, size: number): HTMLCanvasEleme
       g.rotate(Math.PI / 2 + (rnd() < 0.5 ? Math.PI : 0)) // grain runs from player to player
       g.drawImage(leaf, rnd() * (leaf.width - cut), rnd() * (leaf.height - cut), cut, cut, -u / 2, -u / 2, u, u)
       g.restore()
-      const v = 0.93 + rnd() * 0.14
-      const [R, G, B] = (isDark ? [140, 92, 60] : [236, 198, 142]).map((n) => Math.min(255, n * v))
-      tint(x, y, u, u, `rgb(${R},${G},${B})`)
+      const v = 215 + rnd() * 40 // no two leaves are quite the same shade
+      tint(x, y, u, u, `rgb(${v},${v},${v})`)
     }
   // hairline glue joints
   g.strokeStyle = 'rgba(30,14,6,.5)'
@@ -163,7 +187,7 @@ export class Board {
       if (Math.abs(n.getZ(i)) > 0.7) z -= Math.sign(z) * down
       uv.setXY(i, x / BOARD + 0.5, 0.5 - z / BOARD)
     }
-    const material = new MeshPhysicalMaterial({ map: picture, roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.14 })
+    const material = new MeshPhysicalMaterial({ map: picture, roughness: 0.48, clearcoat: 0.5, clearcoatRoughness: 0.2 })
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, {
         marks: { value: this.marksTexture },
