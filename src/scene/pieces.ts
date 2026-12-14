@@ -28,6 +28,10 @@ export interface Piece {
   square: string | null
   position: Vector3
   yaw: number
+  /** small turn that keeps the set from looking machine-placed */
+  loose: number
+  /** a knight's way to the kings: 1 towards the h-file, -1 towards the a-file */
+  inward: number
   /** 0 upright .. 1 lying down */
   fallen: number
   /** heading of the crown when lying, radians about the vertical */
@@ -62,6 +66,7 @@ export class Pieces {
   private tray: Record<Color, Piece[]> = { w: [], b: [] }
   private falling: { piece: Piece; start: number } | null = null
   private dirty = true
+  private last = 0
 
   constructor(model: Object3D, white: TimberName, black: TimberName) {
     this.materials = { w: woodMaterial(white), b: woodMaterial(black) }
@@ -83,6 +88,9 @@ export class Pieces {
     }
   }
 
+  setWear(worn: boolean) {
+    for (const m of Object.values(this.materials)) m.userData.uniforms.woodWear.value = worn ? 1 : 0
+  }
   setTimbers(white: TimberName, black: TimberName) {
     setTimber(this.materials.w, white)
     setTimber(this.materials.b, black)
@@ -106,14 +114,32 @@ export class Pieces {
       color,
       square: null,
       position: new Vector3(x, -BOARD_H, z),
-      yaw: (color === 'b' ? Math.PI : 0) + (Math.random() - 0.5) * 2 * loose,
+      yaw: 0,
+      loose: (Math.random() - 0.5) * 2 * loose,
+      inward: 0,
       fallen: 0,
       direction: 0,
       extra,
       slot: mesh.count++,
     }
+    p.yaw = this.heading(p)
     this.all.push(p)
     return p
+  }
+
+  /** Where a piece faces: across the board, or a knight sideways to its king. */
+  private heading({ type, color, loose, inward }: Piece): number {
+    const ahead = color === 'b' ? Math.PI : 0
+    if (type !== 'n' || !this.sideways || !inward) return ahead + loose
+    const aside = -inward * (Math.PI / 2)
+    // the same direction, written so that the turn is a quarter and not three
+    return (color === 'b' && aside < 0 ? aside + 2 * Math.PI : aside) + loose
+  }
+  private sideways = false
+  setKnights(sideways: boolean, animate = true) {
+    this.sideways = sideways
+    if (!animate) for (const p of this.all) p.yaw = this.heading(p)
+    this.dirty = true
   }
 
   private remove(p: Piece) {
@@ -134,6 +160,7 @@ export class Pieces {
     this.falling = null
     for (const p of this.all) p.fallen = 0
     const complete = this.all.length >= 32
+    const moves = chess.history().length
     const free = new Set(this.all)
     const pending = chess
       .board()
@@ -150,6 +177,12 @@ export class Pieces {
       const p = same.find((q) => q.square !== null && q.square === lastFrom) ?? same.find((q) => q.square) ?? same[0] ?? this.spawn(w.type, w.color, complete)
       if (!p) continue
       free.delete(p)
+      const home = /^[bg][18]$/.test(w.square)
+      // a knight keeps its direction through the game, and gets a new one when it is set up again
+      if (w.type === 'n' && (!p.inward || (home && moves === 0))) {
+        p.inward = w.square < 'e' ? 1 : -1
+        if (!complete) p.yaw = this.heading(p)
+      }
       p.square = w.square
       moved.push(p)
     }
@@ -255,8 +288,18 @@ export class Pieces {
         this.falling = null
       }
     }
+    const step = Math.min(50, now - this.last) / 1000
+    this.last = now
+    let turning = false
+    if (active)
+      for (const p of this.all) {
+        const rest = this.heading(p) - p.yaw
+        if (Math.abs(rest) < 1e-4) continue
+        p.yaw += Math.abs(rest) < 0.003 ? rest : rest * (1 - Math.exp(-9 * step))
+        turning = true
+      }
     if (active) this.write()
-    this.dirty = false
+    this.dirty = turning
     return active
   }
 

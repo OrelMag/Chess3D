@@ -11,6 +11,8 @@ export interface Timber {
   early: string
   late: string
   streak: string
+  /** where years of handling have rubbed off stain and polish */
+  bare: string
   /** mm between growth rings */
   spacing: number
   rings: number
@@ -24,16 +26,17 @@ export interface Timber {
 }
 
 export const TIMBERS = {
-  boxwood: { name: 'Boxwood', early: '#eb9a2c', late: '#ad5c0e', streak: '#d67f18', spacing: 1.3, rings: 0.34, fibre: 0.26, pores: 0.12, streaks: 0.4, figure: 0.12, roughness: 0.4, clearcoat: 0.75 },
-  antique: { name: 'Antique boxwood', early: '#c0762a', late: '#6e3508', streak: '#9c5516', spacing: 1.4, rings: 0.42, fibre: 0.28, pores: 0.16, streaks: 0.5, figure: 0.2, roughness: 0.4, clearcoat: 0.7 },
-  ebony: { name: 'Ebony', early: '#65402a', late: '#150b07', streak: '#2e1a10', spacing: 3.4, rings: 1, fibre: 0.45, pores: 0.4, streaks: 0.6, figure: 0.5, roughness: 0.42, clearcoat: 0.5 },
-  rosewood: { name: 'Rosewood', early: '#8c4a2a', late: '#210e08', streak: '#6e3018', spacing: 2.6, rings: 0.9, fibre: 0.4, pores: 0.4, streaks: 0.5, figure: 0.36, roughness: 0.4, clearcoat: 0.7 },
+  boxwood: { name: 'Boxwood', early: '#eb9a2c', late: '#ad5c0e', streak: '#d67f18', bare: '#f3c98a', spacing: 1.3, rings: 0.34, fibre: 0.26, pores: 0.12, streaks: 0.4, figure: 0.12, roughness: 0.4, clearcoat: 0.75 },
+  antique: { name: 'Antique boxwood', early: '#c0762a', late: '#6e3508', streak: '#9c5516', bare: '#dba766', spacing: 1.4, rings: 0.42, fibre: 0.28, pores: 0.16, streaks: 0.5, figure: 0.2, roughness: 0.4, clearcoat: 0.7 },
+  ebony: { name: 'Ebony', early: '#65402a', late: '#150b07', streak: '#2e1a10', bare: '#8a6244', spacing: 3.4, rings: 1, fibre: 0.45, pores: 0.4, streaks: 0.6, figure: 0.5, roughness: 0.42, clearcoat: 0.5 },
+  rosewood: { name: 'Rosewood', early: '#8c4a2a', late: '#210e08', streak: '#6e3018', bare: '#b87a50', spacing: 2.6, rings: 0.9, fibre: 0.4, pores: 0.4, streaks: 0.5, figure: 0.36, roughness: 0.4, clearcoat: 0.7 },
 } satisfies Record<string, Timber>
 export type TimberName = keyof typeof TIMBERS
 
 const woodGLSL = /* glsl */ `
 uniform vec3 woodEarly, woodLate, woodStreak;
-uniform float woodSpacing, woodRings, woodFibre, woodPores, woodStreaks, woodFigure;
+uniform float woodSpacing, woodRings, woodFibre, woodPores, woodStreaks, woodFigure, woodWear;
+uniform vec3 woodBare;
 varying vec3 vWood;
 varying vec3 vSeed;
 varying vec4 vBake;
@@ -71,6 +74,36 @@ vec3 timber(vec3 p) {
   vFigure = fibre * 0.7 + pore * 0.8 + late * 0.2 + dark * 0.25;
   return col * (0.94 + 0.12 * vSeed.y);
 }
+/** A century of play, in colour only: rubbed edges, grime in the cuts, bruises and scratches. */
+vec3 worn(vec3 col, vec3 p, float edge, float open) {
+  vec3 q = p + vSeed * 57.3;
+  float px = length(fwidth(p));
+  float own = 0.75 + 0.5 * vSeed.x;                    // some men have seen more play than others
+  float cloud = n3(q * 0.11) * 0.6 + n3(q * 0.31) * 0.4;
+  float crumb = n3(q * vec3(1.9, 0.5, 1.9)) * 0.6 + n3(q * vec3(4.1, 1.3, 4.1)) * 0.4;
+  // the stain goes first where fingers and the board touch
+  float rub = smoothstep(0.535, 0.66, edge + (crumb - 0.5) * 0.12 + (cloud - 0.5) * 0.06); // 0.5 is a flat surface
+  float foot = (1.0 - smoothstep(0.6, 4.5, p.y + crumb * 2.4)) * 0.6;
+  float grip = smoothstep(0.5, 0.78, cloud) * 0.34;
+  col = mix(col, woodBare * (0.8 + 0.4 * crumb), clamp(max(rub, foot) * 0.95 + grip, 0.0, 0.92) * own * smoothstep(0.25, 0.7, open));
+  // the finish has darkened unevenly with age
+  col *= mix(vec3(1.0), vec3(0.74, 0.64, 0.5), smoothstep(0.35, 0.8, n3(q * vec3(0.17, 0.09, 0.17) + 9.0)) * 0.85);
+  // grime settles in the cuts
+  col = mix(col, vec3(0.035, 0.022, 0.013), (1.0 - smoothstep(0.4, 1.0, open + (crumb - 0.5) * 0.14)) * 0.82);
+  // bruises
+  float bruise = smoothstep(0.74, 0.93, n3(q * vec3(0.45, 0.3, 0.45) + 31.0) + (crumb - 0.5) * 0.12);
+  col = mix(col, col * 0.45, bruise * 0.6);
+  // scratches: thin level sets of two slanted noises
+  float fine = 1.0 - clamp(px * 1.8, 0.0, 1.0);
+  for (int i = 0; i < 2; i++) {
+    float s = i == 0 ? 1.0 : -1.0;
+    vec3 u = vec3(q.x + s * q.y * 0.6, q.y * 0.25, q.z - s * q.y * 0.4);
+    float line = abs(n3(u * vec3(0.55, 0.12, 0.55) + float(i) * 17.0) - 0.5);
+    float here = smoothstep(0.6, 0.75, n3(q * 0.23 + float(i) * 5.0));
+    col = mix(col, woodBare, (1.0 - smoothstep(0.0, 0.006 + px * 0.02, line)) * here * 0.5 * fine);
+  }
+  return col;
+}
 `
 
 /** Vertex attributes: "bake" holds ambient visibility and edge wear from the sculpt. */
@@ -86,6 +119,8 @@ export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
     woodPores: { value: 0 },
     woodStreaks: { value: 0 },
     woodFigure: { value: 0 },
+    woodWear: { value: 0 },
+    woodBare: { value: new Color() },
   }
   m.userData.uniforms = uniforms
   m.onBeforeCompile = (s) => {
@@ -102,6 +137,7 @@ export function woodMaterial(name: TimberName): MeshPhysicalMaterial {
         float cavity = smoothstep(0.1, 0.75, vBake.r);
         grain *= mix(vec3(0.36, 0.3, 0.26), vec3(1.0), cavity);        // stain settles in the cuts
         grain *= 1.0 + (vBake.g - 0.5) * 0.35 * step(0.5, vBake.g);    // and rubs off the arrises
+        if (woodWear > 0.0) grain = mix(grain, worn(grain, vWood, vBake.g, vBake.r), woodWear);
         float baize = 1.0 - step(0.02, vWood.y);                       // seen when a king lies down
         diffuseColor.rgb = mix(grain, vec3(0.012, 0.06, 0.03), baize);`,
       )
@@ -129,6 +165,7 @@ export function setTimber(m: MeshPhysicalMaterial, name: TimberName) {
   u.woodEarly.value.set(t.early)
   u.woodLate.value.set(t.late)
   u.woodStreak.value.set(t.streak)
+  u.woodBare.value.set(t.bare)
   u.woodSpacing.value = t.spacing
   u.woodRings.value = t.rings
   u.woodFibre.value = t.fibre

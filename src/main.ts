@@ -25,6 +25,8 @@ interface Preferences {
   time: string
   set: string
   backdrop: string
+  condition: string
+  knights: string
   evaluation: boolean
   sound: boolean
 }
@@ -42,7 +44,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', backdrop: 'room', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
 const savePrefs = () => write('staunton.prefs', prefs)
 const timbers = () => prefs.set.split('/') as [TimberName, TimberName]
 
@@ -492,6 +494,20 @@ document.querySelectorAll<HTMLInputElement>('input[name$="-wood"]').forEach((i) 
     table.setTimbers(...timbers())
   }
 })
+/** Two-way choices about the pieces. */
+const looks = {
+  condition: () => table.setWear(prefs.condition === 'worn'),
+  knights: (animate = true) => table.pieces.setKnights(prefs.knights === 'king', animate),
+}
+for (const name of ['condition', 'knights'] as const)
+  document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => {
+    i.checked = i.value === prefs[name]
+    i.onchange = () => {
+      prefs[name] = i.value
+      savePrefs()
+      looks[name]()
+    }
+  })
 function setBackdrop(name: BackdropName) {
   const { pale } = BACKDROPS[name]
   document.body.classList.toggle('pale', !!pale)
@@ -616,6 +632,8 @@ async function open() {
   table.pieces.onland = (p, hard) => knock((SIZE[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)
   table.stage.resize()
+  looks.condition()
+  looks.knights(false)
   table.arrange(game.chess, false)
   table.stage.view(side, 'seat', 0, false)
   sync()

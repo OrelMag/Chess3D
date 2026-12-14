@@ -106,6 +106,10 @@ export class Table {
   topple(color: Color) {
     this.pieces.topple(color, performance.now())
   }
+  setWear(worn: boolean) {
+    this.pieces.setWear(worn)
+    this.stage.disturb(false)
+  }
   setBackdrop(name: BackdropName) {
     this.stage.setBackdrop(BACKDROPS[name])
   }

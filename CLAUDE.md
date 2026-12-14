@@ -25,7 +25,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/game.ts` | Rules, clocks and results around chess.js. No DOM, no pixels |
 | `src/engine/opponent.ts` | Chooses a move: samples Maia-3, reweighs with Stockfish from 1900 up, Stockfish alone at `ENGINE_LEVEL` |
 | `src/engine/{maia,maia.worker,encoding}.ts` | Maia-3 in a worker through onnxruntime-web |
-| `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, photographs (`pose`, `photograph`) |
+| `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, carrying the last picture over while something moves (`follow`), photographs (`pose`, `photograph`) |
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
 | `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |
 | `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |
@@ -41,6 +41,7 @@ In a watched game (`settings.watch`) both sides are artificial: `playerElo` is t
 - `knight.py` is traced at five units per photo pixel, y down, nose to the left.
 - `build.py` carves with signed distance fields. In its space +x faces the piece's own player and z runs across the board; the output swaps the two.
 - `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb`: run the full build, then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.
+- Wear (`woodWear` in `wood.ts`) changes colour only, never shape or polish. Edge wear is 0.5 on a flat surface.
 - `COLOR_0` carries ambient occlusion (r) and edge wear (g). The wood shader needs both.
 
 ## Conventions
@@ -52,6 +53,7 @@ In a watched game (`settings.watch`) both sides are artificial: `playerElo` is t
 
 ## Pitfalls
 
+- A moving frame must match the still picture, or shadows jump at every move. With a still camera only changed pixels may differ.
 - `.shots/` is git-ignored scratch space.
 - The site lives under `/Chess3D/`, so asset paths must be relative. Git Bash rewrites arguments such as `/Chess3D/`; set `MSYS_NO_PATHCONV=1`.
 - If publishing fails with `No artifacts named "github-pages"`, GitHub had not listed the upload yet. Start a new run (`gh workflow run pages.yml --ref main`) instead of re-running the failed one.
