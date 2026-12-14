@@ -8,6 +8,8 @@ import { MM } from './layout'
 
 export interface Timber {
   name: string
+  /** the side it is offered for */
+  side: 'w' | 'b'
   early: string
   late: string
   streak: string
@@ -26,12 +28,19 @@ export interface Timber {
 }
 
 export const TIMBERS = {
-  boxwood: { name: 'Boxwood', early: '#eb9a2c', late: '#ad5c0e', streak: '#d67f18', bare: '#f3c98a', spacing: 1.3, rings: 0.34, fibre: 0.26, pores: 0.12, streaks: 0.4, figure: 0.12, roughness: 0.4, clearcoat: 0.75 },
-  antique: { name: 'Antique boxwood', early: '#c0762a', late: '#6e3508', streak: '#9c5516', bare: '#dba766', spacing: 1.4, rings: 0.42, fibre: 0.28, pores: 0.16, streaks: 0.5, figure: 0.2, roughness: 0.4, clearcoat: 0.7 },
-  ebony: { name: 'Ebony', early: '#65402a', late: '#150b07', streak: '#2e1a10', bare: '#8a6244', spacing: 3.4, rings: 1, fibre: 0.45, pores: 0.4, streaks: 0.6, figure: 0.5, roughness: 0.42, clearcoat: 0.5 },
-  rosewood: { name: 'Rosewood', early: '#8c4a2a', late: '#210e08', streak: '#6e3018', bare: '#b87a50', spacing: 2.6, rings: 0.9, fibre: 0.4, pores: 0.4, streaks: 0.5, figure: 0.36, roughness: 0.4, clearcoat: 0.7 },
+  boxwood: { name: 'Boxwood', side: 'w', early: '#eb9a2c', late: '#ad5c0e', streak: '#d67f18', bare: '#f3c98a', spacing: 1.3, rings: 0.34, fibre: 0.26, pores: 0.12, streaks: 0.4, figure: 0.12, roughness: 0.4, clearcoat: 0.75 },
+  antique: { name: 'Antique boxwood', side: 'w', early: '#c0762a', late: '#6e3508', streak: '#9c5516', bare: '#dba766', spacing: 1.4, rings: 0.42, fibre: 0.28, pores: 0.16, streaks: 0.5, figure: 0.2, roughness: 0.4, clearcoat: 0.7 },
+  maple: { name: 'Maple', side: 'w', early: '#f2c887', late: '#bd8443', streak: '#e0ad66', bare: '#f7dfb8', spacing: 1.8, rings: 0.3, fibre: 0.2, pores: 0.06, streaks: 0.35, figure: 0.12, roughness: 0.42, clearcoat: 0.7 },
+  ebony: { name: 'Ebony', side: 'b', early: '#65402a', late: '#150b07', streak: '#2e1a10', bare: '#8a6244', spacing: 3.4, rings: 1, fibre: 0.45, pores: 0.4, streaks: 0.6, figure: 0.5, roughness: 0.42, clearcoat: 0.5 },
+  rosewood: { name: 'Rosewood', side: 'b', early: '#8c4a2a', late: '#210e08', streak: '#6e3018', bare: '#b87a50', spacing: 2.6, rings: 0.9, fibre: 0.4, pores: 0.4, streaks: 0.5, figure: 0.36, roughness: 0.4, clearcoat: 0.7 },
+  walnut: { name: 'Walnut', side: 'b', early: '#7a4e2e', late: '#38200f', streak: '#5a371e', bare: '#b58a60', spacing: 2.4, rings: 0.7, fibre: 0.4, pores: 0.4, streaks: 0.5, figure: 0.34, roughness: 0.42, clearcoat: 0.6 },
+  padauk: { name: 'Padauk', side: 'b', early: '#c65f1e', late: '#6b2a0a', streak: '#9c4212', bare: '#e0a06a', spacing: 2.2, rings: 0.6, fibre: 0.42, pores: 0.4, streaks: 0.5, figure: 0.28, roughness: 0.4, clearcoat: 0.7 },
+  red: { name: 'Stained red', side: 'b', early: '#8f130b', late: '#4f0704', streak: '#740d07', bare: '#dba766', spacing: 1.3, rings: 0.34, fibre: 0.26, pores: 0.12, streaks: 0.4, figure: 0.12, roughness: 0.38, clearcoat: 0.8 },
 } satisfies Record<string, Timber>
 export type TimberName = keyof typeof TIMBERS
+/** A remembered or chosen wood, if that side can have it. */
+export const timberFor = (side: 'w' | 'b', name: string | undefined): TimberName =>
+  name && Object.hasOwn(TIMBERS, name) && TIMBERS[name as TimberName].side === side ? (name as TimberName) : side === 'w' ? 'boxwood' : 'ebony'
 
 const woodGLSL = /* glsl */ `
 uniform vec3 woodEarly, woodLate, woodStreak;

@@ -19,7 +19,9 @@ export const BACKDROPS = {
   charcoal: plain('Charcoal', '#3a3b3e'),
   green: plain('Green', '#1f3b2d'),
   blue: plain('Blue', '#22344f'),
+  burgundy: plain('Burgundy', '#481c22'),
+  slate: plain('Slate', '#56616b'),
   ivory: plain('Ivory', '#e4dccd', true),
 }
 export type BackdropName = keyof typeof BACKDROPS
-export const isBackdrop = (s: string): s is BackdropName => s in BACKDROPS
+export const isBackdrop = (s: string): s is BackdropName => Object.hasOwn(BACKDROPS, s)

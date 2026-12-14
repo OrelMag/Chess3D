@@ -5,7 +5,7 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Chess, Color, Move } from 'chess.js'
 import { BACKDROPS, type BackdropName } from './backdrop'
-import { Board, type Marks } from './board'
+import { Board, type BoardName, type Marks } from './board'
 import { SIZE, squareAt } from './layout'
 import { Pieces, type Piece } from './pieces'
 import { Stage } from './stage'
@@ -40,7 +40,7 @@ export class Table {
     requestAnimationFrame(loop)
   }
 
-  static async open(canvas: HTMLCanvasElement, hand: Hand, timbers: [TimberName, TimberName], progress: (f: number) => void): Promise<Table> {
+  static async open(canvas: HTMLCanvasElement, hand: Hand, timbers: [TimberName, TimberName], veneers: BoardName, progress: (f: number) => void): Promise<Table> {
     const stage = new Stage(canvas)
     let done = 0
     const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 7), v))
@@ -60,7 +60,7 @@ export class Table {
       step(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}models/staunton.glb`)),
     ])
     stage.setRoom(room)
-    const board = new Board({ dark, light, table, tableNormal, tableRough }, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy())
+    const board = new Board({ dark, light, table, tableNormal, tableRough }, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), veneers)
     stage.setBoard(board)
     const pieces = new Pieces(model.scene, ...timbers)
     stage.scene.add(pieces.group)
@@ -109,6 +109,9 @@ export class Table {
   setWear(worn: boolean) {
     this.pieces.setWear(worn)
     this.stage.disturb(false)
+  }
+  setBoard(name: BoardName) {
+    if (this.board.setVeneers(name)) this.stage.disturb(false)
   }
   setBackdrop(name: BackdropName) {
     this.stage.setBackdrop(BACKDROPS[name])

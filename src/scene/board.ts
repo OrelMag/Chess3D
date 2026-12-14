@@ -17,6 +17,22 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { BOARD, BOARD_H, FRAME, TABLE_R } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
 
+export interface Veneers {
+  name: string
+  /** colour and contrast of the dark leaves, which also make the frame */
+  dark: [number[], number]
+  light: [number[], number]
+}
+/** The boards to choose from.  Settings are built from this list. */
+export const BOARDS = {
+  walnut: { name: 'Walnut', dark: [[96, 52, 29], 1.9], light: [[226, 186, 130], 4.2] },
+  rosewood: { name: 'Rosewood', dark: [[84, 30, 19], 2.5], light: [[222, 172, 112], 4.2] },
+  mahogany: { name: 'Mahogany', dark: [[116, 54, 30], 1.6], light: [[230, 190, 134], 3.8] },
+  black: { name: 'Black and maple', dark: [[30, 25, 23], 1.4], light: [[228, 198, 152], 3.4] },
+} satisfies Record<string, Veneers>
+export type BoardName = keyof typeof BOARDS
+export const isBoard = (s: string): s is BoardName => Object.hasOwn(BOARDS, s)
+
 type Picture = CanvasImageSource & { width: number; height: number }
 
 /** Deterministic noise, so the board is the same piece of furniture on every visit. */
@@ -49,9 +65,9 @@ function dye(leaf: Picture, [R, G, B]: number[], contrast: number): HTMLCanvasEl
 }
 
 /** Draws the veneers as a marquetry picture seen from above, White at the bottom. */
-function marquetry(walnut: Picture, maple: Picture, size: number): HTMLCanvasElement {
-  const dark = dye(walnut, [96, 52, 29], 1.9)
-  const light = dye(maple, [226, 186, 130], 4.2)
+function marquetry(walnut: Picture, maple: Picture, size: number, veneers: Veneers): HTMLCanvasElement {
+  const dark = dye(walnut, ...veneers.dark)
+  const light = dye(maple, ...veneers.light)
   const c = document.createElement('canvas')
   c.width = c.height = size
   const g = c.getContext('2d')!
@@ -168,13 +184,12 @@ export class Board {
   private marksTexture = new DataTexture(this.marks, 8, 8)
 
   constructor(
-    textures: { dark: Texture; light: Texture; table: Texture; tableNormal: Texture; tableRough: Texture },
-    size: number,
-    anisotropy: number,
+    private textures: { dark: Texture; light: Texture; table: Texture; tableNormal: Texture; tableRough: Texture },
+    private size: number,
+    private anisotropy: number,
+    private veneers: BoardName,
   ) {
-    const picture = new CanvasTexture(marquetry(textures.dark.image as Picture, textures.light.image as Picture, size))
-    picture.colorSpace = SRGBColorSpace
-    picture.anisotropy = anisotropy
+    const picture = this.lay(veneers)
     this.marksTexture.magFilter = this.marksTexture.minFilter = NearestFilter
     this.marksTexture.needsUpdate = true
 
@@ -280,6 +295,23 @@ export class Board {
     this.table = new Mesh(top, wood)
     this.table.position.y = -BOARD_H - 0.35
     this.table.receiveShadow = true
+  }
+
+  private lay(name: BoardName): CanvasTexture {
+    const { dark, light } = this.textures
+    const picture = new CanvasTexture(marquetry(dark.image as Picture, light.image as Picture, this.size, BOARDS[name]))
+    picture.colorSpace = SRGBColorSpace
+    picture.anisotropy = this.anisotropy
+    return picture
+  }
+  /** Lays the board again in other woods; says whether they are other ones. */
+  setVeneers(name: BoardName): boolean {
+    if (name === this.veneers) return false
+    this.veneers = name
+    const material = this.mesh.material as MeshPhysicalMaterial
+    material.map?.dispose()
+    material.map = this.lay(name)
+    return true
   }
 
   /** Puts the board on wood (`null`) or on a plain surface. */

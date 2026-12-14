@@ -8,7 +8,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
 - Watch AI against AI: set a level for each side, then pause or speed up the game.
-- Choose the wood: ebony or rosewood for Black, fresh or antique boxwood for White. New or worn by years of play, with knights facing the opponent or their own king.
+- Choose the wood: ebony, rosewood, walnut, padauk or stained red for Black, boxwood, antique boxwood or maple for White, and one of four boards. New or worn by years of play, with knights facing the opponent or their own king.
 - Choose the background: the room, pitch black, or a plain studio colour.
 - Photo mode: move the camera freely, pick a shape and save a PNG of up to 8 megapixels.
 - A game in progress is still there when you come back.

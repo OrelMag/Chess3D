@@ -4,9 +4,10 @@ import { choose, thinkingTime, type Minds } from './engine/opponent'
 import { browserStockfish, isMate, mateIn } from './engine/stockfish'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
+import { BOARDS, isBoard, type BoardName } from './scene/board'
 import { SIZE } from './scene/layout'
 import { Table } from './scene/table'
-import type { TimberName } from './scene/wood'
+import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { knock, setSound, wakeSound } from './sound'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -24,6 +25,7 @@ interface Preferences {
   black: number
   time: string
   set: string
+  board: string
   backdrop: string
   condition: string
   knights: string
@@ -44,12 +46,13 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
 const savePrefs = () => write('staunton.prefs', prefs)
 const timbers = (): [TimberName, TimberName] => {
   const [white, black] = prefs.set.split('/')
-  return [white === 'antique' ? white : 'boxwood', black === 'rosewood' ? black : 'ebony']
+  return [timberFor('w', white), timberFor('b', black)]
 }
+const veneers = (): BoardName => (isBoard(prefs.board) ? prefs.board : 'walnut')
 
 // ---- state ----------------------------------------------------------------------
 const maia = new Maia()
@@ -512,13 +515,26 @@ sound.onchange = () => {
   setSound(sound.checked)
   savePrefs()
 }
-document.querySelectorAll<HTMLInputElement>('input[name$="-wood"]').forEach((i) => {
-  i.checked = timbers().includes(i.value as TimberName)
-  i.onchange = () => {
+/** Fills a group of settings with one button for each thing to choose from. */
+function offer(group: string, name: string, choices: [value: string, label: string][], current: string, pick: (value: string) => void) {
+  for (const [value, text] of choices) {
+    const label = document.createElement('label')
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name, value, checked: value === current })
+    input.onchange = () => pick(value)
+    label.append(input, Object.assign(document.createElement('span'), { textContent: text }))
+    $(group).append(label)
+  }
+}
+for (const [i, side, name] of [[0, 'w', 'white-wood'], [1, 'b', 'black-wood']] as const)
+  offer(`${name}s`, name, Object.entries(TIMBERS).filter(([, t]) => t.side === side).map(([value, t]) => [value, t.name]), timbers()[i], () => {
     prefs.set = `${chosen('white-wood')}/${chosen('black-wood')}`
     savePrefs()
     table.setTimbers(...timbers())
-  }
+  })
+offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.name]), veneers(), (value) => {
+  prefs.board = value
+  savePrefs()
+  table.setBoard(veneers())
 })
 /** Two-way choices about the pieces. */
 const looks = {
@@ -540,14 +556,9 @@ function setBackdrop(name: BackdropName) {
   table.setBackdrop(name)
 }
 const backdrop = (): BackdropName => (isBackdrop(prefs.backdrop) ? prefs.backdrop : 'room')
-for (const [value, { name }] of Object.entries(BACKDROPS)) {
-  const label = document.createElement('label')
-  const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'backdrop', value, checked: value === backdrop() })
-  input.onchange = () => pickBackdrop(value)
-  label.append(input, Object.assign(document.createElement('span'), { textContent: name }))
-  $('backdrops').append(label)
-  $('photo-backdrop').append(new Option(name, value))
-}
+const backdrops = Object.entries(BACKDROPS).map(([value, b]): [string, string] => [value, b.name])
+offer('backdrops', 'backdrop', backdrops, backdrop(), pickBackdrop)
+for (const [value, name] of backdrops) $('photo-backdrop').append(new Option(name, value))
 /** Settings and photo mode offer the same choice. */
 function pickBackdrop(value: string) {
   prefs.backdrop = value
@@ -648,6 +659,7 @@ async function open() {
       $<HTMLCanvasElement>('scene'),
       { movesFrom: (s) => (started && !posing && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
       timbers(),
+      veneers(),
       (f) => loading.style.setProperty('--done', String(f)),
     )
   } catch (e) {
