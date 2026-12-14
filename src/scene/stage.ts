@@ -37,6 +37,7 @@ import {
   type Texture,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import type { Backdrop } from './backdrop'
 import type { Board } from './board'
 import { installShadows, SHADOW_FAR, SHADOW_HALF, SHADOW_NEAR, WHOLE_WINDOW, WINDOW } from './shadow'
 
@@ -73,6 +74,8 @@ export class Stage {
   readonly renderer: WebGLRenderer
   readonly controls: OrbitControls
   private board?: Board
+  private room: Texture | null = null
+  private ground = true
   private light = new DirectionalLight(0xffeed6, 3.5)
   private sunAt = new Vector3(-7.2, 9.2, -5.2)
   private frame: WebGLRenderTarget
@@ -185,7 +188,7 @@ export class Stage {
     const pmrem = new PMREMGenerator(this.renderer)
     this.scene.environment = pmrem.fromEquirectangular(hdr).texture
     pmrem.dispose()
-    this.scene.background = hdr
+    this.scene.background = this.room = hdr
     this.scene.backgroundBlurriness = 0.045
     this.scene.backgroundIntensity = 0.5
     this.scene.environmentIntensity = 0.55
@@ -199,6 +202,17 @@ export class Stage {
     this.scene.add(board.mesh, board.table)
     board.mirror.map.value = this.mirror.texture
     board.mirror.on.value = 1
+  }
+
+  setBackdrop({ colour, ground }: Backdrop) {
+    this.scene.background = colour ?? this.room
+    this.scene.backgroundIntensity = colour ? 1 : 0.5
+    this.ground = ground
+    if (this.board) {
+      this.board.setGround(colour)
+      this.board.table.visible = ground
+    }
+    this.refresh()
   }
 
   /** Call when anything other than the camera changed; `moved` says that its shadow did too. */
@@ -318,7 +332,8 @@ export class Stage {
     this.renderer.clear()
     this.renderer.render(this.scene, c)
     this.renderer.clippingPlanes = []
-    board.mesh.visible = board.table.visible = true
+    board.mesh.visible = true
+    board.table.visible = this.ground
     this.scene.background = background
   }
 

@@ -94,6 +94,15 @@ body {
   background: #a5301d;
 }
 
+/* in front of a pale background */
+.pale .plate {
+  color: #2a1c13;
+  text-shadow: none;
+}
+.pale .who span {
+  color: #5d4a3a;
+}
+
 /* ---- side panel ---- */
 #panel {
   position: absolute;
@@ -348,6 +357,9 @@ fieldset input:checked + span {
 fieldset input:focus-visible + span {
   outline: 2px solid var(--brass);
   outline-offset: 2px;
+}
+#backdrops label {
+  flex-basis: 30%;
 }
 .check {
   display: flex;

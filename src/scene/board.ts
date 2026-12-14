@@ -1,6 +1,7 @@
 /** The board: veneered squares, stringing and mitred frame, with a lacquer that mirrors the pieces. */
 import {
   CanvasTexture,
+  Color,
   CylinderGeometry,
   DataTexture,
   Matrix4,
@@ -161,6 +162,8 @@ export class Board {
   readonly table: Mesh
   /** picture of the men seen in the lacquer, supplied by the renderer */
   readonly mirror = { map: { value: null as Texture | null }, matrix: { value: new Matrix4() }, on: { value: 0 } }
+  /** a seamless plain surface in place of the wooden table */
+  private plain = { colour: { value: new Color() }, on: { value: 0 } }
   private marks = new Uint8Array(8 * 8 * 4)
   private marksTexture = new DataTexture(this.marks, 8, 8)
 
@@ -251,21 +254,34 @@ export class Board {
     const top = new CylinderGeometry(TABLE_R, TABLE_R - 0.3, 0.7, 160)
     const wood = new MeshStandardMaterial({ map: textures.table, normalMap: textures.tableNormal, roughnessMap: textures.tableRough, roughness: 1.25, color: 0xd0bfb2 })
     wood.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count })
+      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count, plainColour: this.plain.colour, plainOn: this.plain.on })
       s.vertexShader = PLACE_VERTEX(s.vertexShader)
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\n' + occlusionGLSL).replace(
-        '#include <aomap_fragment>',
-        /* glsl */ `
-        vec2 q = abs(vPlace.xz) - ${(BOARD / 2).toFixed(2)};
-        float away = length(max(q, 0.0)) + 0.02;
-        float sky = skyVisible(vPlace.xz, -1.0) * (0.5 + 0.5 * away / sqrt(away * away + ${(BOARD_H * BOARD_H).toFixed(4)}));
-        reflectedLight.indirectDiffuse *= sky;
-        reflectedLight.indirectSpecular *= sky;`,
-      )
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform vec3 plainColour;\nuniform float plainOn;\n' + occlusionGLSL)
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, plainColour, plainOn);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, plainOn);')
+        // a plain surface runs into the background without an edge
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, plainColour, plainOn * smoothstep(4.5, 13.0, length(vPlace.xz)));')
+        .replace(
+          '#include <aomap_fragment>',
+          /* glsl */ `
+          vec2 q = abs(vPlace.xz) - ${(BOARD / 2).toFixed(2)};
+          float away = length(max(q, 0.0)) + 0.02;
+          float sky = skyVisible(vPlace.xz, -1.0) * (0.5 + 0.5 * away / sqrt(away * away + ${(BOARD_H * BOARD_H).toFixed(4)}));
+          reflectedLight.indirectDiffuse *= sky;
+          reflectedLight.indirectSpecular *= sky;`,
+        )
     }
     this.table = new Mesh(top, wood)
     this.table.position.y = -BOARD_H - 0.35
     this.table.receiveShadow = true
+  }
+
+  /** Puts the board on wood (`null`) or on a plain surface. */
+  setGround(colour: Color | null) {
+    this.plain.on.value = colour ? 1 : 0
+    if (colour) this.plain.colour.value.copy(colour)
+    ;(this.table.material as MeshStandardMaterial).normalScale.setScalar(colour ? 0 : 1)
   }
 
   /** Colours the squares; says whether anything changed. */

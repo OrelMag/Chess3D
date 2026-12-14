@@ -9,6 +9,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
 - Watch AI against AI: set a level for each side, then pause or speed up the game.
 - Choose the wood: ebony or rosewood for Black, fresh or antique boxwood for White.
+- Choose the background: the room, pitch black, or a plain studio colour.
 - A game in progress is still there when you come back.
 - The opponent is a 23 MB download, once. After that the browser keeps it.
 

@@ -27,6 +27,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/engine/{maia,maia.worker,encoding}.ts` | Maia-3 in a worker through onnxruntime-web |
 | `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still |
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
+| `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |
 | `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board |
 | `tools/pieces` | Python sculpting of `public/models/staunton.glb` |

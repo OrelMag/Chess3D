@@ -3,6 +3,7 @@ import { describeLevel, ELO_STEP, ENGINE_LEVEL, MAX_HUMAN_ELO, MIN_ELO } from '.
 import { choose, thinkingTime, type Minds } from './engine/opponent'
 import { browserStockfish, isMate, mateIn } from './engine/stockfish'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
+import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { SIZE } from './scene/layout'
 import { Table } from './scene/table'
 import type { TimberName } from './scene/wood'
@@ -23,6 +24,7 @@ interface Preferences {
   black: number
   time: string
   set: string
+  backdrop: string
   evaluation: boolean
   sound: boolean
 }
@@ -40,7 +42,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', watch: false, white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', backdrop: 'room', evaluation: false, sound: true, ...read<Preferences>('staunton.prefs') }
 const savePrefs = () => write('staunton.prefs', prefs)
 const timbers = () => prefs.set.split('/') as [TimberName, TimberName]
 
@@ -482,6 +484,23 @@ document.querySelectorAll<HTMLInputElement>('input[name$="-wood"]').forEach((i) 
     table.setTimbers(...timbers())
   }
 })
+function setBackdrop(name: BackdropName) {
+  const { pale } = BACKDROPS[name]
+  document.body.classList.toggle('pale', !!pale)
+  table.setBackdrop(name)
+}
+const backdrop = (): BackdropName => (isBackdrop(prefs.backdrop) ? prefs.backdrop : 'room')
+for (const [value, { name }] of Object.entries(BACKDROPS)) {
+  const label = document.createElement('label')
+  const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'backdrop', value, checked: value === backdrop() })
+  input.onchange = () => {
+    prefs.backdrop = value
+    savePrefs()
+    setBackdrop(backdrop())
+  }
+  label.append(input, Object.assign(document.createElement('span'), { textContent: name }))
+  $('backdrops').append(label)
+}
 const copy = (id: string, text: () => string) => {
   const b = button(id)
   const label = b.textContent
@@ -523,6 +542,7 @@ async function open() {
     loading.querySelector('span')!.textContent = 'The board could not be shown. This page needs WebGL 2 and a working connection. Reload to try again.'
     return
   }
+  setBackdrop(backdrop())
   table.pieces.onland = (p, hard) => knock((SIZE[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)
   table.stage.resize()

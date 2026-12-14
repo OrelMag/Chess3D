@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Chess, Color, Move } from 'chess.js'
+import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type Marks } from './board'
 import { SIZE, squareAt } from './layout'
 import { Pieces, type Piece } from './pieces'
@@ -91,6 +92,9 @@ export class Table {
   }
   topple(color: Color) {
     this.pieces.topple(color, performance.now())
+  }
+  setBackdrop(name: BackdropName) {
+    this.stage.setBackdrop(BACKDROPS[name])
   }
   setTimbers(white: TimberName, black: TimberName) {
     this.pieces.setTimbers(white, black)
