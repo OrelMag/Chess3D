@@ -46,7 +46,7 @@ Nothing is in progress. Suggested order:
 - [ ] Keep a finished game and its review after a reload (S): today both are lost
 - [ ] Steadier mistake marks (S): a borderline move can change between "?" and "??", because thinking time per move is capped
 - [ ] Start from a position, or load a PGN (S to M): only export exists
-- [x] Opening names while you play (`opening-names`)
+- [x] Opening names while you play (`ad8f7b8`)
 - [ ] Puzzles (M): from the free Lichess collection
 - [ ] Two players on one device, with the board turning (S)
 - [ ] Physical chess clock beside the board, showing the real time (M)
