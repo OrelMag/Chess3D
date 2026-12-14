@@ -8,6 +8,7 @@ import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardName, type Marks } from './board'
 import { SIZE, squareAt } from './layout'
 import { Pieces, type Piece } from './pieces'
+import { ROOMS, type RoomName } from './rooms'
 import { Stage } from './stage'
 import type { TimberName } from './wood'
 
@@ -18,6 +19,18 @@ export interface Hand {
 }
 
 const base = import.meta.env.BASE_URL
+
+const pictures = new Map<RoomName, Promise<Texture>>()
+/** Downloads a room once; a failed download is tried again the next time. */
+function enter(name: RoomName): Promise<Texture> {
+  let picture = pictures.get(name)
+  if (!picture) {
+    picture = new HDRLoader().loadAsync(`${base}textures/${ROOMS[name].file}`)
+    pictures.set(name, picture)
+    picture.catch(() => pictures.delete(name))
+  }
+  return picture
+}
 
 export class Table {
   readonly stage: Stage
@@ -40,7 +53,7 @@ export class Table {
     requestAnimationFrame(loop)
   }
 
-  static async open(canvas: HTMLCanvasElement, hand: Hand, timbers: [TimberName, TimberName], veneers: BoardName, progress: (f: number) => void): Promise<Table> {
+  static async open(canvas: HTMLCanvasElement, hand: Hand, timbers: [TimberName, TimberName], veneers: BoardName, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
     const stage = new Stage(canvas)
     let done = 0
     const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 7), v))
@@ -56,10 +69,10 @@ export class Table {
       step(picture('wood_table_001_color.webp', true)),
       step(picture('wood_table_001_normal.webp', false)),
       step(picture('wood_table_001_rough.webp', false)),
-      step(new HDRLoader().loadAsync(`${base}textures/combination_room_1k.hdr`)),
+      step(enter(BACKDROPS[backdrop].room)),
       step(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}models/staunton.glb`)),
     ])
-    stage.setRoom(room)
+    stage.setRoom(ROOMS[BACKDROPS[backdrop].room], room)
     const board = new Board({ dark, light, table, tableNormal, tableRough }, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), veneers)
     stage.setBoard(board)
     const pieces = new Pieces(model.scene, ...timbers)
@@ -113,9 +126,16 @@ export class Table {
   setBoard(name: BoardName) {
     if (this.board.setVeneers(name)) this.stage.disturb(false)
   }
-  setBackdrop(name: BackdropName) {
-    this.stage.setBackdrop(BACKDROPS[name])
+  /** Takes a moment when the room has to be downloaded first; the last choice wins. */
+  async setBackdrop(name: BackdropName) {
+    this.wanted = name
+    const backdrop = BACKDROPS[name]
+    const picture = await enter(backdrop.room)
+    if (this.wanted !== name) return
+    this.stage.setRoom(ROOMS[backdrop.room], picture)
+    this.stage.setBackdrop(backdrop)
   }
+  private wanted?: BackdropName
   setTimbers(white: TimberName, black: TimberName) {
     this.pieces.setTimbers(white, black)
     this.stage.disturb()

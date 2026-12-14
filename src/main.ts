@@ -728,9 +728,16 @@ for (const name of ['condition', 'knights'] as const)
     }
   })
 function setBackdrop(name: BackdropName) {
-  const { pale } = BACKDROPS[name]
-  document.body.classList.toggle('pale', !!pale)
-  table.setBackdrop(name)
+  table.setBackdrop(name).then(
+    () => name === backdrop() && document.body.classList.toggle('pale', !!BACKDROPS[name].pale),
+    (e) => {
+      console.warn(e)
+      if (name !== backdrop()) return
+      const sorry = 'This room could not be downloaded. Check the connection, then choose it again.'
+      if (posing) $('photo-note').textContent = sorry
+      else say(sorry)
+    },
+  )
 }
 const backdrop = (): BackdropName => (isBackdrop(prefs.backdrop) ? prefs.backdrop : 'room')
 const backdrops = Object.entries(BACKDROPS).map(([value, b]): [string, string] => [value, b.name])
@@ -837,6 +844,7 @@ async function open() {
       { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
       timbers(),
       veneers(),
+      backdrop(),
       (f) => loading.style.setProperty('--done', String(f)),
     )
   } catch (e) {

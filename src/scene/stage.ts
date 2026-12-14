@@ -46,6 +46,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Backdrop } from './backdrop'
 import type { Board } from './board'
+import type { Room } from './rooms'
 import { installShadows, SHADOW_FAR, SHADOW_HALF, SHADOW_NEAR, WHOLE_WINDOW, WINDOW } from './shadow'
 
 const SAMPLES = 160
@@ -84,9 +85,11 @@ export class Stage {
   readonly controls: OrbitControls
   private board?: Board
   private room: Texture | null = null
+  /** how bright the room is behind the board */
+  private behind = 1
   private ground = true
-  private light = new DirectionalLight(0xffeed6, 3.5)
-  private sunAt = new Vector3(-7.2, 9.2, -5.2)
+  private light = new DirectionalLight()
+  private sunAt = new Vector3(0, 1, 0)
   private frame: WebGLRenderTarget
   /** the last picture drawn while something moved */
   private live: WebGLRenderTarget
@@ -200,7 +203,6 @@ export class Stage {
     this.scale = Math.min(devicePixelRatio, this.modest ? 1.75 : 2)
     installShadows(this.modest)
     r.toneMapping = ACESFilmicToneMapping
-    r.toneMappingExposure = 1.06
     r.outputColorSpace = SRGBColorSpace
     r.shadowMap.enabled = true
     r.shadowMap.type = BasicShadowMap
@@ -218,7 +220,6 @@ export class Stage {
     this.quad.frustumCulled = false
 
     this.light.castShadow = true
-    this.light.position.copy(this.sunAt)
     this.light.shadow.mapSize.setScalar(this.modest ? 2048 : 4096)
     Object.assign(this.light.shadow.camera, { left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: SHADOW_NEAR, far: SHADOW_FAR })
     this.light.shadow.bias = -0.0004
@@ -252,21 +253,27 @@ export class Stage {
     })
   }
 
-  setRoom(hdr: Texture) {
+  /** Moves the board to another room, light and all.  `setBackdrop` decides whether the room is seen. */
+  setRoom(room: Room, hdr: Texture) {
+    if (this.room === hdr) return
     hdr.mapping = EquirectangularReflectionMapping
-    this.scene.background = this.room = hdr
+    this.room = hdr
     this.lightRoom()
+    this.behind = room.behind
     this.scene.backgroundBlurriness = 0.045
-    this.scene.backgroundIntensity = 0.5
-    this.scene.environmentIntensity = 0.55
-    // turn the room so that its tall window stands where the key light comes from
-    const turn = Math.PI * 0.25 - Math.atan2(this.sunAt.z, this.sunAt.x)
-    this.scene.environmentRotation.y = this.scene.backgroundRotation.y = turn
+    this.scene.environmentIntensity = room.glow
+    this.scene.environmentRotation.y = this.scene.backgroundRotation.y = room.turn
+    this.sunAt.copy(room.from)
+    this.light.color.set(room.colour)
+    this.light.intensity = room.strength
+    this.renderer.toneMappingExposure = room.exposure
+    this.disturb()
   }
 
   /** Works out the light that the room throws on the set. */
   private lightRoom() {
     if (!this.room) return
+    this.scene.environment?.dispose()
     const pmrem = new PMREMGenerator(this.renderer)
     this.scene.environment = pmrem.fromEquirectangular(this.room).texture
     pmrem.dispose()
@@ -281,7 +288,7 @@ export class Stage {
 
   setBackdrop({ colour, ground }: Backdrop) {
     this.scene.background = colour ?? this.room
-    this.scene.backgroundIntensity = colour ? 1 : 0.5
+    this.scene.backgroundIntensity = colour ? 1 : this.behind
     this.ground = ground
     if (this.board) {
       this.board.setGround(colour)
