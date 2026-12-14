@@ -961,7 +961,7 @@ button('maia-retry').onclick = () => void maia.load(true).catch(() => undefined)
 addEventListener('online', () => maia.state === 'failed' && void maia.load(true).catch(() => undefined))
 setInterval(() => {
   // the flag can also fall while a move is made or the game is saved
-  if (!game.clock || announced === game) return
+  if (!table || !game.clock || announced === game) return // without a board there is nothing to show yet
   if (game.tick() || game.result) {
     thinking?.abort()
     thinking = null
