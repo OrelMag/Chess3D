@@ -50,6 +50,7 @@ export function endingOf(c: Chess): Result | null {
 
 export class Game {
   readonly chess: Chess
+  private made: Move[] = []
   result: Result | null = null
   /** milliseconds left */
   clock: Record<Color, number> | null
@@ -79,11 +80,12 @@ export class Game {
   get turn(): Color {
     return this.chess.turn()
   }
-  get history(): Move[] {
-    return this.chess.history({ verbose: true })
+  /** Every move so far. chess.js would work them all out again each time it is asked, which takes longer with every move. */
+  get history(): readonly Move[] {
+    return this.made
   }
   get ply(): number {
-    return this.chess.history().length
+    return this.made.length
   }
   get playersTurn(): boolean {
     return !this.settings.watch && !this.result && (!!this.settings.local || this.turn === this.settings.player)
@@ -115,12 +117,18 @@ export class Game {
     return this.result ? [] : this.chess.moves({ verbose: true }).filter((m) => m.from === square)
   }
 
+  private push(uci: string): Move {
+    const move = this.chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+    this.made.push(move)
+    return move
+  }
+
   play(uci: string): Move {
     if (this.result) throw new Error('the game is over')
     const mover = this.turn
     this.tick()
     if (this.result) throw new Error('the flag has fallen')
-    const move = this.chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+    const move = this.push(uci)
     if (this.clock) {
       // clocks start once both sides have moved
       if (this.own > 2) this.clock[mover] += this.settings.time!.increment * 1000
@@ -168,6 +176,7 @@ export class Game {
     if (this.settings.record) this.settings = { ...this.settings, record: undefined }
     do {
       if (!this.chess.undo()) break
+      this.made.pop()
       undone++
     } while (!this.settings.local && this.turn !== mine)
     if (this.since !== null) this.since = this.now()
@@ -208,7 +217,7 @@ export class Game {
 
   static restore(s: SavedGame, now?: () => number): Game {
     const g = new Game(s.settings, now)
-    for (const m of s.moves) g.chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] })
+    for (const m of s.moves) g.push(m)
     g.clock = s.clock
     g.result = s.result
     g.resume()

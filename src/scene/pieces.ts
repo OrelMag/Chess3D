@@ -174,13 +174,13 @@ export class Pieces {
   /**
    * Brings the men into line with a position.  Every change goes through here, be it
    * a move, castling, a promotion, a take-back or a new game: men already in place
-   * stay put, the rest walk, and those without a square go to the tray.
+   * stay put, the rest walk, and those without a square go to the tray.  `setUp` says that
+   * no move has been made.
    */
-  arrange(chess: Chess, now: number, animate = true, lastFrom?: string) {
+  arrange(chess: Chess, now: number, setUp: boolean, animate = true, lastFrom?: string) {
     this.falling = null
     for (const p of this.all) p.fallen = 0
     const complete = this.all.length >= 32
-    const moves = chess.history().length
     const free = new Set(this.all)
     const pending = chess
       .board()
@@ -199,7 +199,7 @@ export class Pieces {
       free.delete(p)
       const home = /^[bg][18]$/.test(w.square)
       // a knight keeps its direction through the game, and gets a new one when it is set up again
-      if (w.type === 'n' && (!p.inward || (home && moves === 0))) {
+      if (w.type === 'n' && (!p.inward || (home && setUp))) {
         p.inward = w.square < 'e' ? 1 : -1
         if (!complete) p.yaw = this.heading(p)
       }

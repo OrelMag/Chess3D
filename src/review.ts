@@ -42,7 +42,7 @@ function ended(result: Result | null): number | null {
 
 /** Null when it was called off. */
 export async function reviewGame(
-  moves: Move[],
+  moves: readonly Move[],
   result: Result | null,
   search: (fen: string, o: SearchOptions) => Promise<Line[]>,
   progress: (share: number) => void,

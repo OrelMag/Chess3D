@@ -2,7 +2,7 @@ import { Maia } from './engine/maia'
 import { describeLevel, ELO_STEP, ENGINE_LEVEL, MAX_HUMAN_ELO, MIN_ELO } from './engine/levels'
 import { choose, thinkingTime, type Minds } from './engine/opponent'
 import { browserStockfish, isMate, mateIn } from './engine/stockfish'
-import type { Chess, Move } from 'chess.js'
+import { Chess, type Move } from 'chess.js'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardName } from './scene/board'
@@ -110,13 +110,13 @@ const sleep = (ms: number, signal: AbortSignal) =>
 
 // ---- looking back ---------------------------------------------------------------
 /** The position on the board, which is an older one while the player looks back. */
-function position(): Chess {
-  if (viewed === null) return game.chess
-  const c = game.opening()
-  for (const m of game.history.slice(0, improving ? viewed - 1 : viewed)) c.move(m.san)
+function position(): { chess: Chess; last: Move | undefined } {
+  const last = game.history[shown() - 1]
+  if (viewed === null) return { chess: game.chess, last }
   const fault = improving && faultAt(viewed)
-  if (fault) c.move(fault.better.san)
-  return c
+  if (!fault) return { chess: last ? new Chess(last.after) : game.opening(), last }
+  const chess = new Chess(fault.fen)
+  return { last: chess.move(fault.better.san), chess }
 }
 const shown = () => viewed ?? game.ply
 function look(ply: number, better = false) {
@@ -125,11 +125,10 @@ function look(ply: number, better = false) {
   const to = Math.max(0, Math.min(game.ply, ply))
   improving = better && !!faultAt(to)
   viewed = to === game.ply && !improving ? null : to
-  const c = position()
-  const last = c.history({ verbose: true }).at(-1)
+  const { chess, last } = position()
   // one step back is the last move undone, so the same piece makes the way back
   const undone: Move | undefined = to === before - 1 ? game.history[to] : undefined
-  table.arrange(c, true, undone ? undone.to : last?.from)
+  table.arrange(chess, !to, true, undone ? undone.to : last?.from)
   if (viewed === null) layDown()
   explain()
   sync()
@@ -234,7 +233,7 @@ function begin(settings: Settings, setup?: Setup) {
   paused = stuck = false
   side = seat()
   say(null)
-  table.arrange(game.chess)
+  table.arrange(game.chess, !game.ply)
   table.mark({})
   lookFrom(false)
   sync()
@@ -261,13 +260,13 @@ function turnBoard() {
 function perform(uci: string, animate = true) {
   if (game.tick()) {
     // the flag fell just before the move
-    table.arrange(game.chess)
+    table.arrange(game.chess, !game.ply)
     sync()
     return finish()
   }
   const move = game.play(uci)
   present()
-  table.arrange(game.chess, animate, move.from)
+  table.arrange(game.chess, !game.ply, animate, move.from)
   say(null)
   sync()
   if (game.result) finish()
@@ -290,7 +289,7 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
     const current = game
     promotion = (await askPromotion()) ?? undefined
     if (!promotion || game !== current || !game.playersTurn) {
-      table.arrange(game.chess)
+      table.arrange(game.chess, !game.ply)
       const piece = table.pieces.at(from)
       if (piece && dragged) table.pieces.release(piece, performance.now())
       refreshMarks()
@@ -382,7 +381,7 @@ function finish() {
   thinking?.abort()
   thinking = null
   if (present()) {
-    table.arrange(game.chess)
+    table.arrange(game.chess, !game.ply)
     sync()
   }
   layDown()
@@ -400,7 +399,7 @@ function evaluate() {
   if (known !== undefined) return showScore(known, scoreLabel(known))
   if (game.result && !past) return showScore(game.result.winner === null ? 0 : game.result.winner === 'w' ? 1e5 : -1e5, outcomeScore(game.result))
   const control = (evaluating = new AbortController())
-  const chess = position()
+  const { chess } = position()
   if (chess.isGameOver()) return showScore(chess.isCheckmate() ? (chess.turn() === 'w' ? -1e5 : 1e5) : 0, chess.isCheckmate() ? '#' : '0.0')
   const sign = chess.turn() === 'w' ? 1 : -1
   const show = (score: number) => {
@@ -446,9 +445,8 @@ function say(text: string | null) {
   $('advice').hidden = !text
 }
 function refreshMarks() {
-  const c = position()
-  const last = c.history({ verbose: true }).at(-1)
-  const check = c.inCheck() && (viewed !== null || !game.result) ? c.findPiece({ type: 'k', color: c.turn() })[0] : null
+  const { chess, last } = position()
+  const check = chess.inCheck() && (viewed !== null || !game.result) ? chess.findPiece({ type: 'k', color: chess.turn() })[0] : null
   table.mark({ last: last && [last.from, last.to], check })
 }
 /** names of openings; the game does without them if they cannot be downloaded */
@@ -720,7 +718,7 @@ button('back').onclick = () => {
   game.takeBack()
   announced = null
   say(null)
-  table.arrange(game.chess)
+  table.arrange(game.chess, !game.ply)
   sync()
   turnBoard()
   void reply()
@@ -1004,7 +1002,7 @@ async function open() {
   table.stage.setSoft(prefs.soft)
   looks.condition()
   looks.knights(false)
-  table.arrange(game.chess, false)
+  table.arrange(game.chess, !game.ply, false)
   side = seat()
   table.stage.view(side, 'seat', 0, false)
   sync()

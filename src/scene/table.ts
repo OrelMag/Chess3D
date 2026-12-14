@@ -118,11 +118,11 @@ export class Table {
     this.paint()
   }
 
-  arrange(chess: Chess, animate = true, lastFrom?: string) {
+  arrange(chess: Chess, setUp: boolean, animate = true, lastFrom?: string) {
     this.drag = null
     this.selected = null
     this.pieces.tall = this.stage.camera.aspect < 0.8
-    this.pieces.arrange(chess, performance.now(), animate, lastFrom)
+    this.pieces.arrange(chess, performance.now(), setUp, animate, lastFrom)
     this.stage.disturb()
   }
   topple(color: Color) {

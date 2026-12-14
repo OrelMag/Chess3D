@@ -13,7 +13,8 @@
  * When something moves again the averaged picture is not thrown away.  If the camera
  * stands still, only what changes between moving frames is changed in it, so the rest
  * of the board stays exactly as it was.  If the camera moves, the last picture is
- * carried along with the surfaces it shows and renewed little by little.
+ * carried along with the surfaces it shows and renewed little by little.  What a piece
+ * hid a moment ago is drawn afresh, or the piece would leave a trail.
  */
 import {
   ACESFilmicToneMapping,
@@ -33,6 +34,7 @@ import {
   Plane,
   PlaneGeometry,
   PMREMGenerator,
+  RedFormat,
   Scene,
   ShaderMaterial,
   Spherical,
@@ -53,13 +55,15 @@ const SAMPLES = 160
 /** samples gathered before any are shown, and the number over which they fade in */
 const HIDDEN = 20
 const FADE_IN = 50
-/** share of the last picture that each frame keeps while the camera moves */
-const KEEP = 0.82
+/** share of the last picture that each frame keeps while the camera moves slowly, and when it moves fast */
+const KEEP = [0.82, 0.35]
 const ABOVE = new Plane(new Vector3(0, 1, 0), 0)
 /** lens radius as a share of the viewing distance */
 const LENS = 0.0024
 /** samples in a photograph */
 const EXPOSURE = 256
+/** distance in front of the camera, from a depth between 0 and 1 */
+const DISTANCE = 'float away(float z, vec2 range) { return range.x * range.y / (range.y - z * (range.y - range.x)); }'
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 
 const halton = (i: number, base: number) => {
@@ -136,15 +140,35 @@ export class Stage {
     depthTest: false,
     depthWrite: false,
   })
+  /** how far away everything in the last frame was */
+  private past: WebGLRenderTarget
+  private measure = new ShaderMaterial({
+    uniforms: { depth: { value: null }, range: { value: new Vector2() } },
+    vertexShader: VERTEX,
+    fragmentShader: `uniform highp sampler2D depth; uniform vec2 range; varying vec2 vUv; ${DISTANCE} void main() { gl_FragColor = vec4(away(texture2D(depth, vUv).r, range), 0.0, 0.0, 1.0); }`,
+    depthTest: false,
+    depthWrite: false,
+  })
   /** the camera moves: carry the last picture along with the surfaces in it */
   private carry = new ShaderMaterial({
-    uniforms: { live: { value: null }, depth: { value: null }, last: { value: null }, way: { value: new Matrix4() }, keep: { value: KEEP } },
+    uniforms: { live: { value: null }, depth: { value: null }, last: { value: null }, past: { value: null }, range: { value: new Vector2() }, way: { value: new Matrix4() }, keep: { value: new Vector2() } },
     vertexShader: VERTEX,
     fragmentShader: /* glsl */ `
-      uniform sampler2D live, last; uniform highp sampler2D depth; uniform mat4 way; uniform float keep; varying vec2 vUv;
+      uniform sampler2D live, last, past; uniform highp sampler2D depth; uniform mat4 way; uniform vec2 range, keep; varying vec2 vUv;
+      ${DISTANCE}
+      // reading between pixels softens the picture a little each time; this curve does not let that add up
+      vec3 crisp(vec2 uv) {
+        vec2 size = vec2(textureSize(last, 0)), at = uv * size, mid = floor(at - 0.5) + 0.5, f = at - mid;
+        vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+        vec2 w12 = w1 + w2, a = (mid - 1.0) / size, b = (mid + w2 / w12) / size, c = (mid + 2.0) / size;
+        vec3 sum = texture2D(last, b).rgb * w12.x * w12.y + texture2D(last, vec2(a.x, b.y)).rgb * w0.x * w12.y + texture2D(last, vec2(c.x, b.y)).rgb * w3.x * w12.y
+          + texture2D(last, vec2(b.x, a.y)).rgb * w12.x * w0.y + texture2D(last, vec2(b.x, c.y)).rgb * w12.x * w3.y;
+        return max(sum / (w12.x * w12.y + (w0.x + w3.x) * w12.y + w12.x * (w0.y + w3.y)), 0.0);
+      }
       void main() {
         vec3 now = texture2D(live, vUv).rgb;
-        vec4 from = way * vec4(vec3(vUv, texture2D(depth, vUv).r) * 2.0 - 1.0, 1.0);
+        float deep = texture2D(depth, vUv).r;
+        vec4 from = way * vec4(vec3(vUv, deep) * 2.0 - 1.0, 1.0);
         vec2 at = from.xy / from.w * 0.5 + 0.5;
         // what the neighbourhood does not contain was hidden before, or has moved
         vec3 mean = vec3(0.0), square = vec3(0.0);
@@ -155,11 +179,17 @@ export class Stage {
         }
         mean /= 9.0;
         vec3 spread = sqrt(max(square / 9.0 - mean * mean, 0.0)) * 1.25 + 0.02;
-        vec3 old = texture2D(last, at).rgb;
+        // something nearer stood here in the last frame, and this was behind it
+        float there = from.w * away(deep, range), nearest = there;
+        ivec2 size = textureSize(past, 0), spot = ivec2(at * vec2(size));
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) nearest = min(nearest, texelFetch(past, clamp(spot + ivec2(x, y), ivec2(0), size - 1), 0).r);
+        float bare = step(there - nearest, 0.1 + 0.0002 * there * there);
+        float pace = smoothstep(1.0, 20.0, length((at - vUv) * vec2(size)));
+        vec3 old = crisp(at);
         old = clamp(old / (1.0 + old), max(mean - spread, 0.0), min(mean + spread, 0.995));
         old = old / (1.0 - old);
         float inside = step(0.0, at.x) * step(at.x, 1.0) * step(0.0, at.y) * step(at.y, 1.0) * step(0.0, from.w);
-        gl_FragColor = vec4(mix(now, old, keep * inside), 1.0);
+        gl_FragColor = vec4(mix(now, old, mix(keep.x, keep.y, pace) * inside * bare), 1.0);
       }`,
     depthTest: false,
     depthWrite: false,
@@ -218,6 +248,7 @@ export class Stage {
     this.history = [accumulation(), accumulation()]
     const picture = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
     ;[this.live, this.reference] = [picture(), picture()]
+    this.past = new WebGLRenderTarget(1, 1, { type: HalfFloatType, format: RedFormat, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter })
     this.pictures = [picture(), picture(), picture()]
     this.quad.frustumCulled = false
 
@@ -359,7 +390,7 @@ export class Stage {
     this.renderer.setSize(w, h, false)
     const size = this.renderer.getDrawingBufferSize(new Vector2())
     this.frame.setSize(size.x, size.y)
-    for (const t of [...this.history, ...this.pictures, this.live, this.reference]) t.setSize(size.x, size.y)
+    for (const t of [...this.history, ...this.pictures, this.live, this.reference, this.past]) t.setSize(size.x, size.y)
     this.mirror.setSize(size.x >> 1, size.y >> 1)
     this.camera.aspect = w / h
     this.aim(0, 0)
@@ -453,7 +484,10 @@ export class Stage {
       u.live.value = this.live.texture
       u.depth.value = this.frame.depthTexture
       u.last.value = (before ?? this.live).texture
-      u.keep.value = before ? KEEP : 0
+      u.past.value = this.past.texture
+      u.range.value.set(this.camera.near, this.camera.far)
+      if (before) u.keep.value.fromArray(KEEP)
+      else u.keep.value.set(0, 0)
       u.way.value.copy(seen).invert().premultiply(this.seen)
     } else if (this.rest) {
       how = this.retouch
@@ -501,6 +535,10 @@ export class Stage {
       this.light.shadow.radius = WHOLE_WINDOW
       r.shadowMap.needsUpdate = this.shadowsStale || this.last === 0
       this.shadowsStale = false
+      const { depth, range } = this.measure.uniforms
+      depth.value = this.frame.depthTexture
+      range.value.set(this.camera.near, this.camera.far)
+      this.pass(this.measure, this.past)
     }
     this.camera.updateMatrixWorld()
     this.reflect()

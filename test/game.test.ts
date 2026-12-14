@@ -77,4 +77,15 @@ describe('game', () => {
     expect(r.chess.fen()).toBe(g.chess.fen())
     expect(r.history.length).toBe(3)
   })
+  it('keeps its own list of moves in step with the board', () => {
+    const g = new Game(base)
+    run(g, 'e2e4 e7e5 g1f3 b8c6 f1b5')
+    g.takeBack()
+    run(g, 'f1c4 g8f6')
+    const r = Game.restore(JSON.parse(JSON.stringify(g.save())))
+    for (const x of [g, r]) {
+      expect(x.history.map((m) => m.san)).toEqual(x.chess.history())
+      expect(x.history.at(-1)!.after).toBe(x.chess.fen())
+    }
+  })
 })

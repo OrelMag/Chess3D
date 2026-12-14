@@ -44,7 +44,7 @@ In a watched game (`settings.watch`) both sides are artificial: `playerElo` is t
 With two people (`settings.local`) nobody is "you": ask `game.personal` before writing to the player. A finished PGN opens this way too, with `settings.record` for its names.
 A game need not begin at the usual position: use `game.opening()`, never `new Chess()`, and `game.first` for who began.
 
-While the player looks back, `viewed` in `main.ts` is the half-move on the board. Draw from `position()`, not `game.chess`.
+While the player looks back, `viewed` in `main.ts` is the half-move on the board. Draw from `position()`, not `game.chess`. Read moves from `game.history`, never from `chess.history()`: that replays the whole game, and once froze the picture at every move.
 
 ## Pieces
 
