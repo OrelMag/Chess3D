@@ -8,8 +8,8 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Start from a position, or load a PGN (S to M)
-2. Two players on one device (S)
+1. Play on from any move while looking back (S)
+2. Puzzles (M): starting from a position is in place now
 
 ## Boards
 
@@ -43,12 +43,13 @@ Nothing is in progress. Suggested order:
 
 - [x] Step back through the moves (`4fcf80f`)
 - [x] Review after the game, with Maia saying who else plays the mistake (`4fcf80f`)
-- [ ] Keep a finished game and its review after a reload (S): today both are lost
+- [x] Keep a finished game and its review after a reload (`653be4d`)
 - [ ] Steadier mistake marks (S): a borderline move can change between "?" and "??", because thinking time per move is capped
-- [ ] Start from a position, or load a PGN (S to M): only export exists
+- [x] Start from a position, or load a PGN (`653be4d`)
+- [ ] Play on from any move while looking back (S): today only by taking back one move at a time
 - [x] Opening names while you play (`ad8f7b8`)
 - [ ] Puzzles (M): from the free Lichess collection
-- [ ] Two players on one device, with the board turning (S)
+- [x] Two players on one device, with the board turning (`653be4d`)
 - [ ] Physical chess clock beside the board, showing the real time (M)
 - [ ] Install as an app and play offline (S to M)
 
