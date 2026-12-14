@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Staunton</title>
+    <meta name="description" content="A classic Staunton chess set in 3D, with an opponent that plays like a person of the rating you choose." />
+    <meta name="theme-color" content="#17100c" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2323160e'/%3E%3Cpath d='M16 5a5 5 0 0 1 2.9 9.1h1.6v2h-2c.3 4 1.600 5.900 3.500 7.400V27h-12v-3.500c1.900-1.500 3.200-3.400 3.500-7.400h-2v-2h1.600A5 5 0 0 1 16 5z' fill='%23e3b566'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" tabindex="-1" aria-hidden="true"></canvas>
+
+    <main id="app">
+      <section class="plate rival" aria-label="Opponent">
+        <div class="who">
+          <strong id="rival-name"></strong>
+          <span id="rival-state" role="status"></span>
+        </div>
+        <output id="rival-clock" class="clock" hidden></output>
+      </section>
+
+      <section class="plate you" aria-label="You">
+        <div class="who">
+          <strong>You</strong>
+          <span id="you-state" role="status"></span>
+        </div>
+        <output id="you-clock" class="clock" hidden></output>
+      </section>
+
+      <aside id="panel" aria-label="Game">
+        <ol id="moves" aria-label="Moves" tabindex="0"></ol>
+        <div id="evaluation" hidden>
+          <div class="bar"><i></i></div>
+          <span></span>
+        </div>
+        <p id="advice" role="status" hidden></p>
+        <form id="typed">
+          <label for="typed-move">Type a move</label>
+          <input id="typed-move" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nf3" />
+        </form>
+        <div class="tools">
+          <button id="hint">Hint</button>
+          <button id="back">Take back</button>
+          <button id="resign">Resign</button>
+        </div>
+        <div class="tools">
+          <button id="flip">Flip</button>
+          <button id="top">Top view</button>
+          <button id="settings-open">Settings</button>
+        </div>
+        <button id="new" class="primary">New game</button>
+      </aside>
+      <button id="panel-toggle" aria-controls="panel" aria-expanded="false">Menu</button>
+    </main>
+
+    <dialog id="new-game" aria-labelledby="new-game-title">
+      <form method="dialog">
+        <h1 id="new-game-title">New game</h1>
+        <div class="level">
+          <output id="level-elo" for="level"></output>
+          <div>
+            <strong id="level-name"></strong>
+            <p id="level-detail"></p>
+          </div>
+        </div>
+        <label class="range">
+          <span class="sr">Opponent’s rating</span>
+          <input id="level" type="range" />
+          <span class="ends"><span>600</span><span>2600</span><span>Max</span></span>
+        </label>
+        <fieldset>
+          <legend>You play</legend>
+          <label><input type="radio" name="side" value="w" checked /><span>White</span></label>
+          <label><input type="radio" name="side" value="random" /><span>Either</span></label>
+          <label><input type="radio" name="side" value="b" /><span>Black</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Clock</legend>
+          <label><input type="radio" name="time" value="none" checked /><span>None</span></label>
+          <label><input type="radio" name="time" value="3+2" /><span>3+2</span></label>
+          <label><input type="radio" name="time" value="10+5" /><span>10+5</span></label>
+          <label><input type="radio" name="time" value="30+20" /><span>30+20</span></label>
+        </fieldset>
+        <div class="actions">
+          <button value="cancel" id="new-cancel" formnovalidate>Cancel</button>
+          <button value="start" class="primary" autofocus>Start game</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="promotion" aria-label="Promote to">
+      <form method="dialog">
+        <button value="q">Queen</button>
+        <button value="r">Rook</button>
+        <button value="b">Bishop</button>
+        <button value="n">Knight</button>
+      </form>
+    </dialog>
+
+    <dialog id="settings" aria-labelledby="settings-title">
+      <form method="dialog">
+        <h1 id="settings-title">Settings</h1>
+        <fieldset>
+          <legend>Pieces</legend>
+          <label><input type="radio" name="set" value="boxwood/ebony" checked /><span>Boxwood and ebony</span></label>
+          <label><input type="radio" name="set" value="boxwood/rosewood" /><span>Boxwood and rosewood</span></label>
+          <label><input type="radio" name="set" value="antique/ebony" /><span>Antique</span></label>
+        </fieldset>
+        <label class="check"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
+        <label class="check"><input id="sound" type="checkbox" checked /><span>Sound</span></label>
+        <div class="tools">
+          <button type="button" id="copy-pgn">Copy game (PGN)</button>
+          <button type="button" id="copy-fen">Copy position (FEN)</button>
+        </div>
+        <details>
+          <summary>About the opponent</summary>
+          <p>
+            Up to 2600 you play Maia‑3, a network from the University of Toronto trained on human games. It picks moves that people of
+            the chosen rating choose, mistakes included. Ratings follow Lichess. From 1900 up it also calculates with Stockfish. Beyond
+            2600 you play Stockfish itself.
+          </p>
+          <p>Everything runs on your device. <a href="./credits.html">Credits and licences</a></p>
+        </details>
+        <div class="actions"><button class="primary">Done</button></div>
+      </form>
+    </dialog>
+
+    <div id="loading" role="status"><span>Setting up the board</span><i></i></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

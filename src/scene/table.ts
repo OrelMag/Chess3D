@@ -1,0 +1,226 @@
+/** Loads the set, puts it on the table and turns pointer gestures into moves. */
+import { Plane, Raycaster, TextureLoader, SRGBColorSpace, Vector2, Vector3, type Texture } from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import type { Chess, Color, Move } from 'chess.js'
+import { Board, type Marks } from './board'
+import { SIZE, squareAt } from './layout'
+import { Pieces, type Piece } from './pieces'
+import { Stage } from './stage'
+import type { TimberName } from './wood'
+
+export interface Hand {
+  /** legal moves from a square, empty when the player may not move it */
+  movesFrom(square: string): Move[]
+  play(move: { from: string; to: string }, dragged: boolean): void
+}
+
+const base = import.meta.env.BASE_URL
+
+export class Table {
+  readonly stage: Stage
+  private constructor(
+    private canvas: HTMLCanvasElement,
+    stage: Stage,
+    readonly board: Board,
+    readonly pieces: Pieces,
+    private hand: Hand,
+  ) {
+    this.stage = stage
+    this.listen()
+    const loop = () => {
+      const now = performance.now()
+      const busy = pieces.update(now) || this.drag !== null
+      stage.tick(now, busy)
+      requestAnimationFrame(loop)
+    }
+    requestAnimationFrame(loop)
+  }
+
+  static async open(canvas: HTMLCanvasElement, hand: Hand, timbers: [TimberName, TimberName], progress: (f: number) => void): Promise<Table> {
+    const stage = new Stage(canvas)
+    let done = 0
+    const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 7), v))
+    const images = new TextureLoader().setPath(`${base}textures/`)
+    const picture = async (file: string, colour: boolean): Promise<Texture> => {
+      const t = await images.loadAsync(file)
+      if (colour) t.colorSpace = SRGBColorSpace
+      return t
+    }
+    const [dark, light, table, tableNormal, tableRough, room, model] = await Promise.all([
+      step(picture('walnut_veneer_02_color.webp', true)),
+      step(picture('white_maple_veneer_color.webp', true)),
+      step(picture('wood_table_001_color.webp', true)),
+      step(picture('wood_table_001_normal.webp', false)),
+      step(picture('wood_table_001_rough.webp', false)),
+      step(new HDRLoader().loadAsync(`${base}textures/combination_room_1k.hdr`)),
+      step(new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}models/staunton.glb`)),
+    ])
+    stage.setRoom(room)
+    const board = new Board({ dark, light, table, tableNormal, tableRough }, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy())
+    stage.setBoard(board)
+    const pieces = new Pieces(model.scene, ...timbers)
+    stage.scene.add(pieces.group)
+    return new Table(canvas, stage, board, pieces, hand)
+  }
+
+  // ---- marks ---------------------------------------------------------------
+  private marks: Marks = {}
+  private selected: string | null = null
+
+  mark(m: Pick<Marks, 'last' | 'check'>) {
+    this.marks = m
+    this.paint()
+  }
+  private paint() {
+    const targets = this.selected ? this.hand.movesFrom(this.selected).map((m) => ({ square: m.to, capture: m.isCapture() || m.isEnPassant() })) : []
+    this.board.mark({ ...this.marks, selected: this.selected, targets })
+    this.stage.disturb()
+  }
+  select(square: string | null) {
+    this.selected = square && this.hand.movesFrom(square).length ? square : null
+    this.paint()
+  }
+
+  arrange(chess: Chess, animate = true, lastFrom?: string) {
+    this.drag = null
+    this.selected = null
+    this.pieces.tall = this.stage.camera.aspect < 0.8
+    this.pieces.arrange(chess, performance.now(), animate, lastFrom)
+    this.stage.disturb()
+  }
+  topple(color: Color) {
+    this.pieces.topple(color, performance.now())
+  }
+  setTimbers(white: TimberName, black: TimberName) {
+    this.pieces.setTimbers(white, black)
+    this.stage.disturb()
+  }
+
+  // ---- pointer -------------------------------------------------------------
+  private ray = new Raycaster()
+  private drag: Piece | null = null
+  private press: { x: number; y: number; id: number; piece: Piece | null; wasSelected: boolean } | null = null
+
+  private aim(e: PointerEvent) {
+    const r = this.canvas.getBoundingClientRect()
+    this.ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.stage.camera)
+    return this.ray.ray
+  }
+  private onPlane(e: PointerEvent, height: number): Vector3 | null {
+    return this.aim(e).intersectPlane(new Plane(new Vector3(0, 1, 0), -height), new Vector3())
+  }
+  private squareUnder(e: PointerEvent): string | null {
+    const p = this.onPlane(e, 0)
+    return p && squareAt(p.x, p.z)
+  }
+  /** The nearest standing piece whose outline the ray crosses (a tapering column). */
+  private pieceUnder(e: PointerEvent): Piece | null {
+    const { origin: o, direction: d } = this.aim(e)
+    let best: Piece | null = null
+    let near = Infinity
+    for (const p of this.pieces.all) {
+      if (!p.square) continue
+      const { r, h } = SIZE[p.type]
+      for (let y = 0.02; y <= h; y += h / 14) {
+        const t = (p.position.y + y - o.y) / d.y
+        if (t <= 0 || t >= near) continue
+        const radius = r * (y < h * 0.22 ? 1 : 0.72)
+        if (Math.hypot(o.x + d.x * t - p.position.x, o.z + d.z * t - p.position.z) < radius) {
+          best = p
+          near = t
+        }
+      }
+    }
+    return best
+  }
+
+  /** What a click means, given the piece and the square under it: legal targets win. */
+  private target(e: PointerEvent): string | null {
+    if (!this.selected) return null
+    const legal = new Set<string>(this.hand.movesFrom(this.selected).map((m) => m.to))
+    const piece = this.pieceUnder(e)?.square
+    if (piece && legal.has(piece)) return piece
+    const square = this.squareUnder(e)
+    return square && legal.has(square) ? square : null
+  }
+
+  private listen() {
+    const c = this.canvas
+    const { controls } = this.stage
+    c.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.button !== 0 || this.press) {
+          // a second finger means the player wants the camera, not the piece
+          this.cancelDrag()
+          return
+        }
+        const under = this.pieceUnder(e)
+        const own = (s: string | null | undefined) => (s && this.hand.movesFrom(s).length ? this.pieces.at(s) : undefined)
+        const piece = this.target(e) ? null : (own(under?.square) ?? own(this.squareUnder(e)) ?? null)
+        this.press = { x: e.clientX, y: e.clientY, id: e.pointerId, piece, wasSelected: !!piece && piece.square === this.selected }
+        if (piece) {
+          controls.enabled = false
+          c.setPointerCapture(e.pointerId)
+          if (!this.press.wasSelected) this.select(piece.square)
+        }
+      },
+      { capture: true },
+    )
+    c.addEventListener('pointermove', (e) => {
+      const p = this.press
+      if (!p) {
+        if (e.pointerType === 'mouse') c.style.cursor = this.target(e) || this.hand.movesFrom(this.pieceUnder(e)?.square ?? '').length ? 'pointer' : ''
+        return
+      }
+      if (e.pointerId !== p.id || !p.piece) return
+      if (!this.drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < (e.pointerType === 'mouse' ? 5 : 10)) return
+      this.drag = p.piece
+      c.style.cursor = 'grabbing'
+      const at = this.onPlane(e, 0.32)
+      if (at) this.pieces.hold(p.piece, Math.max(-5, Math.min(5, at.x)), Math.max(-5, Math.min(5, at.z)))
+    })
+    const up = (e: PointerEvent) => {
+      const p = this.press
+      if (!p || e.pointerId !== p.id) return
+      this.press = null
+      controls.enabled = true
+      c.style.cursor = ''
+      const dragged = this.drag
+      this.drag = null
+      if (dragged && this.selected) {
+        // a dragged piece goes where its base is, not where the pointer's ray ends
+        const to = squareAt(dragged.position.x, dragged.position.z)
+        const from = this.selected
+        if (to && this.hand.movesFrom(from).some((m) => m.to === to)) {
+          this.select(null)
+          this.hand.play({ from, to }, true)
+        } else {
+          this.pieces.release(dragged, performance.now())
+          this.select(null)
+        }
+        return
+      }
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) return // the camera was turned
+      if (p.piece) {
+        if (p.wasSelected) this.select(null)
+        return
+      }
+      const to = this.target(e)
+      const from = this.selected
+      this.select(null)
+      if (to && from) this.hand.play({ from, to }, false)
+    }
+    c.addEventListener('pointerup', up)
+    c.addEventListener('pointercancel', () => this.cancelDrag())
+  }
+  private cancelDrag() {
+    if (this.drag) this.pieces.release(this.drag, performance.now())
+    this.drag = null
+    this.press = null
+    this.stage.controls.enabled = true
+    if (this.selected) this.select(null)
+  }
+}

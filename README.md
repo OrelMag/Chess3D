@@ -1,0 +1,55 @@
+# Staunton
+
+A classic Staunton chess set in the browser, with an opponent that plays like a person of the rating you choose.
+
+![The set in antique boxwood and rosewood](docs/set.jpg)
+
+Everything runs on the visitor's device. There is no server: the site is static files on GitHub Pages.
+
+## The opponent
+
+| Rating | Who plays |
+| --- | --- |
+| 600 to 1900 | [Maia-3](https://github.com/CSSLab/maia3), a network trained on human Lichess games. The move is drawn from what players of that rating choose, so typical mistakes come with it. |
+| 1900 to 2600 | Maia-3 proposes, Stockfish checks. The stronger the level, the less often a losing move gets through. |
+| Max | Stockfish 19 (the small web build) without a strength limit. |
+
+Thinking time follows the position: quick on obvious moves, longer when several look good.
+
+Levels were checked by self-play, 28 games per pair. Each row is the higher level's score.
+
+| Pair | Score |
+| --- | --- |
+| 900 v 600 | 22.5 |
+| 1200 v 900 | 22.5 |
+| 1500 v 1200 | 19 |
+| 1800 v 1500 | 16.5 |
+| 2100 v 1800 | 21 |
+| 2400 v 2100 | 25 |
+| 2600 v 2200 | 26 |
+| Max v 2600 | 28 |
+
+This shows the levels are in the right order. It does not prove that each one matches its Lichess rating against people.
+
+## Run it
+
+```sh
+npm install
+npm run dev        # development server
+npm test           # rules, clocks, move encoding, opponent
+npm run build      # static site in dist/
+```
+
+A push to `main` tests, builds and publishes the site (`.github/workflows/pages.yml`). In the repository settings, set Pages to deploy from GitHub Actions.
+
+## How it is made
+
+- **Pieces** (`tools/pieces`): proportions measured from a photograph of an early Jaques set. Round parts are turned from profiles. The knight, mitre, battlements, coronet and cross are sculpted as distance fields. `python tools/pieces/build.py`, then `npx gltf-transform meshopt`, rebuilds `public/models/staunton.glb`.
+- **Wood** (`src/scene/wood.ts`): a solid texture with growth rings through each piece, so the figure follows the turning.
+- **Picture** (`src/scene/stage.ts`): when nothing moves, frames with slightly shifted light, lens and pixels are averaged. That gives soft shadows and depth of field.
+- **Maia** (`tools/maia`): `quantize.py` halves the download to 23 MB. On 394 positions it chose the same top move as the original 99% of the time (`compare.mjs`). `match.mjs` runs the self-play.
+- `node tools/e2e.mjs <url>` plays a built site with a real mouse in Chrome.
+
+## Licence
+
+GPL-3.0-or-later, to match Stockfish and the Maia platform that the weights come from. See [credits](public/credits.html).

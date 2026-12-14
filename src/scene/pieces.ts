@@ -1,0 +1,310 @@
+/** The thirty-two (or more) men: instanced meshes plus the hand that moves them. */
+import {
+  BufferAttribute,
+  Euler,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Quaternion,
+  Vector3,
+  type BufferGeometry,
+  type Mesh,
+  type MeshPhysicalMaterial,
+  type Object3D,
+} from 'three'
+import type { Chess, Color, PieceSymbol } from 'chess.js'
+import { BOARD_H, centre, MM, SIZE, traySpot } from './layout'
+import { occluders } from './occlusion'
+import { setTimber, woodMaterial, type TimberName } from './wood'
+
+const CAPACITY = 10
+const TYPES: PieceSymbol[] = ['p', 'n', 'b', 'r', 'q', 'k']
+
+export interface Piece {
+  type: PieceSymbol
+  color: Color
+  /** null while in the tray */
+  square: string | null
+  position: Vector3
+  yaw: number
+  /** 0 upright .. 1 lying down */
+  fallen: number
+  /** heading of the crown when lying, radians about the vertical */
+  direction: number
+  /** made for an underpromotion or a second queen; leaves when no longer needed */
+  extra: boolean
+  slot: number
+}
+
+interface Motion {
+  piece: Piece
+  from: Vector3
+  to: Vector3
+  start: number
+  length: number
+  arc: number
+  hard: boolean
+}
+
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+
+export class Pieces {
+  readonly group = new Group()
+  readonly all: Piece[] = []
+  /** called when a piece comes to rest; hard is true on the board, false in the tray */
+  onland: (piece: Piece, hard: boolean) => void = () => {}
+  /** upright screen: captured men stand before the players, not beside the board */
+  tall = false
+  private meshes = new Map<string, InstancedMesh>()
+  private materials: Record<Color, MeshPhysicalMaterial>
+  private motions: Motion[] = []
+  private tray: Record<Color, Piece[]> = { w: [], b: [] }
+  private falling: { piece: Piece; start: number } | null = null
+  private dirty = true
+
+  constructor(model: Object3D, white: TimberName, black: TimberName) {
+    this.materials = { w: woodMaterial(white), b: woodMaterial(black) }
+    for (const type of TYPES) {
+      const source = model.getObjectByName(type.toUpperCase()) as Mesh
+      source.updateWorldMatrix(true, false)
+      const geometry = unpack(source.geometry, source.matrixWorld)
+      for (const color of ['w', 'b'] as const) {
+        const g = geometry.clone()
+        const seeds = new Float32Array(CAPACITY * 3).map(() => Math.random())
+        g.setAttribute('seed', new InstancedBufferAttribute(seeds, 3))
+        const mesh = new InstancedMesh(g, this.materials[color], CAPACITY)
+        mesh.count = 0
+        mesh.castShadow = mesh.receiveShadow = true
+        mesh.frustumCulled = false
+        this.meshes.set(color + type, mesh)
+        this.group.add(mesh)
+      }
+    }
+  }
+
+  setTimbers(white: TimberName, black: TimberName) {
+    setTimber(this.materials.w, white)
+    setTimber(this.materials.b, black)
+  }
+
+  get moving(): boolean {
+    return this.motions.length > 0 || this.falling !== null
+  }
+
+  at(square: string): Piece | undefined {
+    return this.all.find((p) => p.square === square)
+  }
+
+  private spawn(type: PieceSymbol, color: Color, extra: boolean): Piece | null {
+    const mesh = this.meshes.get(color + type)!
+    if (mesh.count >= CAPACITY) return null
+    const loose = type === 'k' || type === 'q' ? 0.05 : 0.12
+    const [x, z] = traySpot(color, 8, this.tall)
+    const p: Piece = {
+      type,
+      color,
+      square: null,
+      position: new Vector3(x, -BOARD_H, z),
+      yaw: (color === 'b' ? Math.PI : 0) + (Math.random() - 0.5) * 2 * loose,
+      fallen: 0,
+      direction: 0,
+      extra,
+      slot: mesh.count++,
+    }
+    this.all.push(p)
+    return p
+  }
+
+  private remove(p: Piece) {
+    const mesh = this.meshes.get(p.color + p.type)!
+    const last = this.all.find((q) => q.color === p.color && q.type === p.type && q.slot === mesh.count - 1)!
+    last.slot = p.slot
+    mesh.count--
+    this.all.splice(this.all.indexOf(p), 1)
+    this.motions = this.motions.filter((m) => m.piece !== p)
+  }
+
+  /**
+   * Brings the men into line with a position.  Every change goes through here, be it
+   * a move, castling, a promotion, a take-back or a new game: men already in place
+   * stay put, the rest walk, and those without a square go to the tray.
+   */
+  arrange(chess: Chess, now: number, animate = true, lastFrom?: string) {
+    this.falling = null
+    for (const p of this.all) p.fallen = 0
+    const complete = this.all.length >= 32
+    const free = new Set(this.all)
+    const pending = chess
+      .board()
+      .flat()
+      .filter((s) => s !== null)
+      .filter((w) => {
+        const p = this.all.find((q) => q.square === w.square && q.type === w.type && q.color === w.color)
+        if (p) free.delete(p)
+        return !p
+      })
+    const moved: Piece[] = []
+    for (const w of pending) {
+      const same = [...free].filter((p) => p.type === w.type && p.color === w.color)
+      const p = same.find((q) => q.square !== null && q.square === lastFrom) ?? same.find((q) => q.square) ?? same[0] ?? this.spawn(w.type, w.color, complete)
+      if (!p) continue
+      free.delete(p)
+      p.square = w.square
+      moved.push(p)
+    }
+    const captured: Piece[] = []
+    for (const p of free) {
+      if (p.extra) {
+        this.remove(p)
+        continue
+      }
+      if (p.square) captured.push(p)
+      p.square = null
+    }
+    for (const c of ['w', 'b'] as const) {
+      this.tray[c] = this.tray[c].filter((p) => p.square === null && this.all.includes(p))
+      this.tray[c].push(...captured.filter((p) => p.color === c))
+    }
+
+    const bulk = moved.length > 3
+    moved.forEach((p, i) => {
+      const [x, z] = centre(p.square!)
+      const loose = () => (Math.random() - 0.5) * 0.05
+      this.travel(p, new Vector3(x + loose(), 0, z + loose()), now + (captured.length ? 130 : 0) + (bulk ? i * 28 : 0), animate, true)
+    })
+    for (const c of ['w', 'b'] as const)
+      this.tray[c].forEach((p, i) => {
+        const [x, z] = traySpot(c, i, this.tall)
+        if (Math.hypot(p.position.x - x, p.position.z - z) > 0.2) this.travel(p, new Vector3(x, -BOARD_H, z), now, animate, false)
+      })
+    this.dirty = true
+  }
+
+  private travel(piece: Piece, to: Vector3, start: number, animate: boolean, hard: boolean) {
+    this.motions = this.motions.filter((m) => m.piece !== piece)
+    const from = piece.position.clone()
+    const d = from.distanceTo(to)
+    if (!animate || d < 0.01) {
+      piece.position.copy(to)
+      return
+    }
+    const hop = piece.type === 'n' || !hard || from.y < -0.1
+    this.motions.push({ piece, from, to, start, length: 300 + Math.min(d, 9) * 55 + (hop ? 90 : 0), arc: hop ? 1.15 : 0.22 + d * 0.03, hard })
+  }
+
+  /** Holds a piece above the board while it is dragged. */
+  hold(piece: Piece, x: number, z: number) {
+    this.motions = this.motions.filter((m) => m.piece !== piece)
+    piece.position.set(x, 0.32, z)
+    this.dirty = true
+  }
+
+  /** Returns a dragged piece to its square. */
+  release(piece: Piece, now: number) {
+    const [x, z] = centre(piece.square!)
+    this.travel(piece, new Vector3(x, 0, z), now, true, true)
+  }
+
+  topple(color: Color, now: number) {
+    const piece = this.all.find((p) => p.type === 'k' && p.color === color && p.square)
+    if (!piece) return
+    // it falls where there is room for it, preferably sideways; hemmed in, it stays up
+    const { x, z } = piece.position
+    const room = (a: number) => {
+      const [dx, dz] = [Math.cos(a), -Math.sin(a)]
+      if (Math.max(Math.abs(x + dx * 1.75), Math.abs(z + dz * 1.75)) > 4.7) return 0 // over the edge
+      let gap = 1
+      for (const p of this.all) {
+        if (p === piece || !p.square) continue
+        const [px, pz] = centre(p.square) // the mating piece may still be on its way
+        const [ox, oz] = [px - x, pz - z]
+        const along = Math.max(0, Math.min(1.9, ox * dx + oz * dz))
+        gap = Math.min(gap, Math.hypot(ox - dx * along, oz - dz * along) - SIZE[p.type].r - 0.3)
+      }
+      return gap
+    }
+    const best = Array.from({ length: 48 }, (_, i) => (i * Math.PI) / 24)
+      .map((angle) => ({ angle, gap: room(angle) }))
+      .filter((c) => c.gap > 0)
+      .sort((a, b) => Math.min(b.gap, 0.15) - Math.min(a.gap, 0.15) || Math.abs(Math.sin(a.angle)) - Math.abs(Math.sin(b.angle)))[0]
+    if (!best) return
+    piece.direction = best.angle
+    this.falling = { piece, start: now }
+  }
+
+  /** Advances animation; true while anything changed. */
+  update(now: number): boolean {
+    const active = this.moving || this.dirty
+    for (const m of [...this.motions]) {
+      const t = Math.min(1, (now - m.start) / m.length)
+      if (t < 0) continue
+      m.piece.position.lerpVectors(m.from, m.to, ease(t))
+      m.piece.position.y += Math.sin(Math.PI * t ** 0.85) * m.arc
+      if (t === 1) {
+        m.piece.position.copy(m.to)
+        this.motions.splice(this.motions.indexOf(m), 1)
+        this.onland(m.piece, m.hard)
+      }
+    }
+    if (this.falling) {
+      const t = Math.min(1, (now - this.falling.start - 500) / 620)
+      if (t > 0) this.falling.piece.fallen = t < 0.72 ? (t / 0.72) ** 2.4 : 1 - Math.sin(((t - 0.72) / 0.28) * Math.PI) * 0.045
+      if (t === 1) {
+        this.onland(this.falling.piece, true)
+        this.falling = null
+      }
+    }
+    if (active) this.write()
+    this.dirty = false
+    return active
+  }
+
+  private write() {
+    const m = new Matrix4()
+    const q = new Quaternion()
+    const tilt = new Quaternion()
+    const one = new Vector3(1, 1, 1)
+    const at = new Vector3()
+    let n = 0
+    for (const p of this.all) {
+      q.setFromEuler(new Euler(0, p.yaw, 0))
+      at.copy(p.position)
+      const { r, h } = SIZE[p.type]
+      if (p.fallen > 0) {
+        // the king rolls over the rim of its base until the crown meets the board
+        const angle = p.fallen * (Math.PI / 2 + Math.atan((r - 0.228) / (h * 0.845)))
+        const heading = new Vector3(Math.cos(p.direction), 0, -Math.sin(p.direction))
+        tilt.setFromAxisAngle(new Vector3(0, 1, 0).cross(heading), angle)
+        const rim = heading.multiplyScalar(r)
+        at.add(rim).sub(rim.clone().applyQuaternion(tilt))
+        q.premultiply(tilt)
+      }
+      m.compose(at, q, one)
+      this.meshes.get(p.color + p.type)!.setMatrixAt(p.slot, m)
+      const onTable = Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) > 4.9
+      const lift = Math.max(0, p.position.y + (onTable ? BOARD_H : 0))
+      const contact = Math.exp(-lift * 2.2) * (1 - p.fallen * 0.8)
+      if (n < occluders.list.value.length && contact > 0.02)
+        occluders.list.value[n++].set(p.position.x, p.position.z, (onTable ? -1 : 1) * r * Math.sqrt(contact), h * contact)
+    }
+    occluders.count.value = n
+    for (const mesh of this.meshes.values()) mesh.instanceMatrix.needsUpdate = true
+  }
+}
+
+/** Undoes the download's quantisation and converts millimetres to board units. */
+function unpack(source: BufferGeometry, world: Matrix4): BufferGeometry {
+  const g = source.clone()
+  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 4]] as const) {
+    const a = source.getAttribute(name)
+    const out = new Float32Array(a.count * size)
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(i, k)
+    g.setAttribute(name, new BufferAttribute(out, size))
+  }
+  g.applyMatrix4(world)
+  g.scale(MM, MM, MM)
+  g.setAttribute('bake', g.getAttribute('color'))
+  g.deleteAttribute('color')
+  return g
+}

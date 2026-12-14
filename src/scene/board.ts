@@ -1,0 +1,256 @@
+/** The board: veneered squares, stringing and mitred frame, with a lacquer that mirrors the pieces. */
+import {
+  CanvasTexture,
+  CylinderGeometry,
+  DataTexture,
+  Matrix4,
+  Mesh,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  NearestFilter,
+  RepeatWrapping,
+  SRGBColorSpace,
+  type Texture,
+} from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { BOARD, BOARD_H, FRAME, TABLE_R } from './layout'
+import { occluders, occlusionGLSL } from './occlusion'
+
+type Picture = CanvasImageSource & { width: number; height: number }
+
+/** Deterministic noise, so the board is the same piece of furniture on every visit. */
+const randoms = (seed: number) => () => {
+  seed = (seed * 16807) % 2147483647
+  return seed / 2147483647
+}
+
+/** Draws the veneers as a marquetry picture seen from above, White at the bottom. */
+function marquetry(dark: Picture, light: Picture, size: number): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  const u = size / BOARD
+  const rnd = randoms(1849)
+  const tint = (x: number, y: number, w: number, h: number, color: string) => {
+    g.globalCompositeOperation = 'multiply'
+    g.fillStyle = color
+    g.fillRect(x, y, w, h)
+    g.globalCompositeOperation = 'source-over'
+  }
+
+  // frame: four lengths of walnut mitred at the corners, grain running along each
+  const f = FRAME * u
+  for (let side = 0; side < 4; side++) {
+    g.save()
+    g.translate(size / 2, size / 2)
+    g.rotate((side * Math.PI) / 2)
+    g.translate(-size / 2, -size / 2)
+    g.beginPath()
+    g.moveTo(0, 0)
+    g.lineTo(size, 0)
+    g.lineTo(size - f, f)
+    g.lineTo(f, f)
+    g.clip()
+    const h = (dark.width / size) * f * 0.9
+    g.drawImage(dark, 0, side * h * 1.3 + 40, dark.width, h, 0, 0, size, f)
+    tint(0, 0, size, f, ['#7a4c30', '#73472d', '#7d4f33', '#744830'][side])
+    g.restore()
+  }
+  g.strokeStyle = 'rgba(20,8,2,.55)'
+  g.lineWidth = u * 0.008
+  for (const [x, y, a, b] of [[0, 0, f, f], [size, 0, size - f, f], [0, size, f, size - f], [size, size, size - f, size - f]]) {
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(a, b)
+    g.stroke()
+  }
+
+  // squares, each cut from its own part of the leaf
+  for (let r = 0; r < 8; r++)
+    for (let k = 0; k < 8; k++) {
+      const isDark = (r + k) % 2 === 1
+      const leaf = isDark ? dark : light
+      const cut = leaf.width * 0.17
+      const x = f + k * u
+      const y = f + r * u
+      g.save()
+      g.translate(x + u / 2, y + u / 2)
+      g.rotate(Math.PI / 2 + (rnd() < 0.5 ? Math.PI : 0)) // grain runs from player to player
+      g.drawImage(leaf, rnd() * (leaf.width - cut), rnd() * (leaf.height - cut), cut, cut, -u / 2, -u / 2, u, u)
+      g.restore()
+      const v = 0.93 + rnd() * 0.14
+      const [R, G, B] = (isDark ? [140, 92, 60] : [236, 198, 142]).map((n) => Math.min(255, n * v))
+      tint(x, y, u, u, `rgb(${R},${G},${B})`)
+    }
+  // hairline glue joints
+  g.strokeStyle = 'rgba(30,14,6,.5)'
+  g.lineWidth = u * 0.007
+  for (let i = 0; i <= 8; i++) {
+    g.beginPath()
+    g.moveTo(f + i * u, f)
+    g.lineTo(f + i * u, size - f)
+    g.moveTo(f, f + i * u)
+    g.lineTo(size - f, f + i * u)
+    g.stroke()
+  }
+  // stringing: boxwood between two lines of ebony, and a fine line near the edge
+  for (const [offset, width, color] of [[0.045, 0.09, '#1d100a'], [0.045, 0.045, '#d2a561'], [0.62, 0.012, 'rgba(205,160,95,.55)']] as const) {
+    g.strokeStyle = color
+    g.lineWidth = width * u
+    const o = f - offset * u
+    g.strokeRect(o, o, size - 2 * o, size - 2 * o)
+  }
+  // coordinates
+  g.fillStyle = 'rgba(222,180,116,.72)'
+  g.font = `${0.2 * u}px "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  for (const flip of [false, true]) {
+    g.save()
+    if (flip) {
+      g.translate(size, size)
+      g.rotate(Math.PI)
+    }
+    for (let i = 0; i < 8; i++) {
+      g.fillText('abcdefgh'[flip ? 7 - i : i], f + (i + 0.5) * u, size - f + 0.34 * u)
+      g.fillText(String(flip ? i + 1 : 8 - i), f - 0.34 * u, f + (i + 0.5) * u)
+    }
+    g.restore()
+  }
+  return c
+}
+
+export interface Marks {
+  last?: string[]
+  selected?: string | null
+  targets?: { square: string; capture: boolean }[]
+  check?: string | null
+}
+
+const PLACE_VERTEX = (shader: string) =>
+  shader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.0)).xyz;')
+
+export class Board {
+  readonly mesh: Mesh
+  readonly table: Mesh
+  /** picture of the men seen in the lacquer, supplied by the renderer */
+  readonly mirror = { map: { value: null as Texture | null }, matrix: { value: new Matrix4() }, on: { value: 0 } }
+  private marks = new Uint8Array(8 * 8 * 4)
+  private marksTexture = new DataTexture(this.marks, 8, 8)
+
+  constructor(
+    textures: { dark: Texture; light: Texture; table: Texture; tableNormal: Texture; tableRough: Texture },
+    size: number,
+    anisotropy: number,
+  ) {
+    const picture = new CanvasTexture(marquetry(textures.dark.image as Picture, textures.light.image as Picture, size))
+    picture.colorSpace = SRGBColorSpace
+    picture.anisotropy = anisotropy
+    this.marksTexture.magFilter = this.marksTexture.minFilter = NearestFilter
+    this.marksTexture.needsUpdate = true
+
+    const box = new RoundedBoxGeometry(BOARD, BOARD_H, BOARD, 5, 0.07)
+    const p = box.attributes.position
+    const n = box.attributes.normal
+    const uv = box.attributes.uv
+    for (let i = 0; i < p.count; i++) {
+      let [x, z] = [p.getX(i), p.getZ(i)]
+      // the sides borrow the grain of the frame beside them
+      const down = BOARD_H / 2 - p.getY(i)
+      if (Math.abs(n.getX(i)) > 0.7) x -= Math.sign(x) * down
+      if (Math.abs(n.getZ(i)) > 0.7) z -= Math.sign(z) * down
+      uv.setXY(i, x / BOARD + 0.5, 0.5 - z / BOARD)
+    }
+    const material = new MeshPhysicalMaterial({ map: picture, roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.14 })
+    material.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, {
+        marks: { value: this.marksTexture },
+        occluderList: occluders.list,
+        occluderCount: occluders.count,
+        mirrorMap: this.mirror.map,
+        mirrorMatrix: this.mirror.matrix,
+        mirrorOn: this.mirror.on,
+      })
+      s.vertexShader = PLACE_VERTEX(s.vertexShader)
+      s.fragmentShader = s.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn;\n' + occlusionGLSL,
+        )
+        .replace(
+          '#include <map_fragment>',
+          /* glsl */ `#include <map_fragment>
+          vec2 at = vec2(vPlace.x + 4.0, 4.0 - vPlace.z);
+          vec3 glow = vec3(0.0);
+          if (vPlace.y > -0.02 && all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(8.0)))) {
+            vec4 m = textureLod(marks, (floor(at) + 0.5) / 8.0, 0.0);
+            vec2 c = fract(at) - 0.5;
+            float edge = max(abs(c.x), abs(c.y)), d = length(c), w = length(fwidth(at)) * 0.7 + 0.003;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.5, 0.1), m.r * 0.42);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.62, 0.12), m.g * 0.6);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.05, 0.02), m.a * 0.8 * (1.0 - smoothstep(0.12, 0.62, d)));
+            float spot = m.b > 0.75 ? 1.0 - smoothstep(0.13 - w, 0.13 + w, d) : 0.0;
+            float ring = m.b > 0.25 && m.b < 0.75 ? smoothstep(0.43 - w, 0.43 + w, d) * step(edge, 0.485) : 0.0;
+            float t = max(spot, ring);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.33, 0.12), t * 0.8);
+            glow = vec3(0.05, 0.09, 0.025) * t;
+          }`,
+        )
+        .replace(
+          '#include <aomap_fragment>',
+          /* glsl */ `
+          float sky = vPlace.y > -0.1 ? skyVisible(vPlace.xz, 1.0) : 0.55 + 0.45 * smoothstep(-${BOARD_H.toFixed(2)}, 0.0, vPlace.y);
+          reflectedLight.indirectDiffuse *= sky;
+          reflectedLight.indirectSpecular *= mix(1.0, sky, 0.6);
+          if (mirrorOn > 0.5 && vPlace.y > -0.02) {
+            vec4 mp = mirrorMatrix * vec4(vPlace, 1.0);
+            vec4 sharp = textureLod(mirrorMap, mp.xy / mp.w, 1.0), soft = textureLod(mirrorMap, mp.xy / mp.w, 3.0);
+            float nv = saturate(dot(geometryNormal, geometryViewDir));
+            vec3 F = F_Schlick(material.clearcoatF0, material.clearcoatF90, nv);
+            clearcoatSpecularIndirect = clearcoatSpecularIndirect * (1.0 - sharp.a) + sharp.rgb * F;
+            reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - soft.a) + soft.rgb * F * 0.35;
+          }
+          totalEmissiveRadiance += glow;`,
+        )
+    }
+    this.mesh = new Mesh(box, material)
+    this.mesh.position.y = -BOARD_H / 2
+    this.mesh.receiveShadow = this.mesh.castShadow = true
+
+    for (const t of [textures.table, textures.tableNormal, textures.tableRough]) {
+      t.wrapS = t.wrapT = RepeatWrapping
+      t.repeat.set(4, 4)
+      t.anisotropy = anisotropy
+    }
+    const top = new CylinderGeometry(TABLE_R, TABLE_R - 0.3, 0.7, 160)
+    const wood = new MeshStandardMaterial({ map: textures.table, normalMap: textures.tableNormal, roughnessMap: textures.tableRough, roughness: 1.25, color: 0xd0bfb2 })
+    wood.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count })
+      s.vertexShader = PLACE_VERTEX(s.vertexShader)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\n' + occlusionGLSL).replace(
+        '#include <aomap_fragment>',
+        /* glsl */ `
+        vec2 q = abs(vPlace.xz) - ${(BOARD / 2).toFixed(2)};
+        float away = length(max(q, 0.0)) + 0.02;
+        float sky = skyVisible(vPlace.xz, -1.0) * (0.5 + 0.5 * away / sqrt(away * away + ${(BOARD_H * BOARD_H).toFixed(4)}));
+        reflectedLight.indirectDiffuse *= sky;
+        reflectedLight.indirectSpecular *= sky;`,
+      )
+    }
+    this.table = new Mesh(top, wood)
+    this.table.position.y = -BOARD_H - 0.35
+    this.table.receiveShadow = true
+  }
+
+  mark(m: Marks) {
+    const a = this.marks.fill(0)
+    const at = (s: string) => ((Number(s[1]) - 1) * 8 + s.charCodeAt(0) - 97) * 4
+    for (const s of m.last ?? []) a[at(s)] = 255
+    if (m.selected) a[at(m.selected) + 1] = 255
+    for (const t of m.targets ?? []) a[at(t.square) + 2] = t.capture ? 128 : 255
+    if (m.check) a[at(m.check) + 3] = 255
+    this.marksTexture.needsUpdate = true
+  }
+}
