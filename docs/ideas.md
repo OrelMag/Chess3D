@@ -8,8 +8,7 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Newer versions of the GitHub Actions in `pages.yml` (S)
-2. Pale oak board, coordinates on or off, plain warm grey (S each)
+1. Pale oak board, coordinates on or off, plain warm grey (S each)
 
 ## Boards
 
@@ -59,4 +58,4 @@ Nothing is in progress. Suggested order:
 
 ## Upkeep
 
-- [ ] Newer versions of the GitHub Actions in `pages.yml` (S): the current ones target Node.js 20, which GitHub has deprecated
+- [x] Newer versions of the GitHub Actions in `pages.yml` (S): the current ones target Node.js 20, which GitHub has deprecated (`dc7b5d3`)
