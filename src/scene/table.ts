@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Chess, Color, Move } from 'chess.js'
 import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardName, type Marks } from './board'
+import { Clock, CLOCK_REACH, type ClockState } from './clock'
 import { centre, DESIGNS, squareAt, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
 import { ROOMS, type RoomName } from './rooms'
@@ -49,14 +50,18 @@ export class Table {
     readonly board: Board,
     readonly pieces: Pieces,
     private hand: Hand,
+    readonly clock: Clock,
   ) {
     this.stage = stage
     this.listen()
+    let then = performance.now()
     const loop = () => {
       requestAnimationFrame(loop)
       if (stage.exposing) return // nothing moves while the shutter is open
       const now = performance.now()
-      const busy = pieces.update(now) || this.drag !== null
+      const pressing = clock.update(now - then)
+      then = now
+      const busy = pieces.update(now) || this.drag !== null || pressing
       stage.tick(now, busy)
       this.onframe(busy)
     }
@@ -103,7 +108,9 @@ export class Table {
     stage.setBoard(board)
     const pieces = new Pieces(DESIGNS[design], model, ...timbers)
     stage.scene.add(pieces.group)
-    return new Table(canvas, stage, board, pieces, hand)
+    const clock = new Clock(dark, board.plain)
+    stage.scene.add(clock.group)
+    return new Table(canvas, stage, board, pieces, hand, clock)
   }
 
   // ---- marks ---------------------------------------------------------------
@@ -141,6 +148,24 @@ export class Table {
     this.pieces.tall = this.stage.camera.aspect < 0.8
     this.pieces.arrange(chess, performance.now(), setUp, animate, lastFrom)
     this.stage.disturb()
+  }
+  /**
+   * Puts the chess clock on the table to the left of `player`, or takes it away with null.
+   * The captured men beside it make room.
+   */
+  setClock(state: ClockState | null, player: Color) {
+    const shown = state !== null && !this.pieces.tall
+    const tray = shown ? { color: player, reach: CLOCK_REACH } : null
+    if (shown !== this.clock.group.visible || this.pieces.clock?.color !== tray?.color) {
+      this.clock.group.visible = shown
+      this.pieces.clock = tray
+      this.pieces.retray(performance.now())
+      this.stage.disturb()
+    }
+    if (!shown) return
+    this.clock.place(player)
+    const { changed, shadow } = this.clock.show(state)
+    if (changed) this.stage.disturb(shadow)
   }
   topple(color: Color) {
     this.pieces.topple(color, performance.now())

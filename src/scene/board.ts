@@ -178,8 +178,8 @@ export class Board {
   readonly table: Mesh
   /** picture of the men seen in the lacquer, supplied by the renderer */
   readonly mirror = { map: { value: null as Texture | null }, matrix: { value: new Matrix4() }, on: { value: 0 } }
-  /** a seamless plain surface in place of the wooden table */
-  private plain = { colour: { value: new Color() }, on: { value: 0 } }
+  /** a seamless plain surface in place of the wooden table; what else stands on it reflects it too */
+  readonly plain = { colour: { value: new Color() }, on: { value: 0 } }
   private marks = new Uint8Array(8 * 8 * 4)
   private marksTexture = new DataTexture(this.marks, 8, 8)
 

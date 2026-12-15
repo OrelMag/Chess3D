@@ -62,6 +62,8 @@ export class Pieces {
   onland: (piece: Piece, hard: boolean) => void = () => {}
   /** upright screen: captured men stand before the players, not beside the board */
   tall = false
+  /** the colour whose captured men stand beside the chess clock, and how far the clock reaches from the middle */
+  clock: { color: Color; reach: number } | null = null
   private meshes = new Map<string, InstancedMesh>()
   private materials: Record<Color, MeshPhysicalMaterial>
   private motions: Motion[] = []
@@ -226,9 +228,14 @@ export class Pieces {
       const loose = () => (Math.random() - 0.5) * 0.05
       this.travel(p, new Vector3(x + loose(), 0, z + loose()), now + (captured.length ? 130 : 0) + (bulk ? i * 28 : 0), animate, true)
     })
+    this.retray(now, animate)
+  }
+
+  /** Stands the captured men in their places, after a move or when the clock comes or goes. */
+  retray(now: number, animate = true) {
     for (const c of ['w', 'b'] as const)
       this.tray[c].forEach((p, i) => {
-        const [x, z] = traySpot(c, i, this.tall)
+        const [x, z] = traySpot(c, i, this.tall, this.clock?.color === c ? this.clock.reach : 0)
         if (Math.hypot(p.position.x - x, p.position.z - z) > 0.2) this.travel(p, new Vector3(x, -BOARD_H, z), now, animate, false)
       })
     this.dirty = true

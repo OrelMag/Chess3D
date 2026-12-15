@@ -43,10 +43,18 @@ export const squareAt = (x: number, z: number): string | null => {
 }
 export const centre = (square: string): [number, number] => [square.charCodeAt(0) - 97 - 3.5, 3.5 - (Number(square[1]) - 1)]
 
-/** Where the n-th captured piece of a colour stands on the table beside the board. */
-export const traySpot = (color: 'w' | 'b', n: number, tall: boolean): [number, number] => {
+/**
+ * Where the n-th captured piece of a colour stands on the table beside the board.
+ * `clock` is how far the chess clock reaches each way from the middle, when it stands on this side:
+ * the men then stand before and after it, six to a row.
+ */
+export const traySpot = (color: 'w' | 'b', n: number, tall: boolean, clock = 0): [number, number] => {
   const side = color === 'b' ? 1 : -1
   // on an upright phone there is only room in front of the players
   if (tall) return [side * (-3.5 + (n % 8) * 0.95), side * (BOARD / 2 + 0.75 + Math.floor(n / 8) * 0.95)]
-  return [side * (BOARD / 2 + 0.75 + Math.floor(n / 8) * 0.95), side * (3.5 - (n % 8) * 0.95)]
+  if (!clock) return [side * (BOARD / 2 + 0.75 + Math.floor(n / 8) * 0.95), side * (3.5 - (n % 8) * 0.95)]
+  // from the end of the player who took them, three before the clock and three after it
+  const k = n % 6
+  const along = k < 3 ? clock + 0.45 + (2 - k) * 0.95 : -(clock + 0.45 + (k - 3) * 0.95)
+  return [side * (BOARD / 2 + 0.75 + Math.floor(n / 6) * 0.95), side * along]
 }

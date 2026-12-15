@@ -602,6 +602,8 @@ const formatClock = (ms: number) => {
 }
 function showClocks() {
   const me = game.settings.player
+  // the clock on the table stands only in games with a time control, and stops when the game ends
+  table?.setClock(started && game.clock ? { left: game.clock, running: game.result ? null : game.turn } : null, me)
   for (const [id, c] of [['you-clock', me], ['rival-clock', other(me)]] as const) {
     const el = $(id)
     el.hidden = !game.clock

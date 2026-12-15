@@ -77,6 +77,9 @@ await p.waitForSelector('#promotion[open]')
 await p.click('#promotion >> text=Queen'); await until(9)
 assert.match(await p.evaluate(() => staunton.game().history[8].san), /bxa8=Q/)
 step('capture with promotion')
+// a timed game has the chess clock on the table, its running side's button up
+assert.equal(await p.evaluate(() => staunton.table.clock.group.visible), true)
+step('the chess clock stands beside the board')
 await p.waitForTimeout(2500)
 await p.screenshot({ path: '.shots/e-promo.png' })
 await p.evaluate(() => {
@@ -84,6 +87,7 @@ await p.evaluate(() => {
   for (const m of 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7'.split(' ')) staunton.perform(m)
 })
 assert.equal(await p.textContent('#you-state'), 'Checkmate. You win')
+assert.equal(await p.evaluate(() => staunton.table.clock.group.visible), false)
 await p.waitForFunction(() => staunton.table.stage.settled, null, { timeout: 40000 })
 await p.screenshot({ path: '.shots/e-mate.png' })
 step('checkmate')
