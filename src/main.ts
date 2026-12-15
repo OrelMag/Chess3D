@@ -87,6 +87,11 @@ const timbers = (): [TimberName, TimberName] => {
 }
 const design = (): DesignName => (isDesign(prefs.design) ? prefs.design : 'staunton')
 const veneers = (): BoardName => (isBoard(prefs.board) ? prefs.board : 'walnut')
+/** A printed roll-up has neither inlay nor lacquer; the choices stay as they were for the wooden boards. */
+const woodOnly = () => {
+  const printed = !!(BOARDS[veneers()] as { printed?: boolean }).printed
+  for (const id of ['border-choice', 'lacquer-choice']) $<HTMLFieldSetElement>(id).disabled = printed
+}
 const boardLook = (): BoardLook => ({
   veneers: veneers(),
   coordinates: prefs.coordinates,
@@ -1098,8 +1103,10 @@ offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d
 offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.name]), veneers(), (value) => {
   prefs.board = value
   savePrefs()
+  woodOnly()
   table.setBoard(boardLook())
 })
+woodOnly()
 const coordinates = $<HTMLInputElement>('coordinates')
 coordinates.checked = prefs.coordinates
 coordinates.onchange = () => {

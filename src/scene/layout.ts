@@ -5,6 +5,12 @@ export const MM = 1 / 55
 export const FRAME = 0.8
 export const BOARD = 8 + FRAME * 2
 export const BOARD_H = 0.42
+/**
+ * How thick the board on the table is now: a roll-up board is thin and raises the table to just below the squares.
+ * The table top is at `-thickness.value`; read it, never `BOARD_H`, for anything that stands on the table.
+ * It is shaped as a uniform so shaders share it.
+ */
+export const thickness = { value: BOARD_H }
 export const TABLE_R = 15
 
 type Sizes = Record<PieceSymbol, { r: number; h: number }>

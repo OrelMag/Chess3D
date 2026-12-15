@@ -12,9 +12,10 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
   type Texture,
+  Vector4,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { BOARD, BOARD_H, FRAME, TABLE_R } from './layout'
+import { BOARD, BOARD_H, FRAME, TABLE_R, thickness } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
 import { SURFACES, type Surface, type SurfaceMaps } from './surfaces'
 
@@ -25,6 +26,8 @@ export interface Veneers {
   light: [number[], number]
   /** lettering and the fine line near the edge, when the frame is too pale for gold */
   letters?: string
+  /** a thin vinyl board printed in these two colours, which lies flat on the table */
+  printed?: boolean
 }
 /** The boards to choose from.  Settings are built from this list. */
 export const BOARDS = {
@@ -33,6 +36,7 @@ export const BOARDS = {
   mahogany: { name: 'Mahogany', dark: [[116, 54, 30], 1.6], light: [[230, 190, 134], 3.8] },
   black: { name: 'Black and maple', dark: [[30, 25, 23], 1.4], light: [[228, 198, 152], 3.4] },
   oak: { name: 'Pale oak', dark: [[164, 116, 66], 1.7], light: [[238, 208, 156], 3.0], letters: '58,32,14' },
+  roll: { name: 'Green and cream roll-up', dark: [[82, 128, 78], 1], light: [[240, 234, 212], 1], letters: '56,94,54', printed: true },
 } satisfies Record<string, Veneers>
 export type BoardName = keyof typeof BOARDS
 export const isBoard = (s: string): s is BoardName => Object.hasOwn(BOARDS, s)
@@ -47,6 +51,26 @@ export interface BoardLook {
   /** glossy lacquer mirrors the men; a matt one is waxed wood */
   lacquer: 'glossy' | 'matt'
 }
+/** A roll-up board is about 2 mm of vinyl. */
+const ROLL_H = 0.035
+const depthOf = (l: BoardLook) => (BOARDS[l.veneers] as Veneers).printed ? ROLL_H : BOARD_H
+
+/** The board's slab, with the sides borrowing the picture of the margin beside them. */
+function slab(h: number) {
+  const box = new RoundedBoxGeometry(BOARD, h, BOARD, h > 0.2 ? 5 : 2, Math.min(0.07, h * 0.45))
+  const p = box.attributes.position
+  const n = box.attributes.normal
+  const uv = box.attributes.uv
+  for (let i = 0; i < p.count; i++) {
+    let [x, z] = [p.getX(i), p.getZ(i)]
+    const down = h / 2 - p.getY(i)
+    if (Math.abs(n.getX(i)) > 0.7) x -= Math.sign(x) * down
+    if (Math.abs(n.getZ(i)) > 0.7) z -= Math.sign(z) * down
+    uv.setXY(i, x / BOARD + 0.5, 0.5 - z / BOARD)
+  }
+  return box
+}
+
 /** The parts of a look that are painted into the board's picture. */
 const painted = (l: BoardLook) => `${l.veneers} ${l.coordinates} ${l.border}`
 
@@ -84,6 +108,7 @@ function dye(leaf: Picture, [R, G, B]: number[], contrast: number): HTMLCanvasEl
 /** Draws the veneers as a marquetry picture seen from above, White at the bottom. */
 function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLook): HTMLCanvasElement {
   const veneers: Veneers = BOARDS[look.veneers]
+  if (veneers.printed) return print(size, look, veneers)
   const gold = veneers.letters ?? '205,160,95'
   const dark = dye(walnut, ...veneers.dark)
   const light = dye(maple, ...veneers.light)
@@ -181,6 +206,71 @@ function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLoo
   return c
 }
 
+/** A tournament roll-up: squares printed on off-white vinyl, with the coordinates in the green of the dark squares. */
+function print(size: number, look: BoardLook, { dark, light, letters }: Veneers): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  const u = size / BOARD
+  const f = FRAME * u
+  g.fillStyle = '#efece3'
+  g.fillRect(0, 0, size, size)
+  for (let r = 0; r < 8; r++)
+    for (let k = 0; k < 8; k++) {
+      g.fillStyle = `rgb(${((r + k) % 2 ? dark : light)[0]})`
+      g.fillRect(f + k * u, f + r * u, u, u)
+    }
+  g.strokeStyle = `rgb(${letters})`
+  g.lineWidth = 0.03 * u
+  const o = f - 0.09 * u
+  g.strokeRect(o, o, size - 2 * o, size - 2 * o)
+  // the grain of the vinyl, and the faint bands it keeps from being rolled up
+  const grain = document.createElement('canvas')
+  grain.width = grain.height = 256
+  const gg = grain.getContext('2d')!
+  const noise = gg.createImageData(256, 256)
+  const rnd = randoms(1924)
+  for (let i = 0; i < noise.data.length; i += 4) {
+    const v = 110 + rnd() * 36
+    noise.data.set([v, v, v, 255], i)
+  }
+  gg.putImageData(noise, 0, 0)
+  g.globalCompositeOperation = 'overlay'
+  g.globalAlpha = 0.5
+  g.fillStyle = g.createPattern(grain, 'repeat')!
+  g.fillRect(0, 0, size, size)
+  g.globalAlpha = 1
+  g.globalCompositeOperation = 'multiply'
+  for (let i = 1; i < 6; i++) {
+    const y = (i / 6) * size + (rnd() - 0.5) * u
+    const band = g.createLinearGradient(0, y - 0.5 * u, 0, y + 0.5 * u)
+    band.addColorStop(0, 'rgb(255,255,255)')
+    band.addColorStop(0.5, 'rgb(236,236,236)')
+    band.addColorStop(1, 'rgb(255,255,255)')
+    g.fillStyle = band
+    g.fillRect(0, y - 0.5 * u, size, u)
+  }
+  g.globalCompositeOperation = 'source-over'
+  if (!look.coordinates) return c
+  g.fillStyle = `rgb(${letters})`
+  g.font = `bold ${0.24 * u}px "Helvetica Neue",Arial,sans-serif`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  for (const flip of [false, true]) {
+    g.save()
+    if (flip) {
+      g.translate(size, size)
+      g.rotate(Math.PI)
+    }
+    for (let i = 0; i < 8; i++) {
+      g.fillText('abcdefgh'[flip ? 7 - i : i], f + (i + 0.5) * u, size - f + 0.4 * u)
+      g.fillText(String(flip ? i + 1 : 8 - i), f - 0.4 * u, f + (i + 0.5) * u)
+    }
+    g.restore()
+  }
+  return c
+}
+
 export interface Marks {
   last?: string[]
   selected?: string | null
@@ -203,6 +293,8 @@ export class Board {
   /** 1 while the table is laid with a chosen surface, which a plain colour then only fades into */
   private laid = { value: 0 }
   private surface: Surface = SURFACES.background
+  /** colour and strength of the dots for legal moves: on printed green squares the usual green would not show */
+  private ink = { value: new Vector4(0.2, 0.33, 0.12, 0.8) }
   private marks = new Uint8Array(8 * 8 * 4)
   private marksTexture = new DataTexture(this.marks, 8, 8)
 
@@ -216,18 +308,8 @@ export class Board {
     this.marksTexture.magFilter = this.marksTexture.minFilter = NearestFilter
     this.marksTexture.needsUpdate = true
 
-    const box = new RoundedBoxGeometry(BOARD, BOARD_H, BOARD, 5, 0.07)
-    const p = box.attributes.position
-    const n = box.attributes.normal
-    const uv = box.attributes.uv
-    for (let i = 0; i < p.count; i++) {
-      let [x, z] = [p.getX(i), p.getZ(i)]
-      // the sides borrow the grain of the frame beside them
-      const down = BOARD_H / 2 - p.getY(i)
-      if (Math.abs(n.getX(i)) > 0.7) x -= Math.sign(x) * down
-      if (Math.abs(n.getZ(i)) > 0.7) z -= Math.sign(z) * down
-      uv.setXY(i, x / BOARD + 0.5, 0.5 - z / BOARD)
-    }
+    thickness.value = depthOf(look)
+    const box = slab(thickness.value)
     const material = new MeshPhysicalMaterial({ map: picture, clearcoatRoughness: 0.2 })
     this.varnish(material, look)
     material.onBeforeCompile = (s) => {
@@ -240,12 +322,14 @@ export class Board {
         mirrorOn: this.mirror.on,
         plainColour: this.plain.colour,
         plainOn: this.plain.on,
+        boardDepth: thickness,
+        markInk: this.ink,
       })
       s.vertexShader = PLACE_VERTEX(s.vertexShader)
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, plainOn;\nuniform vec3 plainColour;\n' + occlusionGLSL,
+          '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, plainOn, boardDepth;\nuniform vec3 plainColour;\nuniform vec4 markInk;\n' + occlusionGLSL,
         )
         .replace(
           '#include <map_fragment>',
@@ -266,14 +350,14 @@ export class Board {
             float spot = m.b > 0.75 ? 1.0 - smoothstep(0.13 - w, 0.13 + w, d) : 0.0;
             float ring = m.b > 0.25 && m.b < 0.75 ? smoothstep(0.43 - w, 0.43 + w, d) * step(edge, 0.485) : 0.0;
             float t = max(spot, ring);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.33, 0.12), t * 0.8);
-            glow = vec3(0.05, 0.09, 0.025) * t;
+            diffuseColor.rgb = mix(diffuseColor.rgb, markInk.rgb, t * markInk.a);
+            glow = markInk.rgb * 0.26 * t;
           }`,
         )
         .replace(
           '#include <aomap_fragment>',
           /* glsl */ `
-          float sky = vPlace.y > -0.1 ? skyVisible(vPlace.xz, 1.0) : 0.55 + 0.45 * smoothstep(-${BOARD_H.toFixed(2)}, 0.0, vPlace.y);
+          float sky = vPlace.y > -0.1 ? skyVisible(vPlace.xz, 1.0) : 0.55 + 0.45 * smoothstep(-boardDepth, 0.0, vPlace.y);
           reflectedLight.indirectDiffuse *= sky;
           reflectedLight.indirectSpecular *= mix(1.0, sky, 0.6);
           // a matt board has no lacquer, and three then leaves the clearcoat out altogether
@@ -294,7 +378,7 @@ export class Board {
         )
     }
     this.mesh = new Mesh(box, material)
-    this.mesh.position.y = -BOARD_H / 2
+    this.mesh.position.y = -thickness.value / 2
     this.mesh.receiveShadow = this.mesh.castShadow = true
 
     for (const t of [textures.table, textures.tableNormal, textures.tableRough]) {
@@ -305,10 +389,10 @@ export class Board {
     const top = new CylinderGeometry(TABLE_R, TABLE_R - 0.3, 0.7, 160)
     const wood = new MeshStandardMaterial({ map: textures.table, normalMap: textures.tableNormal, roughnessMap: textures.tableRough, roughness: 1.25, color: 0xd0bfb2 })
     wood.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count, plainColour: this.plain.colour, plainOn: this.plain.on, laid: this.laid })
+      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count, plainColour: this.plain.colour, plainOn: this.plain.on, laid: this.laid, boardDepth: thickness })
       s.vertexShader = PLACE_VERTEX(s.vertexShader)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform vec3 plainColour;\nuniform float plainOn, laid;\n' + occlusionGLSL)
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform vec3 plainColour;\nuniform float plainOn, laid, boardDepth;\n' + occlusionGLSL)
         .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, plainColour, plainOn * (1.0 - laid));')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, plainOn * (1.0 - laid));')
         // a plain surface runs into the background without an edge
@@ -318,13 +402,13 @@ export class Board {
           /* glsl */ `
           vec2 q = abs(vPlace.xz) - ${(BOARD / 2).toFixed(2)};
           float away = length(max(q, 0.0)) + 0.02;
-          float sky = skyVisible(vPlace.xz, -1.0) * (0.5 + 0.5 * away / sqrt(away * away + ${(BOARD_H * BOARD_H).toFixed(4)}));
+          float sky = skyVisible(vPlace.xz, -1.0) * (0.5 + 0.5 * away / sqrt(away * away + boardDepth * boardDepth));
           reflectedLight.indirectDiffuse *= sky;
           reflectedLight.indirectSpecular *= sky;`,
         )
     }
     this.table = new Mesh(top, wood)
-    this.table.position.y = -BOARD_H - 0.35
+    this.table.position.y = -thickness.value - 0.35
     this.table.receiveShadow = true
   }
 
@@ -336,14 +420,18 @@ export class Board {
     return picture
   }
   /** A matt board is waxed wood with nothing to mirror; the stage then skips drawing the men upside down. */
-  private varnish(material: MeshPhysicalMaterial, { lacquer }: BoardLook) {
-    const glossy = lacquer === 'glossy'
-    material.roughness = glossy ? 0.48 : 0.66
+  private varnish(material: MeshPhysicalMaterial, look: BoardLook) {
+    const printed = !!(BOARDS[look.veneers] as Veneers).printed
+    const glossy = look.lacquer === 'glossy' && !printed
+    // vinyl has a soft sheen of its own, and no lacquer
+    material.roughness = glossy ? 0.48 : printed ? 0.52 : 0.66
+    if (printed) this.ink.value.set(0.02, 0.05, 0.02, 0.97)
+    else this.ink.value.set(0.2, 0.33, 0.12, 0.8)
     material.clearcoat = glossy ? 0.5 : 0
     this.mirror.on.value = glossy && this.mirror.map.value ? 1 : 0
   }
   get glossy() {
-    return this.look.lacquer === 'glossy'
+    return this.look.lacquer === 'glossy' && !(BOARDS[this.look.veneers] as Veneers).printed
   }
   /** Lays the board again, only if its picture changes; says whether anything did. */
   setLook(look: BoardLook): boolean {
@@ -354,6 +442,15 @@ export class Board {
     if (painted(look) !== painted(before)) {
       material.map?.dispose()
       material.map = this.lay(look)
+    }
+    const depth = depthOf(look)
+    if (depth !== thickness.value) {
+      // a thin board lies flat on the table, so the table comes up to meet it
+      thickness.value = depth
+      this.mesh.geometry.dispose()
+      this.mesh.geometry = slab(depth)
+      this.mesh.position.y = -depth / 2
+      this.table.position.y = -depth - 0.35
     }
     this.varnish(material, look)
     return true

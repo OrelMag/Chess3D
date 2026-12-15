@@ -8,7 +8,7 @@ import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardLook, type Marks } from './board'
 import { SURFACES, lay, type Surface, type SurfaceName } from './surfaces'
 import { Clock, CLOCK_REACH, type ClockState } from './clock'
-import { centre, DESIGNS, squareAt, type DesignName } from './layout'
+import { centre, DESIGNS, squareAt, thickness, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
 import { ROOMS, type RoomName } from './rooms'
 import { Stage } from './stage'
@@ -190,7 +190,14 @@ export class Table {
     this.stage.disturb(false)
   }
   setBoard(look: BoardLook) {
-    if (this.board.setLook(look)) this.stage.disturb(false)
+    const level = thickness.value
+    if (!this.board.setLook(look)) return
+    if (thickness.value !== level) {
+      // the table moved under the captured men and the clock
+      this.pieces.retray(performance.now(), false)
+      this.clock.group.position.y = -thickness.value
+    }
+    this.stage.disturb(false)
   }
   /** Takes a moment when the set has to be downloaded first; the last choice wins. */
   async setDesign(name: DesignName) {

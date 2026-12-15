@@ -525,6 +525,13 @@ fieldset input:checked + span {
   background: var(--ink);
   color: #1b120d;
 }
+/* choices that do not apply to what else is chosen, kept for when they do again */
+fieldset:disabled {
+  opacity: 0.4;
+}
+fieldset:disabled label {
+  cursor: default;
+}
 fieldset input:focus-visible + span {
   outline: 2px solid var(--brass);
   outline-offset: 2px;

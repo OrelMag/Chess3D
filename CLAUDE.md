@@ -79,6 +79,7 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 ## Pitfalls
 
 - A moving frame must match the still picture, or shadows jump at every move. With a still camera only changed pixels may differ.
+- The table top is at `-thickness.value` (`layout.ts`), not `-BOARD_H`: the roll-up board is 2 mm thick and the table comes up to meet it. Anything that stands on the table reads `thickness`, and shaders take it as a uniform.
 - A matt board has no clearcoat, so three compiles its shader without one: board shader code that reads `material.clearcoat*` stays inside `#ifdef USE_CLEARCOAT`. The stage skips drawing the mirror while `board.mirror.on` is 0.
 - `.shots/` is git-ignored scratch space.
 - A built site, once opened, is served by its service worker until every tab of it closes: after a push the live site shows the old version until then, and a preview on a localhost port keeps its old files. Use a fresh port, or unregister the worker in DevTools.

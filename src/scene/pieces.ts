@@ -14,7 +14,7 @@ import {
   type Object3D,
 } from 'three'
 import type { Chess, Color, PieceSymbol } from 'chess.js'
-import { BOARD_H, centre, DESIGNS, MM, traySpot, type Design } from './layout'
+import { centre, DESIGNS, MM, thickness, traySpot, type Design } from './layout'
 import { occluders } from './occlusion'
 import { setTimber, woodMaterial, type TimberName } from './wood'
 
@@ -135,7 +135,7 @@ export class Pieces {
       type,
       color,
       square: null,
-      position: new Vector3(x, -BOARD_H, z),
+      position: new Vector3(x, -thickness.value, z),
       yaw: 0,
       loose: (Math.random() - 0.5) * 2 * loose,
       inward: 0,
@@ -236,7 +236,9 @@ export class Pieces {
     for (const c of ['w', 'b'] as const)
       this.tray[c].forEach((p, i) => {
         const [x, z] = traySpot(c, i, this.tall, this.clock?.color === c ? this.clock.reach : 0)
-        if (Math.hypot(p.position.x - x, p.position.z - z) > 0.2) this.travel(p, new Vector3(x, -BOARD_H, z), now, animate, false)
+        // the table may have come up or down under them, when the board changed
+        if (Math.hypot(p.position.x - x, p.position.z - z) > 0.2) this.travel(p, new Vector3(x, -thickness.value, z), now, animate, false)
+        else if (p.position.y !== -thickness.value) p.position.y = -thickness.value
       })
     this.dirty = true
   }
@@ -353,7 +355,7 @@ export class Pieces {
       m.compose(at, q, one)
       this.meshes.get(p.color + p.type)!.setMatrixAt(p.slot, m)
       const onTable = Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) > 4.9
-      const lift = Math.max(0, p.position.y + (onTable ? BOARD_H : 0))
+      const lift = Math.max(0, p.position.y + (onTable ? thickness.value : 0))
       const contact = Math.exp(-lift * 2.2) * (1 - p.fallen * 0.8)
       if (n < occluders.list.value.length && contact > 0.02)
         occluders.list.value[n++].set(p.position.x, p.position.z, (onTable ? -1 : 1) * r * Math.sqrt(contact), h * contact)

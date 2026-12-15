@@ -36,7 +36,7 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { Color } from 'chess.js'
-import { BOARD, BOARD_H, MM } from './layout'
+import { BOARD, MM, thickness } from './layout'
 
 /** case: 180 mm long, 105 mm tall, 75 mm deep at the foot, the front leaning back 15 degrees */
 const LONG = 180 * MM
@@ -304,7 +304,7 @@ export class Clock {
     }
     this.ends = [make(APART), make(-APART)]
     this.dials = { w: this.ends[0], b: this.ends[1] }
-    this.group.position.y = -BOARD_H
+    this.group.position.y = -thickness.value
     this.group.visible = false
   }
 
@@ -317,7 +317,7 @@ export class Clock {
     if (key === this.side) return
     this.side = key
     const away = player === 'w' ? -1 : 1
-    this.group.position.set(tall ? 0 : away * CLOCK_X, -BOARD_H, tall ? away * CLOCK_Z : 0)
+    this.group.position.set(tall ? 0 : away * CLOCK_X, -thickness.value, tall ? away * CLOCK_Z : 0)
     // facing +x is facing the board from the left of White; on the other side it is turned round
     this.group.rotation.y = tall ? away * (Math.PI / 2) : player === 'w' ? -TURN : Math.PI - TURN
     // the dial at +z is at White's end on White's side, and at Black's end on the other
