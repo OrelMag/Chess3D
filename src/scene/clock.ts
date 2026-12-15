@@ -5,8 +5,9 @@
  * Each dial shows the time left the way such clocks did: the flag falls when the minute hand reaches twelve,
  * so ten minutes left reads ten to six. The minute hand lifts the flag over the last few minutes.
  *
- * The hands only turn when they have moved half a degree, about every five seconds of a running clock,
- * because every change makes the picture gather its samples again.
+ * Every change makes the picture gather its samples again, which keeps a slow graphics card busy for seconds.
+ * So the hands turn in steps of two degrees, about every twenty seconds of a running clock,
+ * and of half a degree in the last three minutes, while the flag rises.
  */
 import {
   CanvasTexture,
@@ -243,8 +244,11 @@ export class Clock {
       const left = Math.max(0, state.left[c]) / 60_000
       // the flag falls at six o'clock: the time shown is six less the minutes left
       const shownMinutes = 360 - left
-      const minute = Math.round((((shownMinutes % 60) / 60) * 720)) / 720 // half-degree steps
-      const hour = Math.round(((shownMinutes / 720) * 1440)) / 1440
+      // a turn of the minute hand in steps: 180 of two degrees, or 720 of half a degree at the end
+      const steps = left < 3 ? 720 : 180
+      const minute = Math.round(((shownMinutes % 60) / 60) * steps) / steps
+      // the hour hand moves with the minute hand, a twelfth as far
+      const hour = (Math.floor(shownMinutes / 60) + minute) / 12
       // the minute hand meets the flag over the last three minutes and lets it go at twelve
       const lift = left > 0 && left < 3 ? Math.round((1 - left / 3) * 12) / 12 : 0
       const key = `${minute}:${hour}:${lift}`

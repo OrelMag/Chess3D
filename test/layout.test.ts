@@ -9,15 +9,22 @@ describe('captured men beside the clock', () => {
   it('keep clear of the clock and stay alongside the board', () => {
     for (const [x, z] of spots) {
       expect(Math.abs(z) - widest).toBeGreaterThan(CLOCK_REACH - 0.31)
-      expect(Math.abs(z) + widest).toBeLessThan(BOARD / 2)
+      // the farthest reach past the board's end, where the picture has room
+      expect(Math.abs(z) + widest).toBeLessThan(BOARD / 2 + 2)
       expect(x).toBeLessThan(-BOARD / 2)
     }
+  })
+  it('come no nearer the camera than without the clock, and no further out until there are twelve', () => {
+    const near = Math.max(...Array.from({ length: 8 }, (_, n) => traySpot('w', n, false)[1]))
+    for (const [, z] of spots) expect(z).toBeLessThanOrEqual(near + widest)
+    expect(Math.abs(spots[10][0])).toBe(Math.abs(traySpot('w', 10, false)[0]))
   })
   it('stand first at the end of the player who took them', () => {
     // White's men are taken by Black, who sits at -z
     expect(spots[0][1]).toBeLessThan(spots[1][1])
     expect(spots[0][1]).toBeLessThan(0)
-    expect(spots[3][1]).toBeGreaterThan(0)
+    expect(spots[3][1]).toBeLessThan(0)
+    expect(spots[4][1]).toBeGreaterThan(0)
   })
   it('never share a place', () => {
     const keys = new Set(spots.map(([x, z]) => `${x.toFixed(2)},${z.toFixed(2)}`))

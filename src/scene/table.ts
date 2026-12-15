@@ -154,12 +154,15 @@ export class Table {
    * The captured men beside it make room.
    */
   setClock(state: ClockState | null, player: Color) {
+    // hands that turned while the shutter is open would show twice; the next call catches up
+    if (this.stage.exposing) return
     const shown = state !== null && !this.pieces.tall
     const tray = shown ? { color: player, reach: CLOCK_REACH } : null
     if (shown !== this.clock.group.visible || this.pieces.clock?.color !== tray?.color) {
       this.clock.group.visible = shown
       this.pieces.clock = tray
-      this.pieces.retray(performance.now())
+      // the men make room at once: the clock comes with a new game, not in the middle of one
+      this.pieces.retray(performance.now(), false)
       this.stage.disturb()
     }
     if (!shown) return

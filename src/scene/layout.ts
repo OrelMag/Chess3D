@@ -46,15 +46,18 @@ export const centre = (square: string): [number, number] => [square.charCodeAt(0
 /**
  * Where the n-th captured piece of a colour stands on the table beside the board.
  * `clock` is how far the chess clock reaches each way from the middle, when it stands on this side:
- * the men then stand before and after it, six to a row.
+ * the men then stand before and after it. The first row has four at the end of the player who took them,
+ * reaching a little past the board, and two at the near end, no nearer the camera than a row of eight
+ * would come. Further rows stand only at the far end, five to a row, where the picture has room for them.
  */
 export const traySpot = (color: 'w' | 'b', n: number, tall: boolean, clock = 0): [number, number] => {
   const side = color === 'b' ? 1 : -1
   // on an upright phone there is only room in front of the players
   if (tall) return [side * (-3.5 + (n % 8) * 0.95), side * (BOARD / 2 + 0.75 + Math.floor(n / 8) * 0.95)]
   if (!clock) return [side * (BOARD / 2 + 0.75 + Math.floor(n / 8) * 0.95), side * (3.5 - (n % 8) * 0.95)]
-  // from the end of the player who took them, three before the clock and three after it
-  const k = n % 6
-  const along = k < 3 ? clock + 0.45 + (2 - k) * 0.95 : -(clock + 0.45 + (k - 3) * 0.95)
-  return [side * (BOARD / 2 + 0.75 + Math.floor(n / 6) * 0.95), side * along]
+  const out = (row: number) => side * (BOARD / 2 + 0.75 + row * 0.95)
+  const far = (k: number, of: number) => side * (clock + 0.45 + (of - 1 - k) * 0.95)
+  if (n < 4) return [out(0), far(n, 4)]
+  if (n < 6) return [out(0), -side * (clock + 0.45 + (n - 4) * 0.95)]
+  return [out(1 + Math.floor((n - 6) / 5)), far((n - 6) % 5, 5)]
 }
