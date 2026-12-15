@@ -17,7 +17,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Choose the wood: ebony, rosewood, walnut, padauk or stained red for Black, boxwood, antique boxwood or maple for White, and one of four boards. New or worn by years of play (worn by default), with knights facing the opponent or their own king.
 - Choose the background: the room by day, a fireside evening, pitch black, or a plain studio colour (blue by default).
 - Photo mode: move the camera freely, pick a shape and save a PNG of up to 8 megapixels.
-- Your last game is still there when you come back, with the men it took beside the board, and so is its review.
+- Your last game is still there when you come back, with the men it took (or that its starting position left out) beside the board, and so is its review.
 - The opponent is a 23 MB download, once. After that the browser keeps it.
 
 Everything runs on the visitor's device. There is no server: the site is static files on GitHub Pages.

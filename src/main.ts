@@ -249,6 +249,8 @@ function begin(settings: Settings, setup?: Setup) {
  * so the moves are made again out of sight, and the men taken in them stand beside the board.
  */
 function setOut() {
+  // the box holds a whole set: a position's missing men stand beside the board, as when it is set up during a visit
+  if (game.settings.start) table.arrange(new Chess(), true, false)
   table.arrange(game.opening(), true, false)
   for (const m of game.history) table.arrange(new Chess(m.after), false, false, m.from)
 }
