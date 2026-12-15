@@ -25,6 +25,7 @@ export const BACKDROPS = {
   blue: plain('Blue', '#22344f'),
   burgundy: plain('Burgundy', '#481c22'),
   slate: plain('Slate', '#56616b'),
+  grey: plain('Warm grey', '#625b55'),
   ivory: plain('Ivory', '#e4dccd', true),
 }
 export type BackdropName = keyof typeof BACKDROPS
