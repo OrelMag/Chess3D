@@ -8,7 +8,8 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Physical chess clock beside the board (M)
+1. Newer versions of the GitHub Actions in `pages.yml` (S)
+2. Pale oak board, coordinates on or off, plain warm grey (S each)
 
 ## Boards
 
@@ -53,7 +54,7 @@ Nothing is in progress. Suggested order:
 - [x] Opening names while you play (`ad8f7b8`)
 - [x] Puzzles from the free Lichess collection, with a rating to choose, hints and a count of clean solves (`73bda3e`)
 - [x] Two players on one device, with the board turning (`653be4d`)
-- [ ] Physical chess clock beside the board, showing the real time (M)
+- [x] Mechanical chess clock beside the board in timed games, with hands, buttons and flags (`c0cc427`)
 - [x] Install as an app and play offline (`ede43b5`)
 
 ## Upkeep
