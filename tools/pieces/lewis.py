@@ -438,11 +438,18 @@ def bishop(x, y, z, S):
     # the right hand raised in blessing, two fingers up
     F = smin(F, arm(x, y, z, (-2.0, 49.0, -13.6), (-4.0, 40.6, -15.6), (-14.4, 46.0, -9.4), (3.0, 3.5, 3.1)), 1.6)
     F = cuff(F, x, y, z, (-4.0, 40.6, -15.6), (-14.4, 46.0, -9.4), 0.8)
-    palm = rbox(x, y, z, (-16.4, 48.6, -8.8), (1.4, 3.2, 3.0), 1.2)
-    for zi in (-9.6, -7.9):
-        palm = smin(palm, cap(x, y, z, (-16.6, 51.0, zi), (-16.8, 56.2, zi), 0.85, 0.75), 0.15)
-    palm = smin(palm, cap(x, y, z, (-16.5, 47.6, -6.0), (-17.0, 50.8, -5.0), 0.9, 0.75), 0.3)
-    palm = smin(palm, ell(x, y, z, (-17.3, 50.8, -11.2), (1.4, 1.4, 1.2)), 0.3)
+    # the palm turned out, index and middle fingers raised side by side and parted, the thumb out
+    # towards his chest, the other two fingers curled down over the palm
+    palm = rbox(x, y, z, (-16.4, 48.4, -9.0), (1.4, 3.0, 3.2), 1.2)
+    fingers = 1e9
+    for zi in (-10.2, -8.0):
+        fingers = np.minimum(fingers, cap(x, y, z, (-16.6, 50.4, zi), (-16.8, 55.6, zi), 0.82, 0.72))
+    palm = smin(palm, fingers, 0.3)
+    palm = cut(palm, np.abs(z + 9.1) + 0.0 * y, 0.28, 0.6 * smoothstep(51.0, 52.4, y))          # the parting between them
+    palm = smin(palm, cap(x, y, z, (-16.4, 47.4, -6.2), (-16.9, 50.2, -4.6), 0.9, 0.75), 0.3)
+    curled = cap(x, y, z, (-17.6, 49.6, -12.2), (-17.6, 47.6, -11.4), 0.95, 0.9)
+    curled = smin(curled, cap(x, y, z, (-17.8, 49.2, -10.6), (-17.8, 47.2, -10.0), 0.9, 0.85), 0.2)
+    palm = smin(palm, curled, 0.3)
     F = smin(F, palm, 0.6)
     return F
 
@@ -470,8 +477,8 @@ def rook(x, y, z, S):
     h = tip[1] - 60.8
     yy = np.clip((tip[1] - y) / h, 0, 1)
     cxh = tip[0] + (-0.6 - tip[0]) * yy
-    d = (np.hypot(x - cxh, z / 1.04) - 9.4 * yy ** 0.62) * 0.75
-    helm = smax(smax(d, 60.8 - y, 0.4), y - tip[1] + 0.6, 1.8)
+    d = (np.hypot(x - cxh, z / 1.04) - 9.4 * yy ** 0.88) * 0.75
+    helm = smax(smax(d, 60.8 - y, 0.4), y - tip[1] + 0.3, 1.4)
     helm = cut(helm, y - 62.4, 0.4, -0.35)                                   # a band round its foot
     F = smin(F, helm, 0.5)
     # behind, a fringe of hair combed straight down from under the helm
