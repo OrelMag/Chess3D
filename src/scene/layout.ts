@@ -23,6 +23,17 @@ export interface Design {
   crown: { r: number; h: number }
   /** half the width and depth of the king's base when it is oblong, not round: he falls over its edge */
   base?: { x: number; z: number }
+  /**
+   * how far the king turns, in degrees, before he lies on the board, measured off the model for headings every 5 degrees
+   * from +x towards -z: a figure's sword, throne and shoulders meet the board at angles no single crown describes
+   */
+  fall?: number[]
+  /** carved figures, who all look across the board at the other side: a knight is a rider, never turned to his king */
+  figures?: boolean
+  /** scanned from the originals: each man wears their photograph, so the woods and their wear do not apply */
+  photographed?: boolean
+  /** how the pieces may be shared, where that is not the site's own GPL: the line for a file's title and the note that goes with it */
+  licence?: { name: string; note: string }
 }
 const sizes = (mm: Record<PieceSymbol, [r: number, h: number]>) => Object.fromEntries(Object.entries(mm).map(([k, [r, h]]) => [k, { r: r * MM, h: h * MM }])) as Sizes
 
@@ -44,10 +55,19 @@ export const DESIGNS = {
     name: 'Lewis',
     file: 'lewis.glb',
     // the bases are oblong: r is half their mean width
-    size: sizes({ p: [10, 43.5], r: [13.7, 71.9], n: [14.9, 78], b: [20.9, 84.1], q: [21.3, 82.1], k: [21.3, 83.1] }),
-    // whichever way he falls, his sword or his throne meets the board a little short of lying flat
-    crown: { r: 22.8 * MM, h: 37 * MM },
-    base: { x: 23.7 * MM, z: 18.9 * MM },
+    size: sizes({ p: [11.3, 50.1], r: [15.9, 85.4], n: [16.7, 76.3], b: [18.7, 84.6], q: [16.8, 85.5], k: [19.9, 87.3] }),
+    // unused while `fall` is given
+    crown: { r: 18 * MM, h: 30 * MM },
+    base: { x: 24.2 * MM, z: 15.7 * MM },
+    fall: [84.2, 94.0, 96.4, 98.8, 100.1, 100.8, 101.4, 101.8, 102.1, 102.3, 102.4, 102.4, 101.5, 100.5, 99.4, 98.1, 96.9, 95.4, 81.7, 95.0, 96.2, 97.2, 98.1, 98.9, 99.6, 100.3, 100.8, 101.3, 101.7, 101.7, 100.9, 99.9, 98.9, 97.7, 96.0, 93.2, 84.3, 91.4, 91.8, 92.1, 92.5, 92.8, 93.0, 93.1, 93.2, 93.2, 93.2, 93.1, 93.0, 92.7, 92.5, 92.1, 91.7, 90.9, 85.5, 90.1, 90.9, 91.5, 92.0, 92.5, 93.0, 93.4, 93.7, 94.0, 94.1, 94.2, 94.2, 94.2, 94.1, 94.0, 93.6, 93.1],
+    figures: true,
+    photographed: true,
+    licence: {
+      name: 'CC BY-NC-SA 4.0',
+      note: `Made from the 3D scans of the Lewis chessmen by The British Museum, https://sketchfab.com/britishmuseum
+Free to share and adapt for non-commercial use, with credit and under the same licence:
+Creative Commons BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/`,
+    },
   },
 } satisfies Record<string, Design>
 export type DesignName = keyof typeof DESIGNS

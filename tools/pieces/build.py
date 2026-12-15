@@ -8,7 +8,7 @@ from skimage.measure import marching_cubes
 
 import dubrovnik
 import knight
-import lewis
+import lewis_scan
 import profiles
 from glb import write_glb
 from profiles import KNIGHT_SEAT, MM
@@ -134,16 +134,20 @@ def carved_mesh(F, g, budget, above):
 
 
 def figure(piece):
-    """A Lewis man: carved all over, so the whole of him is one sculpted field."""
-    lo, hi, budget = lewis.BOX[piece]
+    """A Lewis man, from the scan of an original: its distance field is meshed and shaded like a carving."""
+    lo, hi = lewis_scan.bounds(piece)
     g = Grid(lo, hi, 0.3 if FAST else 0.17)
-    F = lewis.field(piece, *g.axes)
-    return g, F, [carved_mesh(F, g, budget, None)]
+    F = lewis_scan.field(piece, g)
+    v, n, t = carved_mesh(F, g, lewis_scan.BUDGET[piece], None)
+    # the faces, beards and strapwork are in the museum's photograph more than in the scanned shape: the man wears it
+    src, t, uv, picture = lewis_scan.bake(piece, v, t, 1024 if FAST else lewis_scan.PICTURE[piece])
+    return g, F, [(v[src], n[src], t)], uv, picture
 
 
 def build(piece):
     if LEWIS:
-        return finish(piece, *figure(piece))
+        g, F, parts, uv, picture = figure(piece)
+        return (*finish(piece, g, F, parts), uv, picture)
     p = outline(piece)
     R, top = p[:, 0].max() + 0.8, p[:, 1].max() + 0.8
     if piece == "K":
@@ -194,5 +198,5 @@ if __name__ == "__main__":
     want = next((a for a in sys.argv[1:] if not a.startswith("-")), "PNBRQK")
     OUT.mkdir(parents=True, exist_ok=True)
     name = ("lewis.glb" if LEWIS else "dubrovnik.glb" if DUBROVNIK else "staunton.glb") if want == "PNBRQK" and not FAST else f"_{want}.glb"
-    write_glb(OUT / name, {k: build(k) for k in want})
+    write_glb(OUT / name, {k: build(k) for k in want}, lewis_scan.COPYRIGHT if LEWIS else None)
     print("wrote", OUT / name, (OUT / name).stat().st_size // 1024, "KB")

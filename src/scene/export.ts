@@ -1,6 +1,7 @@
 /** The pieces as files to take away: closed STL solids for a 3D printer, and a glTF scene for Blender. No DOM. */
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three'
 import type { PieceSymbol } from 'chess.js'
+import type { Design } from './layout'
 import { TIMBERS, type TimberName } from './wood'
 
 const NAMES: Record<PieceSymbol, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }
@@ -222,9 +223,9 @@ export function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
   return out
 }
 
-const NOTE = (set: string, site: string) => `${set} chess pieces for 3D printing
+const NOTE = (set: string, site: string, king: number, licence: Design['licence']) => `${set} chess pieces for 3D printing
 
-One file for each kind of piece, in millimetres: the king stands 95 mm tall.
+One file for each kind of piece, in millimetres: the king stands ${king} mm tall.
 Each piece stands on its base, ready to slice. For one side print
 ${ORDER.map((t) => `${COUNT[t]} ${NAMES[t]}${COUNT[t] > 1 ? 's' : ''}`).join(', ')}.
 Print the set twice, in a light and a dark colour.
@@ -233,25 +234,30 @@ Turned and carved parts of a piece are separate closed shells that overlap
 where they meet; slicers join them into one solid.
 
 Modelled for Staunton, ${site}
-Free under the GNU General Public License, version 3: https://www.gnu.org/licenses/gpl-3.0.html
+${licence?.note ?? 'Free under the GNU General Public License, version 3: https://www.gnu.org/licenses/gpl-3.0.html'}
 `
 
 /** A zip of six STL files, one for each kind of piece, with a note on how many to print. */
-export function printable(pieces: Solid[], set: string, site: string): Uint8Array {
+export function printable(pieces: Solid[], design: Pick<Design, 'name' | 'licence'>, site: string): Uint8Array {
+  const set = design.name
   const prefix = set.toLowerCase()
   const files = pieces.map((p) => {
     const c = closed(p.position, p.index)
-    return { name: `${prefix}-${NAMES[p.type]}.stl`, data: stl(c.position, c.index, `${set} ${NAMES[p.type]}, mm, GPL-3.0`) }
+    return { name: `${prefix}-${NAMES[p.type]}.stl`, data: stl(c.position, c.index, `${set} ${NAMES[p.type]}, mm, ${design.licence?.name ?? 'GPL-3.0'}`) }
   })
-  files.push({ name: 'README.txt', data: new TextEncoder().encode(NOTE(set, site)) })
+  const king = pieces.find((p) => p.type === 'k')!.position.filter((_, i) => i % 3 === 1).reduce((a, b) => Math.max(a, b), 0)
+  files.push({ name: 'README.txt', data: new TextEncoder().encode(NOTE(set, site, Math.round(king), design.licence)) })
   return zip(files)
 }
 
 /** Both sides in a row each, in metres as glTF wants, with each side's wood as a plain colour. */
-export async function blender(pieces: Solid[], set: string, timbers: [TimberName, TimberName]): Promise<ArrayBuffer> {
+export async function blender(pieces: Solid[], design: Pick<Design, 'name' | 'licence'>, timbers: [TimberName, TimberName]): Promise<ArrayBuffer> {
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
   const scene = new Group()
+  const set = design.name
   scene.name = set
+  // carried in the file as extras, so the terms travel with the pieces
+  if (design.licence) scene.userData.licence = design.licence.note
   const sides = [
     ['White', timbers[0], 1],
     ['Black', timbers[1], -1],

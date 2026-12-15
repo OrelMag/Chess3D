@@ -44,7 +44,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS`. A `BoardLook` (woods, border, coordinates, lacquer) is painted into one canvas, redrawn only when a painted part changes |
 | `src/offline/sw.js` | The service worker for installing and offline play. `vite.config.ts` writes it into the build with the build's files |
 | `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |
-| `tools/pieces` | Python sculpting of the sets in `public/models` (`lewis.py` for the Lewis figures) |
+| `tools/pieces` | Python sculpting of the sets in `public/models` (`lewis_scan.py` re-meshes the British Museum's scans for the Lewis set) |
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
 | `tools/puzzles` | Choosing the puzzles from a sample of the Lichess database |
 | `tools/icons.mjs` | Draws the app icons in `public/icons` |
@@ -64,7 +64,9 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - `knight.py` is traced at five units per photo pixel, y down, nose to the left.
 - `build.py` carves with signed distance fields. In its space +x faces the piece's own player and z runs across the board; the output swaps the two.
 - `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb`, `dubrovnik.glb` and `lewis.glb`: run the full build (`--dubrovnik` or `--lewis` for the others), then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.
-- `lewis.py` sculpts every Lewis man whole as a distance field in millimetres. Each figure looks towards -x, as the knight's nose does, so that it faces the other side. Its `BOX` must hold the whole figure: a part cut off by the box leaves a hole in the mesh.
+- `lewis_scan.py` builds the Lewis set from the British Museum's scans, which stay out of the repository: set `LEWIS_SCANS` to the folder they were unpacked in. `PIECES` gives each scan's facing and real height. Each man wears a picture baked from the museum's photograph (`bake`), shipped in `lewis.glb` with its UVs; in the site `ivory.ts` shades it, and every design with `photographed` gets that material instead of wood.
+- `lewis.glb` is CC BY-NC-SA 4.0, not GPL (`public/models/lewis.LICENSE.txt`, `licence` in `DESIGNS`, which the downloads carry). Keep the British Museum credit in `public/credits.html`.
+- A design with `figures` has every man face the other side; the knights' setting does not apply.
 - Render pieces for review with `blender -b -P tools/pieces/preview.py -- in.glb out.png PIECES AZIMUTHS`; `review.sh` takes the program from `BLENDER` when it is not on the path. Azimuth 180 shows a figure's face.
 - Wear (`woodWear` in `wood.ts`) changes colour only, never shape or polish. Edge wear is 0.5 on a flat surface.
 - `dubrovnik.py` holds the whole second set in millimetres. Its knight must stay our own sculpt: do not trace the 1950 one.

@@ -7,7 +7,7 @@ import { Game, other, type Color, type Result, type SavedGame, type Settings, ty
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
-import { DESIGNS, isDesign, type DesignName } from './scene/layout'
+import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { Table } from './scene/table'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -88,6 +88,12 @@ const timbers = (): [TimberName, TimberName] => {
 const design = (): DesignName => (isDesign(prefs.design) ? prefs.design : 'staunton')
 const veneers = (): BoardName => (isBoard(prefs.board) ? prefs.board : 'walnut')
 /** A printed roll-up has neither inlay nor lacquer; the choices stay as they were for the wooden boards. */
+/** Greys out what the chosen set has no use for: woods and wear for a photographed set, knights' facing for carved figures. */
+const setOnly = () => {
+  const d: Design = DESIGNS[design()]
+  for (const id of ['white-woods', 'black-woods', 'condition-choice']) $<HTMLFieldSetElement>(id).disabled = !!d.photographed
+  $<HTMLFieldSetElement>('knights-choice').disabled = !!d.figures
+}
 const woodOnly = () => {
   const printed = !!(BOARDS[veneers()] as { printed?: boolean }).printed
   for (const id of ['border-choice', 'lacquer-choice']) $<HTMLFieldSetElement>(id).disabled = printed
@@ -1095,6 +1101,7 @@ for (const [i, side, name] of [[0, 'w', 'white-wood'], [1, 'b', 'black-wood']] a
 offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d.name]), design(), (value) => {
   prefs.design = value
   savePrefs()
+  setOnly()
   table.setDesign(design()).catch((e) => {
     console.warn(e)
     if (value === prefs.design) say('These pieces could not be downloaded. Check the connection, then choose them again.')
@@ -1107,6 +1114,7 @@ offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.na
   table.setBoard(boardLook())
 })
 woodOnly()
+setOnly()
 const coordinates = $<HTMLInputElement>('coordinates')
 coordinates.checked = prefs.coordinates
 coordinates.onchange = () => {
@@ -1277,11 +1285,11 @@ const exporting = (id: string, make: (name: string) => Promise<[Uint8Array | Arr
 }
 exporting('export-stl', async (set) => {
   const [{ printable, solids }, model] = await Promise.all([import('./scene/export'), table.model(design())])
-  return [printable(solids(model), set, location.href.split('#')[0]), `${set.toLowerCase()}-pieces-stl.zip`, 'application/zip']
+  return [printable(solids(model), DESIGNS[design()], location.href.split('#')[0]), `${set.toLowerCase()}-pieces-stl.zip`, 'application/zip']
 })
 exporting('export-gltf', async (set) => {
   const [{ blender, solids }, model] = await Promise.all([import('./scene/export'), table.model(design())])
-  return [await blender(solids(model), set, timbers()), `${set.toLowerCase()}-pieces.glb`, 'model/gltf-binary']
+  return [await blender(solids(model), DESIGNS[design()], timbers()), `${set.toLowerCase()}-pieces.glb`, 'model/gltf-binary']
 })
 for (const id of ['settings', 'promotion']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
 addEventListener('pointerdown', wakeSound, { once: true })

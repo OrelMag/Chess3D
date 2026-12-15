@@ -11,11 +11,13 @@ import {
   type BufferGeometry,
   type Mesh,
   type MeshPhysicalMaterial,
+  type MeshStandardMaterial,
   type Object3D,
 } from 'three'
 import type { Chess, Color, PieceSymbol } from 'chess.js'
 import { centre, DESIGNS, MM, thickness, traySpot, type Design } from './layout'
 import { occluders } from './occlusion'
+import { ivoryMaterial } from './ivory'
 import { setTimber, woodMaterial, type TimberName } from './wood'
 
 const CAPACITY = 10
@@ -66,6 +68,8 @@ export class Pieces {
   clock: { color: Color; reach: number } | null = null
   private meshes = new Map<string, InstancedMesh>()
   private materials: Record<Color, MeshPhysicalMaterial>
+  /** a scanned set's own materials, one for each man of each side */
+  private photographed: MeshPhysicalMaterial[] = []
   private motions: Motion[] = []
   private tray: Record<Color, Piece[]> = { w: [], b: [] }
   private falling: { piece: Piece; start: number } | null = null
@@ -93,12 +97,18 @@ export class Pieces {
   /** Exchanges every piece for the same one of another set, where it stands. */
   setDesign(design: Design, model: Object3D) {
     this.design = design
+    for (const m of this.photographed) m.dispose()
+    this.photographed = []
     for (const type of TYPES) {
       const source = model.getObjectByName(type.toUpperCase()) as Mesh
       source.updateWorldMatrix(true, false)
       const geometry = unpack(source.geometry, source.matrixWorld)
+      // a scanned man wears the photograph of his original; a turned one is shaded as solid wood
+      const photo = (source.material as MeshStandardMaterial).map
       for (const color of ['w', 'b'] as const) {
         const mesh = this.meshes.get(color + type)!
+        if (photo) this.photographed.push((mesh.material = ivoryMaterial(photo, color === 'b')))
+        else mesh.material = this.materials[color]
         const g = geometry.clone()
         // each man keeps his own piece of wood
         const seeds = mesh.geometry.getAttribute('seed')?.array ?? new Float32Array(CAPACITY * 3).map(() => Math.random())
@@ -149,10 +159,10 @@ export class Pieces {
     return p
   }
 
-  /** Where a piece faces: across the board, or a knight sideways to its king. */
+  /** Where a piece faces: across the board, or a knight sideways to its king (never a rider of a set of figures). */
   private heading({ type, color, loose, inward }: Piece): number {
     const ahead = color === 'b' ? Math.PI : 0
-    if (type !== 'n' || !this.sideways || !inward) return ahead + loose
+    if (type !== 'n' || !this.sideways || this.design.figures || !inward) return ahead + loose
     const aside = -inward * (Math.PI / 2)
     // the same direction, written so that the turn is a quarter and not three
     return (color === 'b' && aside < 0 ? aside + 2 * Math.PI : aside) + loose
@@ -345,11 +355,11 @@ export class Pieces {
       const { r, h } = this.design.size[p.type]
       if (p.fallen > 0) {
         // the king rolls over the rim of its base until the crown meets the board
-        const { crown, base } = this.design
+        const { crown, base, fall } = this.design
         // a square base reaches further towards its corners, and so does the figure on it
         const turn = p.direction - p.yaw
         const reach = base ? base.x * Math.abs(Math.cos(turn)) + base.z * Math.abs(Math.sin(turn)) : r
-        const angle = p.fallen * (Math.PI / 2 + Math.atan((reach - (crown.r * reach) / r) / crown.h))
+        const angle = p.fallen * (fall ? lying(fall, turn) : Math.PI / 2 + Math.atan((reach - (crown.r * reach) / r) / crown.h))
         const heading = new Vector3(Math.cos(p.direction), 0, -Math.sin(p.direction))
         tilt.setFromAxisAngle(new Vector3(0, 1, 0).cross(heading), angle)
         const rim = heading.multiplyScalar(reach)
@@ -367,6 +377,16 @@ export class Pieces {
     occluders.count.value = n
     for (const mesh of this.meshes.values()) mesh.instanceMatrix.needsUpdate = true
   }
+}
+
+/**
+ * The measured turn of a falling king for a heading, in radians. Between two headings of the table it takes the
+ * smaller: where his base turns from an edge to a corner the turn jumps, and he must not sink into the board.
+ */
+function lying(fall: number[], turn: number): number {
+  const at = (((((turn * 180) / Math.PI) % 360) + 360) % 360) / (360 / fall.length)
+  const i = Math.floor(at) % fall.length
+  return (Math.min(fall[i], fall[(i + 1) % fall.length]) * Math.PI) / 180
 }
 
 /** Undoes the download's quantisation and converts millimetres to board units. */

@@ -1,0 +1,18 @@
+lewis.glb: the Lewis set of Staunton (Chess3D)
+
+Made from 3D scans of six of the Lewis chessmen by The British Museum,
+https://sketchfab.com/britishmuseum, licensed under CC BY-NC-SA 4.0:
+
+  https://sketchfab.com/3d-models/a-bishop-from-the-lewis-chessmen-6ae2fda4faab4929b92816edd5778e4f
+  https://sketchfab.com/3d-models/a-king-from-the-lewis-chessmen-504da084a1cd47f3af2aea97280d3fee
+  https://sketchfab.com/3d-models/a-knight-from-the-lewis-chessmen-4fc9d8d3be2d4284bcf64411891c1f2d
+  https://sketchfab.com/3d-models/a-pawn-from-the-lewis-chessmen-77ac9a85f0af45a7b0c1a4107183e441
+  https://sketchfab.com/3d-models/a-queen-from-the-lewis-chessmen-af096aa7ca934f84b6d64c89a8e312d4
+  https://sketchfab.com/3d-models/a-warder-from-the-lewis-chessmen-04ad02b48ac64972a02e840841953c62
+
+Each scan was re-meshed, set on its base and scaled, and wears the museum's
+photograph of its original, re-laid onto the new surface.
+
+This file is licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0,
+https://creativecommons.org/licenses/by-nc-sa/4.0/ , not under the GPL that covers the
+rest of the site.
