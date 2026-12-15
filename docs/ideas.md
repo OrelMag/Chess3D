@@ -8,9 +8,9 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Green and cream roll-up tournament board (M): the matt lacquer and plain border are a start
-2. Weathered ivory look (M)
-3. Marble or leather board (M): the marble of the tables is already downloaded
+1. Weathered ivory look (M)
+2. Marble or leather board (M): the marble of the tables is already downloaded
+3. More rooms: library, café, garden (M each)
 
 ## Boards
 
@@ -20,7 +20,7 @@ Nothing is in progress. Suggested order:
 - [x] Last move as a thin outline, and a setting to hide it (`2929fbf`)
 - [x] Plain or inlaid border (`1fd6266`)
 - [x] Matt or glossy lacquer (`1fd6266`)
-- [ ] Green and cream roll-up tournament board (M): needs a thin, matt, flat board
+- [x] Green and cream roll-up tournament board (`b8487f7`)
 - [ ] Marble or leather board (M): new material, and wooden pieces may look odd on it
 
 ## Pieces
