@@ -1245,8 +1245,6 @@ copy('copy-pgn', () => game.pgn())
 copy('copy-fen', () => game.chess.fen())
 
 // ---- installing -----------------------------------------------------------------
-// The worker keeps the site for offline play. It is left out of development, where files change all the time.
-if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))
 /** what the browser offers for installing; Safari offers nothing, and there Share › Add to Home Screen does it */
 let installer: (Event & { prompt(): Promise<void> }) | null = null
 addEventListener('beforeinstallprompt', (e) => {
@@ -1342,6 +1340,9 @@ async function open() {
   sync()
   if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin } })
   loading.classList.add('gone')
+  // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
+  // and never in development, where files change all the time
+  if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))
   fetch(`${import.meta.env.BASE_URL}openings.tsv`)
     .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
     .then((text) => {

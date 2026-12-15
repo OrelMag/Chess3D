@@ -25,7 +25,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Take the pieces away, from Settings: STL files to 3D print (a zip with one file per piece, true size in millimetres, each a closed solid standing on its base, and a note of how many to print), or a glTF scene for Blender with both sides in their chosen woods. Blender opens it with File > Import > glTF 2.0.
 - Your last game is still there when you come back, with the men it took (or that its starting position left out) beside the board, and so is its review.
 - The opponent is a 23 MB download, once. After that the browser keeps it.
-- Install it as an app (Settings › Install as an app in Chrome and Edge; on an iPhone, Share › Add to Home Screen) and play offline. One visit is enough for everything but Maia, which needs to have played once while online. A new version arrives once every tab or window of the site has been closed.
+- Install it as an app (Settings › Install as an app in Chrome and Edge; on an iPhone, Share › Add to Home Screen) and play offline. A first visit downloads only what the first picture needs: the Staunton set, the day room and the board. Each other set, room and table, the puzzles, and Maia, is downloaded the first time it is chosen, and from then on is there offline too. The Staunton set and Stockfish are kept from the first visit, so one visit is enough to play. A new version arrives once every tab or window of the site has been closed.
 
 Everything runs on the visitor's device. There is no server: the site is static files on GitHub Pages.
 
