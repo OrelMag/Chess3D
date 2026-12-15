@@ -263,6 +263,21 @@ await p.screenshot({ path: '.shots/m-play.png' })
 await p.click('#panel-toggle'); await p.waitForTimeout(300)
 await p.screenshot({ path: '.shots/m-panel.png' })
 step('phone: tap to move')
+
+// offline after one visit: the worker keeps the site, and Stockfish plays without a connection
+const away = await b.newContext({ viewport: { width: 1200, height: 800 } })
+p = await away.newPage(); watch(p)
+await p.goto(url); await p.waitForFunction(() => window.staunton)
+await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 60000 })
+await away.setOffline(true)
+// a reply of any kind would mean the connection is still there
+assert.equal(await p.evaluate(() => fetch('nothing-' + Math.random()).then(() => 'answered', () => 'refused')), 'refused')
+problems.length = 0 // that refusal is reported as a failed load
+await p.reload(); await p.waitForFunction(() => window.staunton, null, { timeout: 30000 })
+await p.evaluate(() => { document.querySelector('dialog[open]')?.close(); staunton.begin({ elo: 2650, playerElo: 2600, player: 'w', time: null }) })
+await p.fill('#typed-move', 'e4'); await p.press('#typed-move', 'Enter')
+await p.waitForFunction(() => staunton.game().ply >= 2, null, { timeout: 60000 })
+step('offline: the site opens again and Stockfish answers')
 assert.deepEqual(problems, [])
 await b.close()
 console.log('all passed')

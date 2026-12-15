@@ -37,10 +37,12 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |
 | `src/scene/export.ts` | The pieces as files: closed STL solids in a zip for printing, a glTF scene for Blender. Read from the downloaded model in millimetres, not from `Pieces` (board units, no colour data wanted) |
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS` |
+| `src/offline/sw.js` | The service worker for installing and offline play. `vite.config.ts` writes it into the build with the build's files |
 | `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |
 | `tools/pieces` | Python sculpting of `public/models/staunton.glb` |
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
 | `tools/puzzles` | Choosing the puzzles from a sample of the Lichess database |
+| `tools/icons.mjs` | Draws the app icons in `public/icons` |
 | `tools/maia` | Quantising, checking and self-play of the network |
 
 In a watched game (`settings.watch`) both sides are artificial: `playerElo` is the level of `player` (always White) and `elo` is Black's. Use `game.eloOf(color)`.
@@ -73,5 +75,7 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 
 - A moving frame must match the still picture, or shadows jump at every move. With a still camera only changed pixels may differ.
 - `.shots/` is git-ignored scratch space.
+- A built site, once opened, is served by its service worker until every tab of it closes: after a push the live site shows the old version until then, and a preview on a localhost port keeps its old files. Use a fresh port, or unregister the worker in DevTools.
+- The worker's version is a hash of the contents of the files it keeps, so a file that changes under the same name still reaches those who play offline. It never calls `skipWaiting`: Pages deletes the old hashed files, which an open tab may still ask for.
 - The site lives under `/Chess3D/`, so asset paths must be relative. Git Bash rewrites arguments such as `/Chess3D/`; set `MSYS_NO_PATHCONV=1`.
 - If publishing fails with `No artifacts named "github-pages"`, GitHub had not listed the upload yet (the workflow waits for that, so it should be rare). Start a new run (`gh workflow run pages.yml --ref main`) instead of re-running the failed one.

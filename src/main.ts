@@ -1179,6 +1179,23 @@ const copy = (id: string, text: () => string) => {
 }
 copy('copy-pgn', () => game.pgn())
 copy('copy-fen', () => game.chess.fen())
+
+// ---- installing -----------------------------------------------------------------
+// The worker keeps the site for offline play. It is left out of development, where files change all the time.
+if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))
+/** what the browser offers for installing; Safari offers nothing, and there Share › Add to Home Screen does it */
+let installer: (Event & { prompt(): Promise<void> }) | null = null
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault()
+  installer = e as typeof installer
+  button('install').hidden = false
+})
+addEventListener('appinstalled', () => (button('install').hidden = true))
+button('install').onclick = () => {
+  installer?.prompt().catch(() => undefined)
+  installer = null
+  button('install').hidden = true
+}
 /** Hands over the chosen set's pieces as a file; the exporter is only downloaded when asked for. */
 const exporting = (id: string, make: (name: string) => Promise<[Uint8Array | ArrayBuffer, string, string]>) => {
   const b = button(id)

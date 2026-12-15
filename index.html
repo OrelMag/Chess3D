@@ -7,6 +7,8 @@
     <meta name="description" content="A classic Staunton chess set in 3D, with an opponent that plays like a person of the rating you choose." />
     <meta name="theme-color" content="#17100c" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2323160e'/%3E%3Cpath d='M16 5a5 5 0 0 1 2.9 9.1h1.6v2h-2c.3 4 1.600 5.900 3.500 7.400V27h-12v-3.500c1.900-1.500 3.200-3.400 3.500-7.400h-2v-2h1.600A5 5 0 0 1 16 5z' fill='%23e3b566'/%3E%3C/svg%3E" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
@@ -243,6 +245,7 @@
           <button type="button" id="export-stl">Pieces for 3D printing (STL)</button>
           <button type="button" id="export-gltf">Pieces for Blender (glTF)</button>
         </div>
+        <button type="button" id="install" hidden>Install as an app</button>
         <details>
           <summary>About the opponent</summary>
           <p>
