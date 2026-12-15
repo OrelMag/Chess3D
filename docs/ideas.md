@@ -16,6 +16,7 @@ Nothing is in progress. Suggested order:
 - [x] Board woods: rosewood, mahogany, black and maple, beside the walnut (`097c134`)
 - [ ] Pale oak board (S)
 - [ ] Coordinates on or off (S)
+- [x] Last move as a thin outline, and a setting to hide it (`2929fbf`)
 - [ ] Plain or inlaid border (S)
 - [ ] Matt or glossy lacquer (S)
 - [ ] Green and cream roll-up tournament board (M): needs a thin, matt, flat board
@@ -27,6 +28,7 @@ Nothing is in progress. Suggested order:
 - [x] Classic red stain (`097c134`)
 - [ ] Weathered ivory look, red and white (M): new material without wood grain
 - [x] Second design: Dubrovnik 1950 (`3f9e5cf`)
+- [x] Staunton knight: jugular groove down the neck, breast carved in two muscles (`36aabd4`)
 - [ ] Soviet club set (L)
 - [ ] French Régence set (L)
 - [ ] English St George set (L): mostly turned, so the easiest of the three
