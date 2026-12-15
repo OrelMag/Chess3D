@@ -5,7 +5,7 @@ import { browserStockfish, isMate, mateIn } from './engine/stockfish'
 import { Chess, type Move, type Square } from 'chess.js'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
-import { BOARDS, isBoard, type BoardName } from './scene/board'
+import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { DESIGNS, isDesign, type DesignName } from './scene/layout'
 import { Table } from './scene/table'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
@@ -37,6 +37,12 @@ interface Preferences {
   backdrop: string
   condition: string
   knights: string
+  /** 'inlaid' or 'plain' */
+  border: string
+  /** 'glossy' or 'matt' */
+  lacquer: string
+  /** letters and numbers in the board's frame */
+  coordinates: boolean
   evaluation: boolean
   sound: boolean
   /** near and far men out of focus, as through a camera */
@@ -68,7 +74,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -78,6 +84,12 @@ const timbers = (): [TimberName, TimberName] => {
 }
 const design = (): DesignName => (isDesign(prefs.design) ? prefs.design : 'staunton')
 const veneers = (): BoardName => (isBoard(prefs.board) ? prefs.board : 'walnut')
+const boardLook = (): BoardLook => ({
+  veneers: veneers(),
+  coordinates: prefs.coordinates,
+  border: prefs.border === 'plain' ? 'plain' : 'inlaid',
+  lacquer: prefs.lacquer === 'matt' ? 'matt' : 'glossy',
+})
 
 // ---- state ----------------------------------------------------------------------
 const maia = new Maia()
@@ -1083,14 +1095,23 @@ offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d
 offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.name]), veneers(), (value) => {
   prefs.board = value
   savePrefs()
-  table.setBoard(veneers())
+  table.setBoard(boardLook())
 })
-/** Two-way choices about the pieces. */
+const coordinates = $<HTMLInputElement>('coordinates')
+coordinates.checked = prefs.coordinates
+coordinates.onchange = () => {
+  prefs.coordinates = coordinates.checked
+  savePrefs()
+  table.setBoard(boardLook())
+}
+/** Two-way choices about the pieces and the board. */
 const looks = {
   condition: () => table.setWear(prefs.condition === 'worn'),
   knights: (animate = true) => table.pieces.setKnights(prefs.knights === 'king', animate),
+  border: () => table.setBoard(boardLook()),
+  lacquer: () => table.setBoard(boardLook()),
 }
-for (const name of ['condition', 'knights'] as const)
+for (const name of ['condition', 'knights', 'border', 'lacquer'] as const)
   document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => {
     i.checked = i.value === prefs[name]
     i.onchange = () => {
@@ -1267,7 +1288,7 @@ async function open() {
       { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
       design(),
       timbers(),
-      veneers(),
+      boardLook(),
       backdrop(),
       (f) => loading.style.setProperty('--done', String(f)),
     )

@@ -22,6 +22,8 @@ export interface Veneers {
   /** colour and contrast of the dark leaves, which also make the frame */
   dark: [number[], number]
   light: [number[], number]
+  /** lettering and the fine line near the edge, when the frame is too pale for gold */
+  letters?: string
 }
 /** The boards to choose from.  Settings are built from this list. */
 export const BOARDS = {
@@ -29,9 +31,23 @@ export const BOARDS = {
   rosewood: { name: 'Rosewood', dark: [[84, 30, 19], 2.5], light: [[222, 172, 112], 4.2] },
   mahogany: { name: 'Mahogany', dark: [[116, 54, 30], 1.6], light: [[230, 190, 134], 3.8] },
   black: { name: 'Black and maple', dark: [[30, 25, 23], 1.4], light: [[228, 198, 152], 3.4] },
+  oak: { name: 'Pale oak', dark: [[164, 116, 66], 1.7], light: [[238, 208, 156], 3.0], letters: '58,32,14' },
 } satisfies Record<string, Veneers>
 export type BoardName = keyof typeof BOARDS
 export const isBoard = (s: string): s is BoardName => Object.hasOwn(BOARDS, s)
+
+/** Everything about the board that can be chosen. */
+export interface BoardLook {
+  veneers: BoardName
+  /** letters and numbers in the frame */
+  coordinates: boolean
+  /** inlaid has a line of boxwood between two of ebony around the squares */
+  border: 'inlaid' | 'plain'
+  /** glossy lacquer mirrors the men; a matt one is waxed wood */
+  lacquer: 'glossy' | 'matt'
+}
+/** The parts of a look that are painted into the board's picture. */
+const painted = (l: BoardLook) => `${l.veneers} ${l.coordinates} ${l.border}`
 
 type Picture = CanvasImageSource & { width: number; height: number }
 
@@ -65,7 +81,9 @@ function dye(leaf: Picture, [R, G, B]: number[], contrast: number): HTMLCanvasEl
 }
 
 /** Draws the veneers as a marquetry picture seen from above, White at the bottom. */
-function marquetry(walnut: Picture, maple: Picture, size: number, veneers: Veneers): HTMLCanvasElement {
+function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLook): HTMLCanvasElement {
+  const veneers: Veneers = BOARDS[look.veneers]
+  const gold = veneers.letters ?? '205,160,95'
   const dark = dye(walnut, ...veneers.dark)
   const light = dye(maple, ...veneers.light)
   const c = document.createElement('canvas')
@@ -135,14 +153,15 @@ function marquetry(walnut: Picture, maple: Picture, size: number, veneers: Venee
     g.stroke()
   }
   // stringing: boxwood between two lines of ebony, and a fine line near the edge
-  for (const [offset, width, color] of [[0.045, 0.09, '#1d100a'], [0.045, 0.045, '#d2a561'], [0.62, 0.012, 'rgba(205,160,95,.55)']] as const) {
+  const stringing = look.border === 'inlaid' ? ([[0.045, 0.09, '#1d100a'], [0.045, 0.045, '#d2a561'], [0.62, 0.012, `rgba(${gold},.55)`]] as const) : []
+  for (const [offset, width, color] of stringing) {
     g.strokeStyle = color
     g.lineWidth = width * u
     const o = f - offset * u
     g.strokeRect(o, o, size - 2 * o, size - 2 * o)
   }
-  // coordinates
-  g.fillStyle = 'rgba(222,180,116,.72)'
+  if (!look.coordinates) return c
+  g.fillStyle = veneers.letters ? `rgba(${veneers.letters},.95)` : 'rgba(222,180,116,.72)'
   g.font = `${0.2 * u}px "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif`
   g.textAlign = 'center'
   g.textBaseline = 'middle'
@@ -187,9 +206,9 @@ export class Board {
     private textures: { dark: Texture; light: Texture; table: Texture; tableNormal: Texture; tableRough: Texture },
     private size: number,
     private anisotropy: number,
-    private veneers: BoardName,
+    private look: BoardLook,
   ) {
-    const picture = this.lay(veneers)
+    const picture = this.lay(look)
     this.marksTexture.magFilter = this.marksTexture.minFilter = NearestFilter
     this.marksTexture.needsUpdate = true
 
@@ -205,7 +224,8 @@ export class Board {
       if (Math.abs(n.getZ(i)) > 0.7) z -= Math.sign(z) * down
       uv.setXY(i, x / BOARD + 0.5, 0.5 - z / BOARD)
     }
-    const material = new MeshPhysicalMaterial({ map: picture, roughness: 0.48, clearcoat: 0.5, clearcoatRoughness: 0.2 })
+    const material = new MeshPhysicalMaterial({ map: picture, clearcoatRoughness: 0.2 })
+    this.varnish(material, look)
     material.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, {
         marks: { value: this.marksTexture },
@@ -252,6 +272,8 @@ export class Board {
           float sky = vPlace.y > -0.1 ? skyVisible(vPlace.xz, 1.0) : 0.55 + 0.45 * smoothstep(-${BOARD_H.toFixed(2)}, 0.0, vPlace.y);
           reflectedLight.indirectDiffuse *= sky;
           reflectedLight.indirectSpecular *= mix(1.0, sky, 0.6);
+          // a matt board has no lacquer, and three then leaves the clearcoat out altogether
+          #ifdef USE_CLEARCOAT
           if (mirrorOn > 0.5 && vPlace.y > -0.02) {
             vec4 mp = mirrorMatrix * vec4(vPlace, 1.0);
             vec4 sharp = textureLod(mirrorMap, mp.xy / mp.w, 1.0), soft = textureLod(mirrorMap, mp.xy / mp.w, 3.0);
@@ -263,6 +285,7 @@ export class Board {
             clearcoatSpecularIndirect = clearcoatSpecularIndirect * (1.0 - sharp.a) + sharp.rgb * F;
             reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * (1.0 - soft.a) + soft.rgb * F * 0.35;
           }
+          #endif
           totalEmissiveRadiance += glow;`,
         )
     }
@@ -301,20 +324,34 @@ export class Board {
     this.table.receiveShadow = true
   }
 
-  private lay(name: BoardName): CanvasTexture {
+  private lay(look: BoardLook): CanvasTexture {
     const { dark, light } = this.textures
-    const picture = new CanvasTexture(marquetry(dark.image as Picture, light.image as Picture, this.size, BOARDS[name]))
+    const picture = new CanvasTexture(marquetry(dark.image as Picture, light.image as Picture, this.size, look))
     picture.colorSpace = SRGBColorSpace
     picture.anisotropy = this.anisotropy
     return picture
   }
-  /** Lays the board again in other woods; says whether they are other ones. */
-  setVeneers(name: BoardName): boolean {
-    if (name === this.veneers) return false
-    this.veneers = name
+  /** A matt board is waxed wood with nothing to mirror; the stage then skips drawing the men upside down. */
+  private varnish(material: MeshPhysicalMaterial, { lacquer }: BoardLook) {
+    const glossy = lacquer === 'glossy'
+    material.roughness = glossy ? 0.48 : 0.66
+    material.clearcoat = glossy ? 0.5 : 0
+    this.mirror.on.value = glossy && this.mirror.map.value ? 1 : 0
+  }
+  get glossy() {
+    return this.look.lacquer === 'glossy'
+  }
+  /** Lays the board again, only if its picture changes; says whether anything did. */
+  setLook(look: BoardLook): boolean {
+    const before = this.look
+    if (painted(look) === painted(before) && look.lacquer === before.lacquer) return false
+    this.look = { ...look }
     const material = this.mesh.material as MeshPhysicalMaterial
-    material.map?.dispose()
-    material.map = this.lay(name)
+    if (painted(look) !== painted(before)) {
+      material.map?.dispose()
+      material.map = this.lay(look)
+    }
+    this.varnish(material, look)
     return true
   }
 

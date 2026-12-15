@@ -316,7 +316,7 @@ export class Stage {
     this.board = board
     this.scene.add(board.mesh, board.table)
     board.mirror.map.value = this.mirror.texture
-    board.mirror.on.value = 1
+    board.mirror.on.value = board.glossy ? 1 : 0
   }
 
   setBackdrop({ colour, ground }: Backdrop) {
@@ -457,7 +457,8 @@ export class Stage {
   /** Draws the men upside down beneath the board, for the lacquer to show. */
   private reflect() {
     const board = this.board
-    if (!board) return
+    // a matt board shows nothing, so the men need not be drawn for it
+    if (!board?.mirror.on.value) return
     const c = this.camera.clone()
     // reflecting the world instead of the camera keeps the winding; cameras copy well
     const flip = new Matrix4().makeScale(1, -1, 1)

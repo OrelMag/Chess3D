@@ -5,7 +5,7 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Chess, Color, Move } from 'chess.js'
 import { BACKDROPS, type BackdropName } from './backdrop'
-import { Board, type BoardName, type Marks } from './board'
+import { Board, type BoardLook, type Marks } from './board'
 import { Clock, CLOCK_REACH, type ClockState } from './clock'
 import { centre, DESIGNS, squareAt, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
@@ -84,7 +84,7 @@ export class Table {
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height }
   }
 
-  static async open(canvas: HTMLCanvasElement, hand: Hand, design: DesignName, timbers: [TimberName, TimberName], veneers: BoardName, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
+  static async open(canvas: HTMLCanvasElement, hand: Hand, design: DesignName, timbers: [TimberName, TimberName], look: BoardLook, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
     const stage = new Stage(canvas)
     let done = 0
     const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 7), v))
@@ -104,7 +104,7 @@ export class Table {
       step(unbox(design)),
     ])
     stage.setRoom(ROOMS[BACKDROPS[backdrop].room], room)
-    const board = new Board({ dark, light, table, tableNormal, tableRough }, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), veneers)
+    const board = new Board({ dark, light, table, tableNormal, tableRough }, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), look)
     stage.setBoard(board)
     const pieces = new Pieces(DESIGNS[design], model, ...timbers)
     stage.scene.add(pieces.group)
@@ -188,8 +188,8 @@ export class Table {
     this.pieces.setWear(worn)
     this.stage.disturb(false)
   }
-  setBoard(name: BoardName) {
-    if (this.board.setVeneers(name)) this.stage.disturb(false)
+  setBoard(look: BoardLook) {
+    if (this.board.setLook(look)) this.stage.disturb(false)
   }
   /** Takes a moment when the set has to be downloaded first; the last choice wins. */
   async setDesign(name: DesignName) {

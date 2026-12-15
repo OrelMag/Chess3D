@@ -223,6 +223,16 @@
           <legend>Board</legend>
         </fieldset>
         <fieldset>
+          <legend>Board border</legend>
+          <label><input type="radio" name="border" value="inlaid" /><span>Inlaid</span></label>
+          <label><input type="radio" name="border" value="plain" /><span>Plain</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Lacquer</legend>
+          <label><input type="radio" name="lacquer" value="glossy" /><span>Glossy</span></label>
+          <label><input type="radio" name="lacquer" value="matt" /><span>Matt</span></label>
+        </fieldset>
+        <fieldset>
           <legend>Condition</legend>
           <label><input type="radio" name="condition" value="new" /><span>New</span></label>
           <label><input type="radio" name="condition" value="worn" /><span>Worn</span></label>
@@ -236,6 +246,7 @@
           <legend>Background</legend>
         </fieldset>
         <label class="check"><input id="soft" type="checkbox" /><span>Camera focus: near and far pieces go soft</span></label>
+        <label class="check"><input id="coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
         <label class="check"><input id="last-move" type="checkbox" /><span>Outline the last move</span></label>
         <label class="check"><input id="show-clock" type="checkbox" /><span>Chess clock beside the board in timed games</span></label>
         <label class="check"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
