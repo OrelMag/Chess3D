@@ -334,6 +334,14 @@ button:disabled {
   font-size: 14px;
   white-space: nowrap;
 }
+/* copying and the pieces to take away: two to a row */
+#settings .tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#settings .tools button {
+  white-space: normal;
+}
 #panel-toggle {
   display: none;
 }

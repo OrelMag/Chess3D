@@ -161,6 +161,10 @@ export class Table {
     this.stage.disturb()
   }
   private wantedSet?: DesignName
+  /** The set as downloaded, for taking its pieces away as files. */
+  model(name: DesignName): Promise<Object3D> {
+    return unbox(name)
+  }
   /** Takes a moment when the room has to be downloaded first; the last choice wins. */
   async setBackdrop(name: BackdropName) {
     this.wanted = name

@@ -1023,6 +1023,37 @@ const copy = (id: string, text: () => string) => {
 }
 copy('copy-pgn', () => game.pgn())
 copy('copy-fen', () => game.chess.fen())
+/** Hands over the chosen set's pieces as a file; the exporter is only downloaded when asked for. */
+const exporting = (id: string, make: (name: string) => Promise<[Uint8Array | ArrayBuffer, string, string]>) => {
+  const b = button(id)
+  const label = b.textContent
+  b.onclick = async () => {
+    b.disabled = true
+    b.textContent = 'Preparing…'
+    try {
+      const [data, file, type] = await make(DESIGNS[design()].name)
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(new Blob([data as BlobPart], { type }))
+      link.download = file
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+      b.textContent = label
+    } catch {
+      b.textContent = 'Could not prepare the pieces'
+      setTimeout(() => (b.textContent = label), 2400)
+    } finally {
+      b.disabled = false
+    }
+  }
+}
+exporting('export-stl', async (set) => {
+  const [{ printable, solids }, model] = await Promise.all([import('./scene/export'), table.model(design())])
+  return [printable(solids(model), set, location.href.split('#')[0]), `${set.toLowerCase()}-pieces-stl.zip`, 'application/zip']
+})
+exporting('export-gltf', async (set) => {
+  const [{ blender, solids }, model] = await Promise.all([import('./scene/export'), table.model(design())])
+  return [await blender(solids(model), set, timbers()), `${set.toLowerCase()}-pieces.glb`, 'model/gltf-binary']
+})
 for (const id of ['settings', 'promotion']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
 addEventListener('pointerdown', wakeSound, { once: true })
 addEventListener('pagehide', () => started && keep())

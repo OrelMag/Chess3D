@@ -8,7 +8,7 @@ Live: https://orelmag.github.io/Chess3D/. **Every push to `main` tests, builds a
 ```sh
 npm run dev                                  # dev server
 npm run check                                # types only
-npm test                                     # rules, clocks, move encoding, opponent (vitest)
+npm test                                     # rules, clocks, move encoding, opponent, closed export solids (vitest)
 npm run build                                # types + static site in dist/
 node tools/shoot.mjs out.png W H "js" [url]  # screenshot; default url http://localhost:5199/#debug
 node tools/e2e.mjs <url>                     # plays a built site in Chrome with a real mouse
@@ -34,6 +34,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |
 | `src/scene/rooms.ts` | The rooms and the key light each one brings. A room is downloaded when it is first chosen |
 | `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |
+| `src/scene/export.ts` | The pieces as files: closed STL solids in a zip for printing, a glTF scene for Blender. Read from the downloaded model in millimetres, not from `Pieces` (board units, no colour data wanted) |
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS` |
 | `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |
 | `tools/pieces` | Python sculpting of `public/models/staunton.glb` |
