@@ -92,7 +92,11 @@ function drawGraph(figure: HTMLElement, r: Report) {
   const dots = review.labels
     .map((l, i) => [l, i + 1] as const)
     .filter(([l]) => (isFault(l) && l !== 'inaccuracy') || l === 'brilliant' || l === 'great')
-    .map(([l, i]) => `<circle class="dot ${l}" cx="${x(i).toFixed(1)}" cy="${y(i).toFixed(1)}" r="4"/>`)
+    // each dot carries its symbol, as every sign does, so its colour is never all it says
+    .map(([l, i]) => {
+      const [cx, cy] = [x(i).toFixed(1), Math.max(8, Math.min(H - 8, y(i))).toFixed(1)]
+      return `<g class="dot ${l}"><circle cx="${cx}" cy="${cy}" r="7.5"/><text x="${cx}" y="${cy}" dy="0.35em">${GLYPH[l]}</text></g>`
+    })
     .join('')
   figure.querySelector('svg')!.innerHTML =
     `<rect width="${W}" height="${H}" class="black"/>` +

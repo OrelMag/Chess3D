@@ -42,8 +42,13 @@ export interface Review {
 }
 
 const WON = 1e5
-/** how far the review looks: about a minute for a game of forty moves */
+/** how far the review looks: about a minute for a game of forty moves on a computer */
 const DEPTH = 17
+/**
+ * A slow phone stops here instead.  A computer needed at most 4.5 s for a position, so there
+ * the depth decides and the names stay the same from one review to the next.
+ */
+const CEILING = 8000
 /** Beyond ten pawns more is not better, and mate is no more than won. */
 export const chance = (cp: number) => winChance(Math.max(-1000, Math.min(1000, cp)))
 
@@ -103,7 +108,7 @@ export async function reviewGame(
       second.push(null)
     } else {
       // a fixed depth from a clean slate: the same game always gets the same names
-      const [line, next] = await search(fen, { depth: DEPTH, lines: 2, fresh: true, signal })
+      const [line, next] = await search(fen, { depth: DEPTH, movetime: CEILING, lines: 2, fresh: true, signal })
       if (signal.aborted) return null
       if (!line) throw new Error('the engine gave no answer')
       scores.push(fen.split(' ')[1] === 'w' ? line.score : -line.score)
@@ -168,7 +173,8 @@ export function accuracy(scores: number[], first: Color): Record<Color, number |
     const by: Color = (i % 2 === 0) === (first === 'w') ? 'w' : 'b'
     const sign = by === 'w' ? 1 : -1
     const lost = Math.max(0, 100 * (chance(scores[i] * sign) - chance(scores[i + 1] * sign)))
-    per[by].push(Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * lost) - 3.1669)))
+    // the last 1 is Lichess's allowance for an analysis that is not perfect
+    per[by].push(Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * lost) - 3.1669 + 1)))
   }
   const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length
   const game = (a: number[]) => (a.length ? (mean(a) + a.length / a.reduce((s, x) => s + 1 / Math.max(x, 1), 0)) / 2 : null)
