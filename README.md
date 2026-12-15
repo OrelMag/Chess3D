@@ -60,7 +60,7 @@ A push to `main` tests, builds and publishes the site (`.github/workflows/pages.
 
 ## How it is made
 
-- **Pieces** (`tools/pieces`): proportions measured from a photograph of an early Jaques set. Round parts are turned from profiles. The knight, mitre, battlements, coronet and cross are sculpted as distance fields. To rebuild them:
+- **Pieces** (`tools/pieces`): proportions measured from a photograph of an early Jaques set. Round parts are turned from profiles. The knight, mitre, battlements, coronet and cross are sculpted as distance fields. The knight has the jugular groove of the Elgin horse down its neck, and a breast carved in two muscles, which is the side the other player sees. To rebuild them:
 
   ```sh
   pip install numpy scipy shapely scikit-image fast-simplification

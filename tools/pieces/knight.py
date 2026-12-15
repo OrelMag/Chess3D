@@ -119,6 +119,7 @@ def field(gx, gy, gz):
         ([(862, 350), (846, 450), (806, 552), (724, 636), (612, 678), (490, 680)], 15, 22),      # behind the jaw
         ([(492, 702), (612, 712), (735, 668), (822, 580), (860, 480)], 13, -11),
         ([(500, 722), (620, 738), (752, 694), (842, 602)], 11, 13),
+        ([(560, 760), (480, 840), (405, 945), (345, 1050), (300, 1140)], 19, 16),       # the jugular groove
     ]:
         d, w8, _ = taper(pts, X, Y, 0.35, 0.45 if w > 60 else 0.25)
         B = gouge(B, d, w, dep * w8)
@@ -126,6 +127,11 @@ def field(gx, gy, gz):
     hb = np.interp(Y, [200, 412, 588, 712, 836, 1012, 1224, 1401, 1510], [122, 126, 133, 164, 216, 288, 342, 368, 372])
     hb = hb - 60 * smoothstep(712, 1012, X) * smoothstep(1510, 1120, Y)
     body = extrude(e(db), z, e(hb), e(np.clip(hb * 0.93, 18, 318))) - e(B * smoothstep(0, -46, db))
+    # the breast, which the other player looks at: two muscles with a groove down between them
+    front = smoothstep(440, 250, X)
+    groove = e(front * smoothstep(1000, 1160, Y) * smoothstep(1500, 1390, Y)) * np.exp(-(z / 30) ** 2)
+    muscle = e(front * np.exp(-((Y - 1265) / 140) ** 2)) * np.exp(-((z - 140) / 82) ** 2)
+    body = body + 15 * groove - 13 * muscle
     seat = np.sqrt((X[:, :, None] - X0) ** 2 + z ** 2) - 402 - 0.75 * np.maximum(e(Y0 - Y), 0)
     body = smax(body, seat, 20)
 
