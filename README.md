@@ -58,7 +58,7 @@ This shows the levels are in the right order. It does not prove that each one ma
 ```sh
 npm install
 npm run dev        # development server
-npm test           # rules, clocks, move encoding, opponent
+npm test           # rules, clocks, move encoding, opponent, closed export solids
 npm run build      # static site in dist/
 ```
 

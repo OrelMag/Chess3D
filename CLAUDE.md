@@ -23,12 +23,15 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | --- | --- |
 | `src/main.ts` | Page logic: dialogs, turns, clocks on screen, preferences (`localStorage` keys `staunton.prefs`, `staunton.game`) |
 | `src/game.ts` | Rules, clocks and results around chess.js. No DOM, no pixels |
+| `src/sound.ts` | The knock of a piece set down, synthesised, so nothing is downloaded |
 | `src/openings.ts` | Names openings by position from `public/openings.tsv`, which `tools/openings/build.mjs` makes |
 | `src/puzzles.ts` | Chooses a puzzle for a rating from `public/puzzles.tsv`, which `tools/puzzles/build.mjs` makes, and judges the moves made in it. No DOM |
 | `src/setup.ts` | Reads a pasted FEN or PGN, cleans it (chess.js trusts castling rights and kings in check) and explains what is wrong with it. No DOM |
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
 | `src/ui/analysis.ts` | The signs of the kinds of move, and the Analysis report: accuracy, graph, key moments, counts |
 | `src/engine/opponent.ts` | Chooses a move: samples Maia-3, reweighs with Stockfish from 1900 up, Stockfish alone at `ENGINE_LEVEL` |
+| `src/engine/levels.ts` | The range of levels, `ENGINE_LEVEL` and the name and description of each band |
+| `src/engine/stockfish.ts` | Stockfish's UCI worker behind promises; one search at a time, `fresh` forgets earlier ones |
 | `src/engine/{maia,maia.worker,encoding}.ts` | Maia-3 in a worker through onnxruntime-web |
 | `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, carrying the last picture over while something moves (`follow`), photographs (`pose`, `photograph`) |
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
