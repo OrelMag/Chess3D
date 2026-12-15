@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Chess, Color, Move } from 'chess.js'
 import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardName, type Marks } from './board'
-import { DESIGNS, squareAt, type DesignName } from './layout'
+import { centre, DESIGNS, squareAt, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
 import { ROOMS, type RoomName } from './rooms'
 import { Stage } from './stage'
@@ -58,8 +58,25 @@ export class Table {
       const now = performance.now()
       const busy = pieces.update(now) || this.drag !== null
       stage.tick(now, busy)
+      this.onframe(busy)
     }
     requestAnimationFrame(loop)
+  }
+
+  /** called after every frame, so what the page lays over the board can follow the camera; busy while men move */
+  onframe: (busy: boolean) => void = () => {}
+  /**
+   * Where a point above a square is on the page, in CSS pixels; null when it is behind the camera.
+   * `aside` moves it that far to the right as the camera sees it, so from above it is beside a man, not on him.
+   */
+  onPage(square: string, height: number, aside = 0): { x: number; y: number } | null {
+    const [x, z] = centre(square)
+    const { camera } = this.stage
+    const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(aside)
+    const p = new Vector3(x, height, z).add(right).project(camera)
+    if (p.z > 1) return null
+    const r = this.stage.renderer.domElement.getBoundingClientRect()
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height }
   }
 
   static async open(canvas: HTMLCanvasElement, hand: Hand, design: DesignName, timbers: [TimberName, TimberName], veneers: BoardName, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {

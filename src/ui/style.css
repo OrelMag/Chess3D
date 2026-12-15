@@ -170,19 +170,34 @@ body {
 #moves .now {
   color: var(--brass);
 }
-#moves b {
-  font-weight: 600;
-  margin-left: 2px;
+/* ---- kinds of move: one sign each, a disc with its symbol ---- */
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.15em;
+  height: 1.15em;
+  margin-left: 4px;
+  border-radius: 50%;
+  font: normal 700 0.7em/1 var(--sans);
+  letter-spacing: -0.06em;
+  color: #fff;
+  vertical-align: 0.08em;
 }
-#moves .inaccuracy b {
-  color: #d9c36a;
+.mark svg {
+  width: 82%;
+  height: 82%;
 }
-#moves .mistake b {
-  color: #e8974a;
-}
-#moves .blunder b {
-  color: #f0705a;
-}
+.mark.brilliant { background: #2aa79c; }
+.mark.great { background: #5b8fd6; }
+.mark.best,
+.mark.excellent { background: #5f9f33; }
+/* good is the same green, open rather than filled */
+.mark.good { background: none; box-shadow: inset 0 0 0 1.5px #5f9f33; color: #8cc35f; }
+.mark.book { background: #9a7fd6; }
+.mark.inaccuracy { background: #b8901a; color: #1a120c; }
+.mark.mistake { background: #e0702f; }
+.mark.blunder { background: #d43c3c; }
+.mark.miss { background: #c2508e; }
 #moves:empty::before {
   content: 'Moves appear here.';
   color: var(--soft);
@@ -631,4 +646,149 @@ a {
   ::backdrop {
     transition: none !important;
   }
+}
+
+/* ---- the sign beside the man that made the move on show ---- */
+#badge {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  font-size: 30px;
+}
+#badge .mark {
+  margin: 0;
+  translate: 2px -100%;
+  box-shadow: 0 0 0 2px #1f1510, 0 2px 8px rgb(0 0 0 / 0.5);
+}
+#badge .mark.good {
+  background: #1f1510;
+  box-shadow: inset 0 0 0 1.5px #5f9f33, 0 0 0 2px #1f1510, 0 2px 8px rgb(0 0 0 / 0.5);
+}
+
+/* ---- the report after a review ---- */
+#analysis {
+  width: min(460px, calc(100vw - 28px));
+}
+#accuracy {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+#accuracy div {
+  display: grid;
+}
+#accuracy strong {
+  font: 400 40px/1 var(--serif);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--brass);
+}
+#accuracy span {
+  color: var(--soft);
+  font-size: 14px;
+}
+#graph {
+  position: relative;
+  margin: 0;
+  outline-offset: 4px;
+}
+#graph svg {
+  display: block;
+  width: 100%;
+  height: 130px;
+  border-radius: 4px;
+  cursor: crosshair;
+}
+#graph .black { fill: #0d0907; }
+#graph .white { fill: #e8cfa2; }
+#graph .even { stroke: #8a7a66; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+#graph .run { fill: none; stroke: var(--brass); stroke-width: 2; vector-effect: non-scaling-stroke; }
+#graph .cross { stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+#graph .dot { stroke: #1f1510; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#graph .dot.brilliant { fill: #2aa79c; }
+#graph .dot.great { fill: #5b8fd6; }
+#graph .dot.mistake { fill: #e0702f; }
+#graph .dot.blunder { fill: #d43c3c; }
+#graph .dot.miss { fill: #c2508e; }
+#graph .tip {
+  position: absolute;
+  top: 6px;
+  translate: -50% 0;
+  display: grid;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #0d0907;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#graph figcaption {
+  margin-top: 6px;
+  color: var(--soft);
+  font-size: 13px;
+}
+#moments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+#moments button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 6px;
+  background: none;
+  text-align: left;
+  font-size: 14px;
+}
+#moments button:hover {
+  background: rgb(242 230 211 / 0.1);
+}
+#moments .mark,
+#counts .mark {
+  font-size: 15px;
+}
+#moments .mark {
+  margin: 0;
+  flex: none;
+}
+#moments .san {
+  min-width: 5.5em;
+  font-variant-numeric: tabular-nums;
+}
+#moments .quiet {
+  color: var(--soft);
+}
+#counts {
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#counts th,
+#counts td {
+  padding: 3px 8px 3px 0;
+  text-align: left;
+  font-weight: 400;
+}
+#counts thead th {
+  color: var(--soft);
+}
+#counts tbody th .mark {
+  margin: 0 8px 0 0;
+}
+#counts td {
+  text-align: right;
+  min-width: 5em;
+}
+#counts tr.none {
+  color: var(--soft);
+  opacity: 0.6;
+}
+#counts thead th:not(:first-child) {
+  text-align: right;
 }

@@ -47,6 +47,7 @@
           <button id="review">Review game</button>
           <button id="better" aria-pressed="false" hidden>Show better</button>
           <button id="next-fault" hidden>Next mistake</button>
+          <button id="analysis-open" hidden>Analysis</button>
         </div>
         <button id="answer" hidden>Try again</button>
         <div id="maia-trouble" role="status" hidden>
@@ -234,6 +235,31 @@
         <div class="actions"><button class="primary">Done</button></div>
       </form>
     </dialog>
+
+    <dialog id="analysis" aria-labelledby="analysis-title">
+      <form method="dialog">
+        <h1 id="analysis-title">Analysis</h1>
+        <section>
+          <h2>Accuracy</h2>
+          <div id="accuracy"></div>
+        </section>
+        <figure id="graph" tabindex="0">
+          <svg role="img" preserveAspectRatio="none"></svg>
+          <div class="tip" hidden></div>
+          <figcaption>White's winning chances, move by move. Click or press Enter to see the position.</figcaption>
+        </figure>
+        <section>
+          <h2>Key moments</h2>
+          <ol id="moments"></ol>
+        </section>
+        <table id="counts">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+        <div class="actions"><button class="primary">Done</button></div>
+      </form>
+    </dialog>
+    <div id="badge" aria-hidden="true" hidden></div>
 
     <div id="loading" role="status"><span>Setting up the board</span><i></i></div>
     <script type="module" src="/src/main.ts"></script>

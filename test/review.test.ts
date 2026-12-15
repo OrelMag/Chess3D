@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Game, type Settings } from '../src/game'
-import { judge, reviewGame, tally } from '../src/review'
+import { Chess } from 'chess.js'
+import { accuracy, counts, judge, moments, reviewGame, sacrifice, tally } from '../src/review'
 
 const settings: Settings = { elo: 1500, playerElo: 1500, player: 'w', time: null }
 const played = (moves: string) => {
@@ -9,6 +10,9 @@ const played = (moves: string) => {
   return g
 }
 const line = (uci: string, score: number) => [{ uci, pv: [uci], depth: 14, score }]
+const lines = (uci: string, score: number, runnerUp: number) => [...line(uci, score), { uci: 'a2a3', pv: ['a2a3'], depth: 14, score: runnerUp }]
+const go = (g: Game, answers: ReturnType<typeof line>[], inBook?: (fen: string) => boolean) =>
+  reviewGame(g.history, g.result, async () => answers.shift()!, () => {}, new AbortController().signal, inBook).then((r) => r!)
 
 describe('review', () => {
   it('judges by winning chances, so errors in decided games weigh less', () => {
@@ -32,6 +36,50 @@ describe('review', () => {
     ])
     expect([tally(r.faults, 'w'), tally(r.faults, 'b')]).toEqual(['1 blunder, 1 inaccuracy', 'no mistakes'])
     expect(shares.at(-1)).toBe(1)
+    expect(r.labels).toEqual(['inaccuracy', 'best', 'blunder', 'best'])
+  })
+  it('names good moves by what little they lose', async () => {
+    const g = played('e2e4 e7e5 g1f3 b8c6')
+    const r = await go(g, [line('d2d4', 30), line('e7e5', -10), line('g1f3', 28), line('g8f6', -40), line('d2d4', 65)])
+    // in winning chances out of a hundred: e4 loses 1.8, e5 and Nf3 are the engine's, Nc6 loses 2
+    expect(r.labels).toEqual(['excellent', 'best', 'best', 'excellent'])
+    const h = played('d2d4 d7d5')
+    expect((await go(h, [line('e2e4', 45), line('e7e5', 0), line('c2c4', 0)])).labels).toEqual(['good', 'best'])
+  })
+  it('calls the only good move great, but not a recapture', async () => {
+    const g = played('e2e4 d7d5 e4d5 d8d5')
+    const r = await go(g, [lines('e2e4', 30, -200), line('d7d5', -30), lines('e4d5', 30, -200), lines('d8d5', -30, -400), line('b1c3', 30)])
+    expect(r.labels).toEqual(['great', 'best', 'great', 'best'])
+  })
+  it('knows the opening book while the game stays in it', async () => {
+    const known = new Set(['e2e4', 'e2e4 e7e5'].map((m) => played(m).chess.fen()))
+    const g = played('e2e4 e7e5 g1f3')
+    const r = await go(g, [line('d2d4', 30), line('c7c5', -40), line('b1c3', 30), line('b8c6', -30)], (fen) => known.has(fen))
+    expect(r.labels.slice(0, 2)).toEqual(['book', 'book'])
+    expect(r.labels[2]).not.toBe('book')
+  })
+  it('calls an error that gives back the opponent\'s blunder a missed win', async () => {
+    const g = played('e2e4 f7f6 b1c3 e7e5')
+    const r = await go(g, [line('e2e4', 30), line('e7e5', -30), line('d1h5', 400), line('e7e5', -40), line('d2d4', 40)])
+    expect(r.labels).toEqual(['best', 'blunder', 'miss', 'best'])
+    expect(r.faults.map((f) => f.verdict)).toEqual(['blunder', 'miss'])
+    expect(tally(r.faults, 'w')).toBe('1 missed win')
+    expect(moments(r)).toEqual([2, 3])
+    expect(counts(r.labels, 'w', 'w')).toMatchObject({ best: 1, miss: 1, blunder: 0 })
+    const a = accuracy(r.scores, 'w')
+    expect(a.w!).toBeLessThan(90)
+    expect(a.b!).toBeLessThan(90)
+    expect(accuracy([30, 30, 30], 'w')).toEqual({ w: expect.closeTo(100, 0), b: expect.closeTo(100, 0) })
+    expect(accuracy([30], 'w')).toEqual({ w: null, b: null })
+  })
+  it('sees a sacrifice: a man left where it can be won', () => {
+    const move = (fen: string, san: string) => new Chess(fen).move(san)
+    expect(sacrifice(move('4k3/8/8/2p5/8/5N2/8/4K3 w - - 0 1', 'Nd4'))).toBe(true) // taken for nothing
+    expect(sacrifice(move('4k3/8/8/2p5/8/4PN2/8/4K3 w - - 0 1', 'Nd4'))).toBe(true) // defended, but a pawn takes it
+    expect(sacrifice(move('4k3/8/8/2p5/3n4/5N2/8/4K3 w - - 0 1', 'Nxd4'))).toBe(false) // a trade
+    expect(sacrifice(move('4k3/8/8/8/8/5N2/8/4K3 w - - 0 1', 'Nd4'))).toBe(false) // nobody attacks it
+    expect(sacrifice(move('4k3/8/8/2p5/8/8/3P4/4K3 w - - 0 1', 'd4'))).toBe(false) // a pawn is no sacrifice
+    expect(sacrifice(move('4k3/8/2p5/1p6/8/2NB4/8/4K3 w - - 0 1', 'Nxb5'))).toBe(true) // a knight for two pawns, as Morphy gave it
   })
   it('counts a repetition as a draw, whatever the engine thinks of the position', async () => {
     const g = played('g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8')

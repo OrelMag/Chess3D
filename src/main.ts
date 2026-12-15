@@ -9,8 +9,9 @@ import { BOARDS, isBoard, type BoardName } from './scene/board'
 import { DESIGNS, isDesign, type DesignName } from './scene/layout'
 import { Table } from './scene/table'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
-import { openingOf, parseBook, type Book } from './openings'
-import { reviewGame, SIGN, tally, type Fault, type Review } from './review'
+import { openingOf, parseBook, positionKey, type Book } from './openings'
+import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
+import { drawReport, icon } from './ui/analysis'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { knock, setSound, wakeSound } from './sound'
 
@@ -150,7 +151,8 @@ function present(): boolean {
 }
 
 // ---- review ---------------------------------------------------------------------
-let review: Review | null = (resumed?.result && kept?.review) || null
+// a review kept before every move was named is done again
+let review: Review | null = (resumed?.result && kept?.review?.labels && kept.review) || null
 let reviewing: AbortController | null = null
 const faultAt = (ply: number): Fault | undefined => review?.faults.find((f) => f.ply === ply)
 /** the player's own mistakes, or everybody's when nobody here is "you" */
@@ -173,6 +175,7 @@ async function startReview() {
       (fen, o) => adviser.search(fen, o),
       (share) => !control.signal.aborted && (button('review').textContent = `Reviewing… ${Math.round(share * 100)}%`),
       control.signal,
+      book ? (fen) => book!.has(positionKey(fen)) : undefined,
     )
     if (control.signal.aborted || !done) return
     review = done
@@ -185,7 +188,8 @@ async function startReview() {
     if (reviewing === control) reviewing = null
     showReview()
   }
-  const [w, b] = (['w', 'b'] as const).map((c) => tally(review!.faults, c))
+  const acc = accuracy(review!.scores, game.first)
+  const [w, b] = (['w', 'b'] as const).map((c) => `${tally(review!.faults, c)}${acc[c] === null ? '' : `, accuracy ${Math.round(acc[c]!)}%`}`)
   const { player } = game.settings
   say(!game.personal ? `White: ${w}. Black: ${b}.` : `You: ${player === 'w' ? w : b}. Opponent: ${player === 'w' ? b : w}.`)
   evaluated.ply = -1
@@ -193,7 +197,8 @@ async function startReview() {
 }
 function showReview() {
   const fault = faultAt(shown())
-  $('reviewing').hidden = !game.result || game.ply < 2 || (!!review && !fault && !lessons().length)
+  // with a review there is always its report to open, even when nobody made a mistake
+  $('reviewing').hidden = !game.result || game.ply < 2
   button('review').hidden = !!review
   button('review').disabled = !!reviewing
   if (!reviewing) button('review').textContent = 'Review game'
@@ -201,13 +206,24 @@ function showReview() {
   button('better').textContent = improving ? 'Show played' : 'Show better'
   button('better').setAttribute('aria-pressed', String(improving))
   button('next-fault').hidden = !lessons().length
+  button('analysis-open').hidden = !review
 }
-const LOSS = { inaccuracy: 'gives a little away', mistake: 'is a mistake', blunder: 'is a blunder' }
+const LOSS = { inaccuracy: 'gives a little away', mistake: 'is a mistake', blunder: 'is a blunder', miss: 'misses the win the opponent offered' }
+const PRAISE: Record<Exclude<Label, keyof typeof LOSS>, string> = {
+  book: 'is a book move, known from the openings',
+  brilliant: 'is brilliant: a sacrifice that works',
+  great: 'is great: the only move that keeps the position',
+  best: 'is the best move',
+  excellent: 'is excellent: hardly worse than the best',
+  good: 'is good: it gives away very little',
+}
+const labelAt = (ply: number): Label | undefined => (ply > 0 ? review?.labels[ply - 1] : undefined)
 /** Says what was wrong with the move on show, and how many people would have played it too. */
 function explain() {
   const ply = shown()
   const fault = faultAt(ply)
-  if (!fault) return say(null)
+  const label = labelAt(ply)
+  if (!fault) return say(label && !isFault(label) ? `${game.history[ply - 1].san} ${PRAISE[label]}.` : null)
   const text = `${fault.san} ${LOSS[fault.verdict]}. Better is ${fault.better.san}.`
   say(text)
   const elo = game.ratingOf(fault.by)
@@ -554,11 +570,11 @@ function sync() {
       if (!move) continue
       const b = Object.assign(document.createElement('button'), { textContent: move.san, tabIndex: -1 })
       b.dataset.ply = String(ply)
-      const fault = faultAt(ply)
-      if (fault) {
-        b.classList.add(fault.verdict)
-        b.title = fault.verdict
-        b.append(Object.assign(document.createElement('b'), { textContent: SIGN[fault.verdict] }))
+      const label = labelAt(ply)
+      if (label) {
+        b.classList.add(label)
+        b.title = NAME[label]
+        b.append(icon(label))
       }
       if (ply === shown()) {
         b.classList.add('now')
@@ -757,6 +773,33 @@ button('later').onclick = () => look(shown() + 1)
 button('latest').onclick = () => look(game.ply)
 button('review').onclick = () => void startReview()
 button('better').onclick = () => look(shown(), !improving)
+button('analysis-open').onclick = () => {
+  if (!review) return
+  const names = { w: game.nameOf('w'), b: game.nameOf('b') }
+  const pick = (ply: number) => {
+    dialog('analysis').close()
+    look(ply)
+  }
+  drawReport(dialog('analysis'), { review, history: game.history, first: game.first, number: game.opening().moveNumber(), names, pick })
+  dialog('analysis').showModal()
+}
+/** The sign of the move on show, beside the man that made it, while the camera and the men keep still. */
+function placeBadge(busy: boolean) {
+  const badge = $('badge')
+  const ply = shown()
+  const label = posing || improving || !review ? undefined : labelAt(ply)
+  const move = label && game.history[ply - 1]
+  const size = move && table.pieces.design.size[move.promotion ?? move.piece]
+  const at = move && size && !busy ? table.onPage(move.to, size.h, size.r) : null
+  badge.hidden = !at
+  if (!at || !label) return
+  if (badge.dataset.label !== label) {
+    badge.replaceChildren(icon(label))
+    badge.dataset.label = label
+  }
+  const place = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`
+  if (badge.style.transform !== place) badge.style.transform = place
+}
 button('next-fault').onclick = () => {
   const all = lessons()
   // from the end of the game it starts again with the first one
@@ -1017,6 +1060,7 @@ async function open() {
     return
   }
   setBackdrop(backdrop())
+  table.onframe = placeBadge
   table.pieces.onland = (p, hard) => knock((table.pieces.design.size[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)
   table.stage.resize()

@@ -12,6 +12,8 @@ export interface SearchOptions {
   depth?: number
   lines?: number
   only?: string[]
+  /** forget earlier searches first, so the same position always gets the same answer */
+  fresh?: boolean
   /** limit strength to this UCI Elo */
   elo?: number
   onUpdate?: (lines: Line[]) => void
@@ -104,6 +106,7 @@ export class Stockfish {
       port.postMessage(`setoption name MultiPV value ${o.lines ?? 1}`)
       port.postMessage(`setoption name UCI_LimitStrength value ${o.elo ? 'true' : 'false'}`)
       if (o.elo) port.postMessage(`setoption name UCI_Elo value ${Math.round(Math.min(3190, Math.max(1320, o.elo)))}`)
+      if (o.fresh) port.postMessage('ucinewgame')
       await this.ask('isready', 'readyok')
       if (o.signal?.aborted) return []
       const lines: Line[] = []

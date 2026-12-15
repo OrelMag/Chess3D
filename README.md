@@ -9,7 +9,9 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
 - A thin line outlines the squares of the last move. It can be turned off in Settings.
 - The opening is named as you play, whatever the order of the moves.
-- Step back through the moves on the board, even during a game. When it is over, have it reviewed: mistakes are marked, better moves shown, and Maia says how many players of your level would have done the same.
+- Step back through the moves on the board, even during a game.
+- When it is over, have it reviewed. Every move is named (brilliant, great, best, excellent, good, book, inaccuracy, mistake, blunder or missed win), with its sign in the move list and beside the piece on the board. Mistakes come with the better move, and Maia says how many players of your level would have done the same.
+- The Analysis report gives each side's accuracy, a graph of the winning chances, the key moments of the game and a count of each kind of move. A review of a 40-move game takes about a minute, and the same game always gets the same names.
 - Two players on one device: the board turns to whoever is to move.
 - Start from any position (FEN), or load a game (PGN): play on from where it stopped, or step through a finished one and have it reviewed.
 - Watch AI against AI: set a level for each side, then pause or speed up the game.
@@ -70,6 +72,7 @@ A push to `main` tests, builds and publishes the site (`.github/workflows/pages.
 
   The second set is drawn in `dubrovnik.py`; add `--dubrovnik` to build it. Its knight is an original sculpt.
 - **Wood** (`src/scene/wood.ts`): a solid texture with growth rings through each piece, so the figure follows the turning.
+- **Review** (`src/review.ts`): Stockfish looks at every position to depth 17, with two lines, from a cleared memory. A move is judged by the winning chances it gives away. Best, excellent and good lose less than 1, 2.5 and 5 in a hundred; inaccuracy, mistake and blunder lose 5, 10 and 15 or more. Great is the engine's move when the second-best loses 15. Brilliant is a sacrifice (a piece left where it can be won for less) that loses nothing, in a game not already won unless it forces mate. A missed win gives back most of what the opponent's mistake offered. Book moves follow the known openings. Accuracy uses the per-move formula of Lichess.
 - **Picture** (`src/scene/stage.ts`): when nothing moves, frames with slightly shifted light, lens and pixels are averaged. That gives soft shadows and depth of field.
 - **Maia** (`tools/maia`): `quantize.py` halves the download to 23 MB. On 394 positions it chose the same top move as the original 99% of the time (`compare.mjs`). `match.mjs` runs the self-play.
 - `node tools/e2e.mjs <url>` plays a built site with a real mouse in Chrome.
