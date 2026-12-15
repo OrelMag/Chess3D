@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Chess, Color, Move } from 'chess.js'
 import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardLook, type Marks } from './board'
+import { SURFACES, lay, type Surface, type SurfaceName } from './surfaces'
 import { Clock, CLOCK_REACH, type ClockState } from './clock'
 import { centre, DESIGNS, squareAt, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
@@ -214,6 +215,16 @@ export class Table {
     this.stage.setBackdrop(backdrop)
   }
   private wanted?: BackdropName
+  private wantedSurface?: SurfaceName
+  /** Takes a moment when the surface has to be downloaded first; the last choice wins. */
+  async setSurface(name: SurfaceName) {
+    this.wantedSurface = name
+    const surface: Surface = SURFACES[name]
+    const maps = surface.file ? await lay(surface, this.stage.renderer.capabilities.getMaxAnisotropy()) : null
+    if (this.wantedSurface !== name) return
+    this.board.setSurface(surface, maps)
+    this.stage.disturb(false)
+  }
   setTimbers(white: TimberName, black: TimberName) {
     this.pieces.setTimbers(white, black)
     this.stage.disturb()

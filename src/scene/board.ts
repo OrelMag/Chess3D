@@ -16,6 +16,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { BOARD, BOARD_H, FRAME, TABLE_R } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
+import { SURFACES, type Surface, type SurfaceMaps } from './surfaces'
 
 export interface Veneers {
   name: string
@@ -199,6 +200,9 @@ export class Board {
   readonly mirror = { map: { value: null as Texture | null }, matrix: { value: new Matrix4() }, on: { value: 0 } }
   /** a seamless plain surface in place of the wooden table; what else stands on it reflects it too */
   readonly plain = { colour: { value: new Color() }, on: { value: 0 } }
+  /** 1 while the table is laid with a chosen surface, which a plain colour then only fades into */
+  private laid = { value: 0 }
+  private surface: Surface = SURFACES.background
   private marks = new Uint8Array(8 * 8 * 4)
   private marksTexture = new DataTexture(this.marks, 8, 8)
 
@@ -301,12 +305,12 @@ export class Board {
     const top = new CylinderGeometry(TABLE_R, TABLE_R - 0.3, 0.7, 160)
     const wood = new MeshStandardMaterial({ map: textures.table, normalMap: textures.tableNormal, roughnessMap: textures.tableRough, roughness: 1.25, color: 0xd0bfb2 })
     wood.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count, plainColour: this.plain.colour, plainOn: this.plain.on })
+      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count, plainColour: this.plain.colour, plainOn: this.plain.on, laid: this.laid })
       s.vertexShader = PLACE_VERTEX(s.vertexShader)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform vec3 plainColour;\nuniform float plainOn;\n' + occlusionGLSL)
-        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, plainColour, plainOn);')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, plainOn);')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform vec3 plainColour;\nuniform float plainOn, laid;\n' + occlusionGLSL)
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, plainColour, plainOn * (1.0 - laid));')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, plainOn * (1.0 - laid));')
         // a plain surface runs into the background without an edge
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, plainColour, plainOn * smoothstep(4.5, 13.0, length(vPlace.xz)));')
         .replace(
@@ -359,7 +363,27 @@ export class Board {
   setGround(colour: Color | null) {
     this.plain.on.value = colour ? 1 : 0
     if (colour) this.plain.colour.value.copy(colour)
-    ;(this.table.material as MeshStandardMaterial).normalScale.setScalar(colour ? 0 : 1)
+    this.relief()
+  }
+  /** A plain colour is smooth, unless a surface is laid on it. */
+  private relief() {
+    const flat = this.plain.on.value && !this.laid.value
+    ;(this.table.material as MeshStandardMaterial).normalScale.setScalar(flat ? 0 : this.surface.relief)
+  }
+
+  /** Lays the table with a surface, or with the wood that comes with the background (`maps` null). */
+  setSurface(surface: Surface, maps: SurfaceMaps | null) {
+    const wood = this.table.material as MeshStandardMaterial
+    this.surface = surface
+    this.laid.value = maps ? 1 : 0
+    wood.map = maps?.map ?? this.textures.table
+    wood.normalMap = maps?.normal ?? this.textures.tableNormal
+    // the room's table has a picture of its roughness; a chosen surface is even
+    wood.roughnessMap = maps ? null : this.textures.tableRough
+    wood.roughness = maps ? surface.roughness : 1.25
+    wood.color.set(maps ? surface.tint : 0xd0bfb2)
+    wood.needsUpdate = true
+    this.relief()
   }
 
   /** Colours the squares; says whether anything changed. */

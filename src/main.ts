@@ -6,6 +6,7 @@ import { Chess, type Move, type Square } from 'chess.js'
 import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
+import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type DesignName } from './scene/layout'
 import { Table } from './scene/table'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
@@ -43,6 +44,8 @@ interface Preferences {
   lacquer: string
   /** letters and numbers in the board's frame */
   coordinates: boolean
+  /** what the board stands on */
+  surface: string
   evaluation: boolean
   sound: boolean
   /** near and far men out of focus, as through a camera */
@@ -74,7 +77,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -1143,6 +1146,18 @@ function pickBackdrop(value: string) {
   document.querySelector<HTMLInputElement>(`input[name="backdrop"][value="${value}"]`)!.checked = true
   setBackdrop(backdrop())
 }
+function setSurface(name: SurfaceName) {
+  table.setSurface(name).catch((e) => {
+    console.warn(e)
+    if (name === surface()) say('This table could not be downloaded. Check the connection, then choose it again.')
+  })
+}
+const surface = (): SurfaceName => (isSurface(prefs.surface) ? prefs.surface : 'background')
+offer('surfaces', 'surface', Object.entries(SURFACES).map(([value, t]) => [value, t.name]), surface(), (value) => {
+  prefs.surface = value
+  savePrefs()
+  setSurface(surface())
+})
 
 // ---- photo mode -------------------------------------------------------------------
 let posing = false
@@ -1298,6 +1313,7 @@ async function open() {
     return
   }
   setBackdrop(backdrop())
+  if (surface() !== 'background') setSurface(surface())
   table.onframe = placeBadge
   table.pieces.onland = (p, hard) => knock((table.pieces.design.size[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)

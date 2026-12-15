@@ -36,6 +36,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, carrying the last picture over while something moves (`follow`), photographs (`pose`, `photograph`) |
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
 | `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |
+| `src/scene/surfaces.ts` | The tables the board can stand on, downloaded when first chosen. Cloth is stored grey and dyed by `tint`. `tools/surfaces/build.mjs` makes the textures from the CC0 downloads |
 | `src/scene/rooms.ts` | The rooms and the key light each one brings. A room is downloaded when it is first chosen |
 | `src/scene/clock.ts` | The mechanical chess clock beside the board in timed games, or across it on upright screens. Its hands turn in steps of 2° (½° in the last three minutes), since every change restarts the averaging. `Stage.frameAlso` keeps its corners in the picture, leaning the view sideways rather than shrinking the board |
 | `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |

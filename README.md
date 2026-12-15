@@ -20,6 +20,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Choose the set: Staunton, or one in the manner of the 1950 Dubrovnik chessmen.
 - Choose the wood: ebony, rosewood, walnut, padauk or stained red for Black, boxwood, antique boxwood or maple for White, and one of five boards (walnut, rosewood, mahogany, black and maple, or pale oak), with an inlaid or a plain border, glossy lacquer that mirrors the men or a matt waxed finish, and letters and numbers around the squares or none. New or worn by years of play (worn by default), with knights facing their own king (by default) or the opponent.
 - Choose the background: the room by day, a fireside evening, pitch black, or a plain studio colour (blue by default).
+- Choose the table the board stands on: the one that goes with the background (by default), dark oak, green baize, linen or marble. Before a plain colour it fades into that colour. Each is under 1 MB, fetched the first time it is chosen.
 - Photo mode: move the camera freely, pick a shape and save a PNG of up to 8 megapixels.
 - Take the pieces away, from Settings: STL files to 3D print (a zip with one file per piece, true size in millimetres, each a closed solid standing on its base, and a note of how many to print), or a glTF scene for Blender with both sides in their chosen woods. Blender opens it with File > Import > glTF 2.0.
 - Your last game is still there when you come back, with the men it took (or that its starting position left out) beside the board, and so is its review.
