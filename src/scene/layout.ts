@@ -44,10 +44,10 @@ export const DESIGNS = {
     name: 'Lewis',
     file: 'lewis.glb',
     // the bases are oblong: r is half their mean width
-    size: sizes({ p: [12.8, 46.4], r: [15.8, 74.2], n: [16.2, 77.2], b: [19, 83.8], q: [19, 80.5], k: [19, 84.1] }),
+    size: sizes({ p: [11.2, 43.9], r: [14, 74.4], n: [15.5, 78.4], b: [19.6, 80.4], q: [19.6, 79.4], k: [19.6, 84.4] }),
     // whichever way he falls, his fists or his throne meet the board a little past upright
     crown: { r: 17 * MM, h: 58 * MM },
-    base: { x: 19.4 * MM, z: 19.4 * MM },
+    base: { x: 21 * MM, z: 18.2 * MM },
   },
 } satisfies Record<string, Design>
 export type DesignName = keyof typeof DESIGNS

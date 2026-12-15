@@ -56,9 +56,10 @@ describe('pieces for printing', () => {
         for (let t = 0; t < c.index.length; t += 3) corners.add([...c.index.slice(t, t + 3)].sort((x, y) => x - y).join())
         expect(corners.size, p.name).toBe(c.index.length / 3)
         const v = volume(c.position, c.index)
-        // a solid piece, facing out, of a believable size: between a thimble and an egg cup
+        // a solid piece, facing out, of a believable size: between a thimble and an egg cup,
+        // or for an enthroned Lewis man, carved from a solid block, a little more
         expect(v, p.name).toBeGreaterThan(8000)
-        expect(v, p.name).toBeLessThan(60000)
+        expect(v, p.name).toBeLessThan(file === 'lewis.glb' ? 100000 : 60000)
         // only a closed solid keeps its volume when moved
         const moved = c.position.map((x, i) => x + [40, 30, -20][i % 3])
         expect(volume(moved, c.index) / v, p.name).toBeCloseTo(1, 4)
