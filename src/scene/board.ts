@@ -232,7 +232,11 @@ export class Board {
             vec4 m = textureLod(marks, (floor(at) + 0.5) / 8.0, 0.0);
             vec2 c = fract(at) - 0.5;
             float edge = max(abs(c.x), abs(c.y)), d = length(c), w = length(fwidth(at)) * 0.7 + 0.003;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.5, 0.1), m.r * 0.42);
+            // the last move is a thin line just inside the square's edge, so the veneer still shows
+            // and it is darker on a pale square, lighter on a dark one, so it reads on both
+            float frame = smoothstep(0.415 - w, 0.415 + w, edge) * (1.0 - smoothstep(0.475 - w, 0.475 + w, edge));
+            float pale = smoothstep(0.15, 0.45, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.95, 0.74, 0.26), vec3(0.5, 0.27, 0.04), pale), m.r * frame * 0.7);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.62, 0.12), m.g * 0.6);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.05, 0.02), m.a * 0.8 * (1.0 - smoothstep(0.12, 0.62, d)));
             float spot = m.b > 0.75 ? 1.0 - smoothstep(0.13 - w, 0.13 + w, d) : 0.0;

@@ -41,6 +41,8 @@ interface Preferences {
   soft: boolean
   /** the board turns to whoever is to move when two people play */
   turning: boolean
+  /** the squares of the last move are outlined */
+  lastMove: boolean
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -56,7 +58,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'room', condition: 'new', knights: 'ahead', evaluation: false, sound: true, soft: false, turning: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'ahead', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -233,12 +235,22 @@ function begin(settings: Settings, setup?: Setup) {
   paused = stuck = false
   side = seat()
   say(null)
-  table.arrange(game.chess, !game.ply)
+  if (setup && game.ply) setOut()
+  else table.arrange(game.chess, !game.ply)
   table.mark({})
   lookFrom(false)
   sync()
   if (game.result) return finish()
   void reply()
+}
+
+/**
+ * Sets the game out at once.  A table that has just been laid holds only the men on the board,
+ * so the moves are made again out of sight, and the men taken in them stand beside the board.
+ */
+function setOut() {
+  table.arrange(game.opening(), true, false)
+  for (const m of game.history) table.arrange(new Chess(m.after), false, false, m.from)
 }
 
 /** The side of the board to sit at. */
@@ -447,7 +459,7 @@ function say(text: string | null) {
 function refreshMarks() {
   const { chess, last } = position()
   const check = chess.inCheck() && (viewed !== null || !game.result) ? chess.findPiece({ type: 'k', color: chess.turn() })[0] : null
-  table.mark({ last: last && [last.from, last.to], check })
+  table.mark({ last: prefs.lastMove && last ? [last.from, last.to] : undefined, check })
 }
 /** names of openings; the game does without them if they cannot be downloaded */
 let book: Book | null = null
@@ -815,6 +827,13 @@ soft.onchange = () => {
   savePrefs()
   table.stage.setSoft(prefs.soft)
 }
+const lastMove = $<HTMLInputElement>('last-move')
+lastMove.checked = prefs.lastMove
+lastMove.onchange = () => {
+  prefs.lastMove = lastMove.checked
+  savePrefs()
+  refreshMarks()
+}
 const sound = $<HTMLInputElement>('sound')
 sound.checked = prefs.sound
 setSound(prefs.sound)
@@ -878,7 +897,7 @@ function setBackdrop(name: BackdropName) {
     },
   )
 }
-const backdrop = (): BackdropName => (isBackdrop(prefs.backdrop) ? prefs.backdrop : 'room')
+const backdrop = (): BackdropName => (isBackdrop(prefs.backdrop) ? prefs.backdrop : 'blue')
 const backdrops = Object.entries(BACKDROPS).map(([value, b]): [string, string] => [value, b.name])
 offer('backdrops', 'backdrop', backdrops, backdrop(), pickBackdrop)
 for (const [value, name] of backdrops) $('photo-backdrop').append(new Option(name, value))
@@ -1002,7 +1021,7 @@ async function open() {
   table.stage.setSoft(prefs.soft)
   looks.condition()
   looks.knights(false)
-  table.arrange(game.chess, !game.ply, false)
+  setOut()
   side = seat()
   table.stage.view(side, 'seat', 0, false)
   sync()
