@@ -206,6 +206,31 @@ await p.reload(); await p.waitForFunction(() => window.staunton)
 assert.match(await p.evaluate(() => staunton.game().pgn()), /FEN "4k3/)
 step('playing on from a position')
 
+// a puzzle through the dialog: a wrong move is taken back, the line solves it, a reload keeps it
+await p.click('#new'); await p.check('input[value=puzzle]')
+await p.locator('#puzzle-level').fill('1500')
+await p.click('text=Start puzzle')
+const turn = () => p.waitForFunction(() => staunton.game().settings.puzzle && staunton.game().playersTurn, null, { timeout: 30000 })
+await turn()
+const line = await p.evaluate(() => staunton.game().settings.puzzle.line)
+assert.equal(await p.isVisible('#evaluation'), false)
+await p.reload(); await p.waitForFunction(() => window.staunton); await turn()
+const wrong = await p.evaluate((want) => staunton.game().chess.moves({ verbose: true }).find((m) => m.lan !== want && !m.san.includes('#')).lan, line[1])
+await p.fill('#typed-move', wrong); await p.press('#typed-move', 'Enter')
+await p.waitForFunction(() => /not the move/.test(document.querySelector('#advice').textContent))
+await turn()
+for (let i = 1; i < line.length; i += 2) {
+  await p.waitForFunction((n) => staunton.game().playersTurn && staunton.game().ply === n, i, { timeout: 30000 })
+  await p.fill('#typed-move', line[i]); await p.press('#typed-move', 'Enter')
+}
+await p.waitForFunction(() => document.querySelector('#you-state').textContent === 'Solved')
+await p.screenshot({ path: '.shots/e-puzzle.png' })
+step('puzzle: ' + (await p.textContent('#advice')))
+await p.click('#earlier'); await p.click('#play-on')
+await p.waitForFunction(() => !staunton.game().settings.puzzle)
+assert.equal(await p.isVisible('#next-puzzle'), false)
+step('a solved puzzle played on as a game')
+
 // two artificial players, set up through the dialog
 await p.click('#new'); await p.check('input[value=watch]')
 await p.locator('#white-level').fill('1100'); await p.locator('#level').fill('2650')

@@ -12,6 +12,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Step back through the moves on the board, even during a game, and play on from any of them: a new line, or the better move a review found. The clocks keep the time they show.
 - When it is over, have it reviewed. Every move is named (brilliant, great, best, excellent, good, book, inaccuracy, mistake, blunder or missed win), with its sign in the move list and beside the piece on the board. Mistakes come with the better move, and Maia says how many players of your level would have done the same.
 - The Analysis report gives each side's accuracy, a graph of the winning chances, the key moments of the game and a count of each kind of move. On a computer a review of a 40-move game takes about a minute, and the same game always gets the same names. A phone takes longer.
+- Puzzles from the free Lichess collection, at the rating you choose from 600 to 2700: find the best move and the ones after it. A wrong move is taken back so you can try again, a hint names the piece to move, and clean solves are counted in a row. Once solved, a puzzle can be played on as a game against Maia. The 4,400 puzzles (400 KB) are fetched the first time you choose one.
 - Two players on one device: the board turns to whoever is to move.
 - Start from any position (FEN), or load a game (PGN): play on from where it stopped, or step through a finished one and have it reviewed.
 - Watch AI against AI: set a level for each side, then pause or speed up the game.

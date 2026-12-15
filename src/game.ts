@@ -28,6 +28,17 @@ export interface Settings {
   given?: number
   /** what a loaded game that is over says about itself: players, event, date */
   record?: Record<string, string>
+  /** a puzzle from `start`: the opponent plays its moves, and the player looks for the rest */
+  puzzle?: PuzzleSettings
+}
+export interface PuzzleSettings {
+  id: string
+  rating: number
+  line: string[]
+  mate: number
+  /** a wrong move, a hint or the solution was asked for along the way */
+  missed?: boolean
+  solved?: boolean
 }
 export interface SavedGame {
   settings: Settings
@@ -105,6 +116,7 @@ export class Game {
     const { player, local, record } = this.settings
     if (local) return record?.[side === 'w' ? 'White' : 'Black'] ?? (side === 'w' ? 'White' : 'Black')
     if (this.personal && side === player) return 'You'
+    if (this.settings.puzzle) return `Lichess puzzle ${this.settings.puzzle.id}`
     const elo = this.eloOf(side)
     return elo >= ENGINE_LEVEL ? 'Stockfish' : `Maia ${elo}`
   }

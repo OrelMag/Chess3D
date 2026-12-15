@@ -24,6 +24,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/main.ts` | Page logic: dialogs, turns, clocks on screen, preferences (`localStorage` keys `staunton.prefs`, `staunton.game`) |
 | `src/game.ts` | Rules, clocks and results around chess.js. No DOM, no pixels |
 | `src/openings.ts` | Names openings by position from `public/openings.tsv`, which `tools/openings/build.mjs` makes |
+| `src/puzzles.ts` | Chooses a puzzle for a rating from `public/puzzles.tsv`, which `tools/puzzles/build.mjs` makes, and judges the moves made in it. No DOM |
 | `src/setup.ts` | Reads a pasted FEN or PGN, cleans it (chess.js trusts castling rights and kings in check) and explains what is wrong with it. No DOM |
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
 | `src/ui/analysis.ts` | The signs of the kinds of move, and the Analysis report: accuracy, graph, key moments, counts |
@@ -39,11 +40,13 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |
 | `tools/pieces` | Python sculpting of `public/models/staunton.glb` |
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
+| `tools/puzzles` | Choosing the puzzles from a sample of the Lichess database |
 | `tools/maia` | Quantising, checking and self-play of the network |
 
 In a watched game (`settings.watch`) both sides are artificial: `playerElo` is the level of `player` (always White) and `elo` is Black's. Use `game.eloOf(color)`.
 
 With two people (`settings.local`) nobody is "you": ask `game.personal` before writing to the player. A finished PGN opens this way too, with `settings.record` for its names.
+A puzzle (`settings.puzzle`) is a game from `start`: `reply()` hands it to `puzzleTurn()`, which plays the line instead of asking an engine, and `stage()` says where it stands.
 A game need not begin at the usual position: use `game.opening()`, never `new Chess()`, and `game.first` for who began.
 
 While the player looks back, `viewed` in `main.ts` is the half-move on the board. Draw from `position()`, not `game.chess`. Read moves from `game.history`, never from `chess.history()`: that replays the whole game, and once froze the picture at every move.
