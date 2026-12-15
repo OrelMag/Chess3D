@@ -8,7 +8,8 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Puzzles (M): starting from a position is in place now
+1. Install as an app and play offline (S to M)
+2. Physical chess clock beside the board (M)
 
 ## Boards
 
@@ -51,7 +52,7 @@ Nothing is in progress. Suggested order:
 - [x] Start from a position, or load a PGN (`653be4d`)
 - [x] Play on from any move while looking back, or from the better move a review found (`fc19168`)
 - [x] Opening names while you play (`ad8f7b8`)
-- [ ] Puzzles (M): from the free Lichess collection
+- [x] Puzzles from the free Lichess collection, with a rating to choose, hints and a count of clean solves (`73bda3e`)
 - [x] Two players on one device, with the board turning (`653be4d`)
 - [ ] Physical chess clock beside the board, showing the real time (M)
 - [ ] Install as an app and play offline (S to M)
