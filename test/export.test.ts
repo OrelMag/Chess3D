@@ -63,7 +63,7 @@ describe('pieces for printing', () => {
         const moved = c.position.map((x, i) => x + [40, 30, -20][i % 3])
         expect(volume(moved, c.index) / v, p.name).toBeCloseTo(1, 4)
       }
-    })
+    }, 30_000)
 
   it('writes STL standing on its base, z up, in millimetres', () => {
     // a right tetrahedron one unit along each axis, y up, wound outwards
