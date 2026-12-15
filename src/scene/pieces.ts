@@ -345,10 +345,14 @@ export class Pieces {
       const { r, h } = this.design.size[p.type]
       if (p.fallen > 0) {
         // the king rolls over the rim of its base until the crown meets the board
-        const angle = p.fallen * (Math.PI / 2 + Math.atan((r - this.design.crown.r) / this.design.crown.h))
+        const { crown, base } = this.design
+        // a square base reaches further towards its corners, and so does the figure on it
+        const turn = p.direction - p.yaw
+        const reach = base ? base.x * Math.abs(Math.cos(turn)) + base.z * Math.abs(Math.sin(turn)) : r
+        const angle = p.fallen * (Math.PI / 2 + Math.atan((reach - (crown.r * reach) / r) / crown.h))
         const heading = new Vector3(Math.cos(p.direction), 0, -Math.sin(p.direction))
         tilt.setFromAxisAngle(new Vector3(0, 1, 0).cross(heading), angle)
-        const rim = heading.multiplyScalar(r)
+        const rim = heading.multiplyScalar(reach)
         at.add(rim).sub(rim.clone().applyQuaternion(tilt))
         q.premultiply(tilt)
       }

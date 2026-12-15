@@ -65,7 +65,7 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - `build.py` carves with signed distance fields. In its space +x faces the piece's own player and z runs across the board; the output swaps the two.
 - `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb`, `dubrovnik.glb` and `lewis.glb`: run the full build (`--dubrovnik` or `--lewis` for the others), then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.
 - `lewis.py` sculpts every Lewis man whole as a distance field in millimetres. Each figure looks towards -x, as the knight's nose does, so that it faces the other side. Its `BOX` must hold the whole figure: a part cut off by the box leaves a hole in the mesh.
-- Render pieces for review with `blender -b -P tools/pieces/preview.py -- in.glb out.png PIECES AZIMUTHS` (Blender is not on PATH: `C:/Program Files/Blender Foundation/Blender 5.2/blender.exe`). Azimuth 180 shows a figure's face.
+- Render pieces for review with `blender -b -P tools/pieces/preview.py -- in.glb out.png PIECES AZIMUTHS`; `review.sh` takes the program from `BLENDER` when it is not on the path. Azimuth 180 shows a figure's face.
 - Wear (`woodWear` in `wood.ts`) changes colour only, never shape or polish. Edge wear is 0.5 on a flat surface.
 - `dubrovnik.py` holds the whole second set in millimetres. Its knight must stay our own sculpt: do not trace the 1950 one.
 - `COLOR_0` carries ambient occlusion (r), edge wear (g) and finials in the other side's wood (b). The wood shader needs all three.

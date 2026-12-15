@@ -21,6 +21,8 @@ export interface Design {
   size: Sizes
   /** rim of the king's crown, which meets the board when he falls */
   crown: { r: number; h: number }
+  /** half the width and depth of the king's base when it is oblong, not round: he falls over its edge */
+  base?: { x: number; z: number }
 }
 const sizes = (mm: Record<PieceSymbol, [r: number, h: number]>) => Object.fromEntries(Object.entries(mm).map(([k, [r, h]]) => [k, { r: r * MM, h: h * MM }])) as Sizes
 
@@ -43,8 +45,9 @@ export const DESIGNS = {
     file: 'lewis.glb',
     // the bases are oblong: r is half their mean width
     size: sizes({ p: [12.8, 46.4], r: [15.8, 74.2], n: [16.2, 77.2], b: [19, 83.8], q: [19, 80.5], k: [19, 84.1] }),
-    // a seated king falls on the top of his throne's back, not on his crown
+    // whichever way he falls, his fists or his throne meet the board a little past upright
     crown: { r: 17 * MM, h: 58 * MM },
+    base: { x: 19.4 * MM, z: 19.4 * MM },
   },
 } satisfies Record<string, Design>
 export type DesignName = keyof typeof DESIGNS
