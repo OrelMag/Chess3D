@@ -8,9 +8,9 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Table surfaces (S to M): the plain colours already lay a seamless ground, so a texture can take its place
-2. Green and cream roll-up tournament board (M): the matt lacquer and plain border are a start
-3. Weathered ivory look (M)
+1. Green and cream roll-up tournament board (M): the matt lacquer and plain border are a start
+2. Weathered ivory look (M)
+3. Marble or leather board (M): the marble of the tables is already downloaded
 
 ## Boards
 
@@ -39,7 +39,7 @@ Nothing is in progress. Suggested order:
 
 - [x] Plain colours: burgundy, slate (`097c134`)
 - [x] Plain warm grey (`9d7f9e5`)
-- [ ] Table surfaces: dark oak, green baize, linen, stone (S to M): CC0 textures, about 1 MB each
+- [x] Table surfaces: dark oak, green baize, linen, marble (`bf9591b`)
 - [x] Evening room with lamplight (`a7c57f1`)
 - [ ] More rooms: library, café, garden (M each): each brings its own light, see `src/scene/rooms.ts`
 
