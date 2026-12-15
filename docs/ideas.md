@@ -8,8 +8,7 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Install as an app and play offline (S to M)
-2. Physical chess clock beside the board (M)
+1. Physical chess clock beside the board (M)
 
 ## Boards
 
@@ -55,7 +54,7 @@ Nothing is in progress. Suggested order:
 - [x] Puzzles from the free Lichess collection, with a rating to choose, hints and a count of clean solves (`73bda3e`)
 - [x] Two players on one device, with the board turning (`653be4d`)
 - [ ] Physical chess clock beside the board, showing the real time (M)
-- [ ] Install as an app and play offline (S to M)
+- [x] Install as an app and play offline (`ede43b5`)
 
 ## Upkeep
 
