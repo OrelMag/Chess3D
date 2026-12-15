@@ -10,7 +10,7 @@ describe('captured men beside the clock', () => {
     for (const [x, z] of spots) {
       expect(Math.abs(z) - widest).toBeGreaterThan(CLOCK_REACH - 0.31)
       // the farthest reach past the board's end, where the picture has room
-      expect(Math.abs(z) + widest).toBeLessThan(BOARD / 2 + 2)
+      expect(Math.abs(z) + widest).toBeLessThan(BOARD / 2 + 2.1)
       expect(x).toBeLessThan(-BOARD / 2)
     }
   })

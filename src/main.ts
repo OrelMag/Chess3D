@@ -45,6 +45,8 @@ interface Preferences {
   turning: boolean
   /** the squares of the last move are outlined */
   lastMove: boolean
+  /** a chess clock stands beside the board in timed games */
+  clock: boolean
   /** the rating of the puzzles to set */
   puzzle: number
   /** puzzles solved at the first try, one after the other */
@@ -66,7 +68,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, puzzle: 1200, streak: 0, seen: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -603,7 +605,9 @@ const formatClock = (ms: number) => {
 function showClocks() {
   const me = game.settings.player
   // the clock on the table stands only in games with a time control, and stops when the game ends
-  table?.setClock(started && game.clock ? { left: game.clock, running: game.result ? null : game.turn } : null, me)
+  const reframe = table?.setClock(started && game.clock && prefs.clock ? { left: game.clock, running: game.result ? null : game.turn } : null, me)
+  // the camera makes room for it, or takes the room back
+  if (reframe && !posing) lookFrom(above)
   for (const [id, c] of [['you-clock', me], ['rival-clock', other(me)]] as const) {
     const el = $(id)
     el.hidden = !game.clock
@@ -1029,6 +1033,13 @@ soft.onchange = () => {
   prefs.soft = soft.checked
   savePrefs()
   table.stage.setSoft(prefs.soft)
+}
+const showClock = $<HTMLInputElement>('show-clock')
+showClock.checked = prefs.clock
+showClock.onchange = () => {
+  prefs.clock = showClock.checked
+  savePrefs()
+  showClocks()
 }
 const lastMove = $<HTMLInputElement>('last-move')
 lastMove.checked = prefs.lastMove

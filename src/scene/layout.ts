@@ -58,6 +58,6 @@ export const traySpot = (color: 'w' | 'b', n: number, tall: boolean, clock = 0):
   const out = (row: number) => side * (BOARD / 2 + 0.75 + row * 0.95)
   const far = (k: number, of: number) => side * (clock + 0.45 + (of - 1 - k) * 0.95)
   if (n < 4) return [out(0), far(n, 4)]
-  if (n < 6) return [out(0), -side * (clock + 0.45 + (n - 4) * 0.95)]
+  if (n < 6) return [out(0), -side * (clock + 0.4 + (n - 4) * 0.9)]
   return [out(1 + Math.floor((n - 6) / 5)), far((n - 6) % 5, 5)]
 }

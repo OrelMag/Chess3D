@@ -34,7 +34,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
 | `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |
 | `src/scene/rooms.ts` | The rooms and the key light each one brings. A room is downloaded when it is first chosen |
-| `src/scene/clock.ts` | The mechanical chess clock beside the board in timed games. Its hands turn in steps of 2° (½° in the last three minutes), since every change restarts the averaging |
+| `src/scene/clock.ts` | The mechanical chess clock beside the board in timed games, or across it on upright screens. Its hands turn in steps of 2° (½° in the last three minutes), since every change restarts the averaging. `Stage.frameAlso` keeps its corners in the picture, leaning the view sideways rather than shrinking the board |
 | `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |
 | `src/scene/export.ts` | The pieces as files: closed STL solids in a zip for printing, a glTF scene for Blender. Read from the downloaded model in millimetres, not from `Pieces` (board units, no colour data wanted) |
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS` |

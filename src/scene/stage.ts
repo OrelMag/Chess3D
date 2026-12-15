@@ -216,7 +216,7 @@ export class Stage {
   private scale: number
   private slow = 0
   private last = 0
-  private glide: { from: Vector3; to: Vector3; start: number; length: number } | null = null
+  private glide: { from: Vector3; to: Vector3; start: number; length: number; leanFrom: number; leanTo: number } | null = null
   private shadowsStale = true
   readonly modest: boolean
   /** the near and far men go a little soft, as through a camera */
@@ -341,39 +341,73 @@ export class Stage {
     this.samples = 0
   }
 
-  /** Distance at which the whole board fits the window. */
-  private fit(polar: number): number {
+  /** what else on the table must stay in the picture, such as the chess clock */
+  private also: Vector3[] = []
+  /** Keeps these points in the picture from now on; the next view or resize makes room for them. */
+  frameAlso(points: Vector3[]) {
+    this.also = points
+  }
+
+  /**
+   * Where the board, and whatever else is asked for, falls across the picture from a distance:
+   * the leftmost and rightmost points, from -1 to 1 before the picture is shifted, and whether it fits from top to bottom.
+   */
+  private spread(d: number, polar: number, azimuth: number): { left: number; right: number; upright: boolean } {
     const c = this.camera.clone()
+    c.clearViewOffset()
+    c.position.setFromSphericalCoords(d, polar, azimuth)
+    c.lookAt(0, 0, 0)
+    c.updateMatrixWorld()
     const wide = this.camera.aspect > 1.25 ? 6 : 4.9 // room for the captured men, if there is any
     const corners = [[-wide, 0, 4.9], [wide, 0, 4.9], [-4.9, 0, -4.9], [4.9, 0, -4.9], [-3.5, 1.75, -3.5], [3.5, 1.75, -3.5]].map((p) => new Vector3(...p))
+    let [left, right, upright] = [Infinity, -Infinity, true]
+    for (const p of [...corners, ...this.also]) {
+      const q = p.clone().project(c)
+      left = Math.min(left, q.x)
+      right = Math.max(right, q.x)
+      upright &&= Math.abs(q.y) < 0.9
+    }
+    return { left, right, upright }
+  }
+
+  /**
+   * Distance at which the whole board, and whatever else is asked for, fits the window as seen from `azimuth`,
+   * and how far the picture then leans sideways, as a share of its width, to keep them all beside the panel.
+   * Without a clock the board is centred and nothing leans.
+   */
+  private fit(polar: number, azimuth = this.controls.getAzimuthalAngle()): { distance: number; lean: number } {
+    const room = 1.92 - (2 * this.inset()) / this.renderer.domElement.clientWidth
     let [near, far] = [6, 60]
     for (let i = 0; i < 24; i++) {
       const d = (near + far) / 2
-      c.position.setFromSphericalCoords(d, polar, 0)
-      c.lookAt(0, 0, 0)
-      c.updateMatrixWorld()
-      const fits = corners.every((p) => {
-        const q = p.clone().project(c)
-        return q.x > -0.96 && q.x < 0.96 - (2 * this.inset()) / this.renderer.domElement.clientWidth && Math.abs(q.y) < 0.9
-      })
-      if (fits) far = d
+      const { left, right, upright } = this.spread(d, polar, azimuth)
+      if (right - left <= room && upright) far = d
       else near = d
     }
-    return far
+    const { left, right } = this.spread(far, polar, azimuth)
+    return { distance: far, lean: this.also.length ? (left + right) / 4 : 0 }
+  }
+  /** share of the picture's width by which it leans; see `fit` */
+  private lean = 0
+  private setLean(lean: number) {
+    this.lean = lean
+    this.aim(0, 0)
   }
 
   view(side: 'w' | 'b', kind: 'seat' | 'top', now: number, animate = true) {
     const polar = kind === 'top' ? 0.03 : this.camera.aspect < 0.8 ? 0.6 : 0.9
     const azimuth = side === 'w' ? 0 : Math.PI
-    const to = new Vector3(this.fit(polar), polar, azimuth)
+    const { distance, lean } = this.fit(polar, azimuth)
+    const to = new Vector3(distance, polar, azimuth)
     if (!animate) {
       this.glide = null
+      this.setLean(lean)
       return this.place(to)
     }
     const from = new Vector3(this.controls.getDistance(), this.controls.getPolarAngle(), this.controls.getAzimuthalAngle())
     while (to.z - from.z > Math.PI) to.z -= 2 * Math.PI
     while (to.z - from.z < -Math.PI) to.z += 2 * Math.PI
-    this.glide = { from, to, start: now, length: 900 }
+    this.glide = { from, to, start: now, length: 900, leanFrom: this.lean, leanTo: lean }
   }
   private place({ x: distance, y: polar, z: azimuth }: Vector3) {
     this.camera.position.setFromSphericalCoords(distance, polar, azimuth).add(this.controls.target)
@@ -397,7 +431,10 @@ export class Stage {
     this.develop.uniforms.aspect.value = w / h
     if (!this.posing && Math.abs(before - this.camera.aspect) > 0.15) {
       const polar = this.controls.getPolarAngle()
-      this.place(new Vector3(this.fit(polar), polar, this.controls.getAzimuthalAngle()))
+      const azimuth = this.controls.getAzimuthalAngle()
+      const { distance, lean } = this.fit(polar, azimuth)
+      this.setLean(lean)
+      this.place(new Vector3(distance, polar, azimuth))
     }
     this.refresh()
     this.shown = this.base = this.rest = null // the pictures of the old size are gone
@@ -407,7 +444,8 @@ export class Stage {
   private aim(dx: number, dy: number) {
     const { x: w, y: h } = this.renderer.getDrawingBufferSize(new Vector2())
     const inset = this.posing ? 0 : this.inset()
-    this.camera.setViewOffset(w, h, (inset / 2) * this.renderer.getPixelRatio() + dx, dy, w, h)
+    const lean = this.posing ? 0 : this.lean * w
+    this.camera.setViewOffset(w, h, (inset / 2) * this.renderer.getPixelRatio() + lean + dx, dy, w, h)
   }
 
   private pass(material: ShaderMaterial, target: WebGLRenderTarget | null) {
@@ -585,7 +623,9 @@ export class Stage {
       this.posing = null
       if (Math.abs(aspect - camera.aspect) > 0.15) {
         const { theta, phi } = new Spherical().setFromVector3(position)
-        camera.position.setFromSphericalCoords(this.fit(phi), phi, theta)
+        const { distance, lean } = this.fit(phi, theta)
+        this.lean = lean
+        camera.position.setFromSphericalCoords(distance, phi, theta)
       }
     }
     controls.enablePan = on
@@ -645,6 +685,7 @@ export class Stage {
     if (this.glide) {
       const t = Math.min(1, (now - this.glide.start) / this.glide.length)
       const k = t * t * (3 - 2 * t)
+      this.setLean(this.glide.leanFrom + (this.glide.leanTo - this.glide.leanFrom) * k)
       this.place(new Vector3().lerpVectors(this.glide.from, this.glide.to, k))
       if (t === 1) this.glide = null
     } else this.controls.update()

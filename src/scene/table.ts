@@ -151,25 +151,36 @@ export class Table {
   }
   /**
    * Puts the chess clock on the table to the left of `player`, or takes it away with null.
-   * The captured men beside it make room.
+   * The captured men beside it make room, and the camera keeps it in the picture.
+   * Returns true when the clock came or went, or changed sides: the view should then be framed again.
    */
-  setClock(state: ClockState | null, player: Color) {
+  setClock(state: ClockState | null, player: Color): boolean {
     // hands that turned while the shutter is open would show twice; the next call catches up
-    if (this.stage.exposing) return
-    const shown = state !== null && !this.pieces.tall
-    const tray = shown ? { color: player, reach: CLOCK_REACH } : null
-    if (shown !== this.clock.group.visible || this.pieces.clock?.color !== tray?.color) {
+    if (this.stage.exposing) return false
+    const shown = state !== null
+    const tall = this.stage.camera.aspect < 0.8
+    // on an upright screen the captured men stand before the players, clear of the clock
+    const tray = shown && !tall ? { color: player, reach: CLOCK_REACH } : null
+    const where = shown ? `${player}${tall}` : null
+    const moved = shown !== this.clock.group.visible || where !== this.clockFor
+    if (moved || this.pieces.clock?.color !== tray?.color || this.pieces.tall !== tall) {
       this.clock.group.visible = shown
+      if (shown) this.clock.place(player, tall)
+      this.clockFor = where
+      this.pieces.tall = tall
+      this.stage.frameAlso(shown ? this.clock.corners() : [])
       this.pieces.clock = tray
       // the men make room at once: the clock comes with a new game, not in the middle of one
       this.pieces.retray(performance.now(), false)
       this.stage.disturb()
     }
-    if (!shown) return
-    this.clock.place(player)
+    if (!shown) return moved
     const { changed, shadow } = this.clock.show(state)
     if (changed) this.stage.disturb(shadow)
+    return moved
   }
+  /** the player and the shape of the screen the clock stands for */
+  private clockFor: string | null = null
   topple(color: Color) {
     this.pieces.topple(color, performance.now())
   }
