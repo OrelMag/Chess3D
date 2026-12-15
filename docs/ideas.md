@@ -8,8 +8,7 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Play on from any move while looking back (S)
-2. Puzzles (M): starting from a position is in place now
+1. Puzzles (M): starting from a position is in place now
 
 ## Boards
 
@@ -50,7 +49,7 @@ Nothing is in progress. Suggested order:
 - [x] Every move named, from brilliant to missed win, with accuracy, a graph and key moments (`ffe673b`)
 - [x] Steadier mistake marks: a fixed depth from a cleared memory gives the same names every time (`ffe673b`)
 - [x] Start from a position, or load a PGN (`653be4d`)
-- [ ] Play on from any move while looking back (S): today only by taking back one move at a time
+- [x] Play on from any move while looking back, or from the better move a review found (`fc19168`)
 - [x] Opening names while you play (`ad8f7b8`)
 - [ ] Puzzles (M): from the free Lichess collection
 - [x] Two players on one device, with the board turning (`653be4d`)
