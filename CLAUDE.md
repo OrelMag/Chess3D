@@ -61,6 +61,7 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - No semicolons, single quotes, two spaces. Comments say why, in plain words.
 - The interface is plain HTML in `index.html` and one stylesheet. No framework.
 - Judge visual changes with renders from the player's seat, close up and from above. Unit tests do not cover looks.
+- Every change that visitors see, or that changes how the site is made, updates `README.md` in the same commit. Update this file when the map, commands, conventions or pitfalls change. `.claude/hooks/readme.mjs` refuses a commit that touches `src/`, `index.html`, `public/` or `tools/pieces/` without `README.md`; write "README: no change" in the message when there is truly nothing to say.
 - Add only models, textures and weights whose licence allows it, and credit them in `public/credits.html`. The project is GPL-3.0. Reference photographs stay out of the repository.
 
 ## Pitfalls
