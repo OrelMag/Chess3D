@@ -7,9 +7,10 @@
  * so ten minutes left reads ten to six. The minute hand lifts the flag over the last three minutes,
  * which the dial marks in red.
  *
- * Every change makes the picture gather its samples again, which keeps a slow graphics card busy for seconds.
- * So the hands turn in steps of two degrees, about every twenty seconds of a running clock,
- * and of half a degree in the last three minutes, while the flag rises.
+ * A slim red seconds hand ticks once a second on the clock that runs, so that it is plain that it runs:
+ * a minute hand turns only six degrees a minute, and a clock that showed nothing more looked stopped.
+ * Every tick makes the picture gather its samples again, so a timed game keeps the graphics card working;
+ * the minute hand and the flag move with the same ticks, which cost nothing more.
  */
 import {
   AdditiveBlending,
@@ -159,12 +160,13 @@ function hand(length: number, width: number, tail: number): ExtrudeGeometry {
 }
 
 interface Dial {
+  second: Mesh
   minute: Mesh
   hour: Mesh
   flag: Group
   button: Group
-  /** shown angles, in steps, so that the hands turn only when they have moved enough */
-  shown: string
+  /** the whole second shown, so that the hands turn only once a second */
+  shown: number
   /** button travel: 0 up, 1 pressed */
   press: number
   pressTo: number
@@ -238,8 +240,11 @@ export class Clock {
       rim.castShadow = true
       const hour = new Mesh(hand(DIAL * 0.55, 3 * MM, 3 * MM), steel)
       const minute = new Mesh(hand(DIAL * 0.86, 2.2 * MM, 5 * MM), steel)
+      // over the others, with a long tail that balances it, as on a watch
+      const second = new Mesh(hand(DIAL * 0.92, 1.1 * MM, 8 * MM), red)
       hour.position.z = 0.6 * MM
       minute.position.z = 1.2 * MM
+      second.position.z = 1.8 * MM
       const hub = new Mesh(new CylinderGeometry(1.4 * MM, 1.4 * MM, 1.2 * MM, 16), brass)
       hub.rotation.x = Math.PI / 2
       hub.position.z = 2 * MM
@@ -267,7 +272,7 @@ export class Clock {
       dome.rotation.x = Math.PI / 2
       dome.position.z = 4.2 * MM - sphere
       dome.renderOrder = 1
-      face.add(disc, flange, rim, hour, minute, hub, flag, dome)
+      face.add(disc, flange, rim, hour, minute, second, hub, flag, dome)
       this.group.add(face)
 
       // a plunger: a steel shaft through a brass collar, with a black cap
@@ -300,7 +305,7 @@ export class Clock {
       setter.position.set(back - 2 * MM, PLINTH + BEVEL + TALL * 0.76, z)
       for (const m of [key, grip, setter]) m.castShadow = true
       this.group.add(key, grip, setter)
-      return { minute, hour, flag, button, shown: '', press: 1, pressTo: 1 }
+      return { second, minute, hour, flag, button, shown: NaN, press: 1, pressTo: 1 }
     }
     this.ends = [make(APART), make(-APART)]
     this.dials = { w: this.ends[0], b: this.ends[1] }
@@ -323,7 +328,7 @@ export class Clock {
     // the dial at +z is at White's end on White's side, and at Black's end on the other
     const [plus, minus] = this.ends
     this.dials = player === 'w' ? { w: plus, b: minus } : { w: minus, b: plus }
-    for (const d of this.ends) d.shown = ''
+    for (const d of this.ends) d.shown = NaN
   }
 
   /** The corners of the space the clock takes, for the camera to keep it in the picture. */
@@ -340,21 +345,17 @@ export class Clock {
     let shadow = false
     for (const c of ['w', 'b'] as const) {
       const d = this.dials[c]
-      const left = Math.max(0, state.left[c]) / 60_000
-      // the flag falls at six o'clock: the time shown is six less the minutes left
-      const shownMinutes = 360 - left
-      // a turn of the minute hand in steps: 180 of two degrees, or 720 of half a degree at the end
-      const steps = left < 3 ? 720 : 180
-      const minute = Math.round(((shownMinutes % 60) / 60) * steps) / steps
-      // the hour hand moves with the minute hand, a twelfth as far
-      const hour = (Math.floor(shownMinutes / 60) + minute) / 12
-      // the minute hand meets the flag over the last three minutes and lets it go at twelve
-      const lift = left > 0 && left < 3 ? Math.round((1 - left / 3) * 12) / 12 : 0
-      const key = `${minute}:${hour}:${lift}`
-      if (key !== d.shown) {
-        d.shown = key
-        d.minute.rotation.z = -minute * Math.PI * 2
-        d.hour.rotation.z = -hour * Math.PI * 2
+      // whole seconds left, as the screen counts them
+      const left = Math.ceil(Math.max(0, state.left[c]) / 1000)
+      // the flag falls at six o'clock: the time shown is six hours less the time left
+      const shown = 6 * 3600 - left
+      if (shown !== d.shown) {
+        d.shown = shown
+        // the minute hand meets the flag over the last three minutes and lets it go at twelve
+        const lift = left > 0 && left < 180 ? 1 - left / 180 : 0
+        d.second.rotation.z = -((shown % 60) / 60) * Math.PI * 2
+        d.minute.rotation.z = -((shown % 3600) / 3600) * Math.PI * 2
+        d.hour.rotation.z = -((shown % 43200) / 43200) * Math.PI * 2
         // swung up to the right by the hand coming from eleven, until it slips off at twelve and drops
         d.flag.rotation.z = lift * 1.3
         changed = true
