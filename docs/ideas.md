@@ -27,14 +27,15 @@ Nothing is in progress. Suggested order:
 
 - [x] More woods: maple, walnut, padauk (`097c134`)
 - [x] Classic red stain (`097c134`)
-- [ ] Weathered ivory look, red and white (M): new material without wood grain
+- [ ] Weathered ivory look, red and white, for the turned sets (M): the Lewis men have one from their photographs (`src/scene/ivory.ts`); the others would need it without a picture
 - [x] Second design: Dubrovnik 1950 (`3f9e5cf`)
 - [x] Staunton knight: jugular groove down the neck, breast carved in two muscles (`36aabd4`)
 - [ ] Soviet club set (L)
 - [ ] French Régence set (L)
 - [ ] English St George set (L): mostly turned, so the easiest of the three
-- [x] Lewis chessmen: figures carved all over, seated kings, queens and bishops, warders for rooks (`fb46b80`)
+- [x] Lewis chessmen: figures carved all over, seated kings, queens and bishops, warders for rooks (`fb46b80`); since remade from the British Museum's scans, each wearing the photograph of its original, CC BY-NC-SA 4.0 (`2b1f5af`)
 - [x] Pieces to take away: STL for 3D printing, glTF for Blender (`5828da5`)
+- [ ] Lewis men for Blender with their photographs (S): the glTF download colours them in the woods, which do not apply to them
 
 ## Backgrounds
 
