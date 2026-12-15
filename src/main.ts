@@ -600,6 +600,8 @@ function sync() {
   button('draw').disabled = !started || !!game.result || game.ply < 1
   button('hint').disabled = !started || !game.playersTurn || viewed !== null
   button('back').disabled = !started || !game.canTakeBack
+  button('play-on').hidden = !started || viewed === null || !game.canRewind
+  button('play-on').textContent = improving ? 'Play on from the better move' : 'Play on from here'
   button('resign').disabled = !started || !!game.result || game.ply < 1
   $<HTMLInputElement>('typed-move').disabled = !started || !game.playersTurn || viewed !== null
   refreshMarks()
@@ -738,20 +740,34 @@ dialog('new-game').addEventListener('close', () => {
 
 button('new').onclick = openNewGame
 button('hint').onclick = () => void hint()
-button('back').onclick = () => {
+/** Changes the moves of the game, by taking back or playing on from an earlier one, and lets play go on from there. */
+function rewrite(change: () => void) {
   thinking?.abort()
   thinking = null
   despair = { w: 0, b: 0 }
   stuck = false
   present()
   forgetReview()
-  game.takeBack()
+  change()
+  // a paused game stays paused, with its clocks stopped
+  if (paused) game.pause()
   announced = null
   say(null)
   table.arrange(game.chess, !game.ply)
   sync()
   turnBoard()
   void reply()
+}
+button('back').onclick = () => rewrite(() => game.takeBack())
+button('play-on').onclick = () => {
+  const ply = viewed
+  if (ply === null || !game.canRewind) return
+  const fault = improving ? faultAt(ply) : undefined
+  rewrite(() => {
+    // with the better move on the board, play goes on from the better move
+    game.rewind(fault ? ply - 1 : ply)
+    if (fault) game.play(fault.better.uci)
+  })
 }
 button('resign').onclick = () => {
   game.finish({ winner: other(game.settings.local ? game.turn : game.settings.player), reason: 'resignation' })

@@ -170,22 +170,40 @@ export class Game {
   /** Takes back to the player's previous decision, or one move when two people play. */
   takeBack(): number {
     const mine = this.settings.player
+    let to = this.ply
+    do to--
+    while (to > 0 && !this.settings.local && this.turnAt(to) !== mine)
+    return this.rewind(Math.max(0, to))
+  }
+  get canTakeBack(): boolean {
+    const first = this.settings.local || this.settings.player === this.first ? 0 : 1
+    return this.ply > first && this.canRewind
+  }
+  /** a fallen flag stays down: there is no time left to play on with */
+  get canRewind(): boolean {
+    return !(this.clock && this.result?.reason === 'time')
+  }
+  /** the side to move after `ply` half-moves */
+  private turnAt(ply: number): Color {
+    return ply % 2 === 0 ? this.first : other(this.first)
+  }
+
+  /** Goes back to the position after `ply` half-moves, to play on from there. The clocks keep the time they show. */
+  rewind(ply: number): number {
     let undone = 0
     this.result = null
     // from here on it is a different game from the one on record
     if (this.settings.record) this.settings = { ...this.settings, record: undefined }
-    do {
-      if (!this.chess.undo()) break
+    while (this.ply > Math.max(0, ply) && this.chess.undo()) {
       this.made.pop()
       undone++
-    } while (!this.settings.local && this.turn !== mine)
-    if (this.since !== null) this.since = this.now()
+    }
+    // moves the game was loaded with and that are gone now no longer hold back the clocks
+    if ((this.settings.given ?? 0) > this.ply) this.settings = { ...this.settings, given: this.ply }
+    // the clocks run again from now, unless too few moves are left for them to have started
+    this.since = null
+    this.resume()
     return undone
-  }
-  get canTakeBack(): boolean {
-    const first = this.settings.local || this.settings.player === this.first ? 0 : 1
-    // a fallen flag stays down: there is no time left to play on with
-    return this.ply > first && !(this.clock && this.result?.reason === 'time')
   }
 
   pgn(): string {

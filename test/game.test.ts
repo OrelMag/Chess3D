@@ -34,6 +34,47 @@ describe('game', () => {
     run(b, 'e2e4')
     expect(b.canTakeBack).toBe(false)
   })
+  it('plays on from an earlier move, also after the game ended', () => {
+    const g = new Game(base)
+    run(g, 'f2f3 e7e5 g2g4 d8h4')
+    expect(g.rewind(1)).toBe(3)
+    expect(g.result).toBeNull()
+    expect(g.turn).toBe('b')
+    expect(g.history.map((m) => m.lan)).toEqual(['f2f3'])
+    g.play('d7d5')
+    expect(g.ply).toBe(2)
+    expect(g.rewind(0)).toBe(2)
+    expect(g.rewind(0)).toBe(0)
+  })
+  it('plays on from a loaded game as a game of its own', () => {
+    const g = Game.load({ ...base, local: true, time: { minutes: 1, increment: 0 } }, {
+      moves: ['e2e4', 'e7e5', 'g1f3', 'b8c6'],
+      result: { winner: 'w', reason: 'resignation' },
+      record: { White: 'Anderssen' },
+    })
+    g.rewind(1)
+    expect(g.settings.record).toBeUndefined()
+    expect(g.settings.given).toBe(1)
+    expect(g.result).toBeNull()
+  })
+  it('does not play on once a flag has fallen', () => {
+    let t = 0
+    const g = new Game({ ...base, time: { minutes: 1, increment: 0 } }, () => t)
+    run(g, 'e2e4 e7e5 g1f3')
+    t += 61_000
+    g.tick()
+    expect(g.canRewind).toBe(false)
+    expect(new Game(base).canRewind).toBe(true)
+  })
+  it('stops the clocks when play goes back to before they started', () => {
+    let t = 0
+    const g = new Game({ ...base, time: { minutes: 1, increment: 0 } }, () => t)
+    run(g, 'e2e4 e7e5 g1f3')
+    g.rewind(1)
+    t += 30_000
+    g.tick()
+    expect(g.clock).toEqual({ w: 60_000, b: 60_000 })
+  })
   it('runs the clock after both have moved, adds the increment and flags', () => {
     let t = 0
     const g = new Game({ ...base, time: { minutes: 1, increment: 2 } }, () => t)

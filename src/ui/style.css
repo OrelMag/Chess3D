@@ -634,7 +634,7 @@ a {
     left: max(16px, env(safe-area-inset-left));
     width: auto;
   }
-  .past #panel > :not(#steps, #evaluation, #advice, #reviewing) {
+  .past #panel > :not(#steps, #play-on, #evaluation, #advice, #reviewing) {
     display: none;
   }
   #panel-toggle {

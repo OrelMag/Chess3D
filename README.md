@@ -9,7 +9,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
 - A thin line outlines the squares of the last move. It can be turned off in Settings.
 - The opening is named as you play, whatever the order of the moves.
-- Step back through the moves on the board, even during a game.
+- Step back through the moves on the board, even during a game, and play on from any of them: a new line, or the better move a review found. The clocks keep the time they show.
 - When it is over, have it reviewed. Every move is named (brilliant, great, best, excellent, good, book, inaccuracy, mistake, blunder or missed win), with its sign in the move list and beside the piece on the board. Mistakes come with the better move, and Maia says how many players of your level would have done the same.
 - The Analysis report gives each side's accuracy, a graph of the winning chances, the key moments of the game and a count of each kind of move. On a computer a review of a 40-move game takes about a minute, and the same game always gets the same names. A phone takes longer.
 - Two players on one device: the board turns to whoever is to move.
