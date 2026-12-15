@@ -8,16 +8,18 @@ Effort: **S** up to a few hours, **M** about a day, **L** several days.
 
 Nothing is in progress. Suggested order:
 
-1. Pale oak board, coordinates on or off, plain warm grey (S each)
+1. Table surfaces (S to M): the plain colours already lay a seamless ground, so a texture can take its place
+2. Green and cream roll-up tournament board (M): the matt lacquer and plain border are a start
+3. Weathered ivory look (M)
 
 ## Boards
 
 - [x] Board woods: rosewood, mahogany, black and maple, beside the walnut (`097c134`)
-- [ ] Pale oak board (S)
-- [ ] Coordinates on or off (S)
+- [x] Pale oak board (`1fd6266`)
+- [x] Coordinates on or off (`1fd6266`)
 - [x] Last move as a thin outline, and a setting to hide it (`2929fbf`)
-- [ ] Plain or inlaid border (S)
-- [ ] Matt or glossy lacquer (S)
+- [x] Plain or inlaid border (`1fd6266`)
+- [x] Matt or glossy lacquer (`1fd6266`)
 - [ ] Green and cream roll-up tournament board (M): needs a thin, matt, flat board
 - [ ] Marble or leather board (M): new material, and wooden pieces may look odd on it
 
@@ -36,7 +38,7 @@ Nothing is in progress. Suggested order:
 ## Backgrounds
 
 - [x] Plain colours: burgundy, slate (`097c134`)
-- [ ] Plain warm grey (S)
+- [x] Plain warm grey (`9d7f9e5`)
 - [ ] Table surfaces: dark oak, green baize, linen, stone (S to M): CC0 textures, about 1 MB each
 - [x] Evening room with lamplight (`a7c57f1`)
 - [ ] More rooms: library, café, garden (M each): each brings its own light, see `src/scene/rooms.ts`
