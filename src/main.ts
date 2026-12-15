@@ -644,8 +644,9 @@ function mindOf(who: Color): string {
   return state
 }
 const needsMaia = () => {
-  const { watch, local, elo, playerElo } = game.settings
-  return !local && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
+  const { watch, local, elo, playerElo, puzzle } = game.settings
+  // a puzzle's opponent plays from its line
+  return !local && !puzzle && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
 }
 /** Says why Maia is missing and offers another try. */
 function showMaia() {
