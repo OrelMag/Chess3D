@@ -38,6 +38,14 @@ export const DESIGNS = {
     size: sizes({ p: [16.4, 46.9], r: [18.4, 52], n: [18.4, 65.8], b: [18, 73.8], q: [20, 84.9], k: [21, 95] }),
     crown: { r: 13.4 * MM, h: 80.8 * MM },
   },
+  lewis: {
+    name: 'Lewis',
+    file: 'lewis.glb',
+    // the bases are oblong: r is half their mean width
+    size: sizes({ p: [12.8, 46.4], r: [15.8, 74.2], n: [16.2, 77.2], b: [19, 83.8], q: [19, 80.5], k: [19, 84.1] }),
+    // a seated king falls on the top of his throne's back, not on his crown
+    crown: { r: 17 * MM, h: 58 * MM },
+  },
 } satisfies Record<string, Design>
 export type DesignName = keyof typeof DESIGNS
 export const isDesign = (s: string): s is DesignName => Object.hasOwn(DESIGNS, s)

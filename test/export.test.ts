@@ -44,7 +44,7 @@ function faults(index: Uint32Array) {
 }
 
 describe('pieces for printing', () => {
-  for (const file of ['staunton.glb', 'dubrovnik.glb'])
+  for (const file of ['staunton.glb', 'dubrovnik.glb', 'lewis.glb'])
     it(`closes every piece of ${file}`, async () => {
       const all = await pieces(file)
       expect(all.map((p) => p.name).sort()).toEqual(['B', 'K', 'N', 'P', 'Q', 'R'])

@@ -33,6 +33,7 @@ Nothing is in progress. Suggested order:
 - [ ] Soviet club set (L)
 - [ ] French Régence set (L)
 - [ ] English St George set (L): mostly turned, so the easiest of the three
+- [ ] Lewis chessmen (L): figures carved all over, seated kings, queens and bishops, warders for rooks
 - [x] Pieces to take away: STL for 3D printing, glTF for Blender (`5828da5`)
 
 ## Backgrounds

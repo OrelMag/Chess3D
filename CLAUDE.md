@@ -44,7 +44,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS`. A `BoardLook` (woods, border, coordinates, lacquer) is painted into one canvas, redrawn only when a painted part changes |
 | `src/offline/sw.js` | The service worker for installing and offline play. `vite.config.ts` writes it into the build with the build's files |
 | `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |
-| `tools/pieces` | Python sculpting of `public/models/staunton.glb` |
+| `tools/pieces` | Python sculpting of the sets in `public/models` (`lewis.py` for the Lewis figures) |
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
 | `tools/puzzles` | Choosing the puzzles from a sample of the Lichess database |
 | `tools/icons.mjs` | Draws the app icons in `public/icons` |
@@ -63,7 +63,9 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - `profiles.py` holds turned profiles in **photo pixels**: the king is 576 px and 95 mm tall. `MM` converts. Heights come from the outline (where camera height does not shift them), not the near rim. If a height changes, update `DESIGNS` in `src/scene/layout.ts`.
 - `knight.py` is traced at five units per photo pixel, y down, nose to the left.
 - `build.py` carves with signed distance fields. In its space +x faces the piece's own player and z runs across the board; the output swaps the two.
-- `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb` and `dubrovnik.glb`: run the full build (`--dubrovnik` for the second), then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.
+- `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb`, `dubrovnik.glb` and `lewis.glb`: run the full build (`--dubrovnik` or `--lewis` for the others), then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.
+- `lewis.py` sculpts every Lewis man whole as a distance field in millimetres. Each figure looks towards -x, as the knight's nose does, so that it faces the other side. Its `BOX` must hold the whole figure: a part cut off by the box leaves a hole in the mesh.
+- Render pieces for review with `blender -b -P tools/pieces/preview.py -- in.glb out.png PIECES AZIMUTHS` (Blender is not on PATH: `C:/Program Files/Blender Foundation/Blender 5.2/blender.exe`). Azimuth 180 shows a figure's face.
 - Wear (`woodWear` in `wood.ts`) changes colour only, never shape or polish. Edge wear is 0.5 on a flat surface.
 - `dubrovnik.py` holds the whole second set in millimetres. Its knight must stay our own sculpt: do not trace the 1950 one.
 - `COLOR_0` carries ambient occlusion (r), edge wear (g) and finials in the other side's wood (b). The wood shader needs all three.

@@ -1,4 +1,4 @@
-"""Build public/models/staunton.glb:  python tools/pieces/build.py [PIECES] [--fast] [--dubrovnik]"""
+"""Build public/models/staunton.glb:  python tools/pieces/build.py [PIECES] [--fast] [--dubrovnik | --lewis]"""
 import pathlib
 import sys
 
@@ -8,6 +8,7 @@ from skimage.measure import marching_cubes
 
 import dubrovnik
 import knight
+import lewis
 import profiles
 from glb import write_glb
 from profiles import KNIGHT_SEAT, MM
@@ -16,6 +17,7 @@ from sdf import Grid, extrude, poly_sdf, smax, smin
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models"
 FAST = "--fast" in sys.argv
 DUBROVNIK = "--dubrovnik" in sys.argv
+LEWIS = "--lewis" in sys.argv
 SEGMENTS = 112
 # height (profile px) above which a piece is carved, and its triangle budget
 CARVED = {"R": (270, 14000), "N": (None, 72000), "B": (254, 16000), "Q": (360, 18000), "K": (523, 8000)}
@@ -131,7 +133,17 @@ def carved_mesh(F, g, budget, above):
     return v, n, t
 
 
+def figure(piece):
+    """A Lewis man: carved all over, so the whole of him is one sculpted field."""
+    lo, hi, budget = lewis.BOX[piece]
+    g = Grid(lo, hi, 0.3 if FAST else 0.17)
+    F = lewis.field(piece, *g.axes)
+    return g, F, [carved_mesh(F, g, budget, None)]
+
+
 def build(piece):
+    if LEWIS:
+        return finish(piece, *figure(piece))
     p = outline(piece)
     R, top = p[:, 0].max() + 0.8, p[:, 1].max() + 0.8
     if piece == "K":
@@ -158,6 +170,10 @@ def build(piece):
             fine = Grid([-r, cut[0] - 0.5, -r], [r, top, r], 0.14 if FAST else 0.09)
             Ff = carve(piece, turned_field(piece, fine), fine)
             parts.append(carved_mesh(Ff, fine, cut[1], cut[0]))
+    return finish(piece, g, F, parts)
+
+
+def finish(piece, g, F, parts):
     V, N, T, base = [], [], [], 0
     for v, n, t in parts:
         V.append(v), N.append(n), T.append(t + base)
@@ -177,6 +193,6 @@ def build(piece):
 if __name__ == "__main__":
     want = next((a for a in sys.argv[1:] if not a.startswith("-")), "PNBRQK")
     OUT.mkdir(parents=True, exist_ok=True)
-    name = ("dubrovnik.glb" if DUBROVNIK else "staunton.glb") if want == "PNBRQK" and not FAST else f"_{want}.glb"
+    name = ("lewis.glb" if LEWIS else "dubrovnik.glb" if DUBROVNIK else "staunton.glb") if want == "PNBRQK" and not FAST else f"_{want}.glb"
     write_glb(OUT / name, {k: build(k) for k in want})
     print("wrote", OUT / name, (OUT / name).stat().st_size // 1024, "KB")

@@ -147,6 +147,15 @@ await p.reload(); await p.waitForFunction(() => window.staunton)
 assert.equal(await p.evaluate(() => staunton.table.pieces.design.name), 'Dubrovnik')
 step('the other set')
 
+// the Lewis men are figures on oblong bases: a click on the body of one still picks it up
+await p.evaluate(() => staunton.begin({ elo: 2650, playerElo: 2600, player: 'w', time: null }))
+await p.click('#settings-open'); await p.check('input[value=lewis]'); await p.keyboard.press('Escape')
+await p.waitForFunction(() => staunton.table.pieces.design.name === 'Lewis')
+await p.waitForTimeout(1500)
+await click('g1', 1.2); await click('f3')
+assert.equal(await p.evaluate(() => staunton.game().history[0]?.san), 'Nf3')
+step('the Lewis set')
+
 // playing Black: the opponent opens
 await p.evaluate(() => staunton.begin({ elo: 2650, playerElo: 2600, player: 'b', time: null }))
 await until(1)
