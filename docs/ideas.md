@@ -46,7 +46,8 @@ Nothing is in progress. Suggested order:
 - [x] Step back through the moves (`4fcf80f`)
 - [x] Review after the game, with Maia saying who else plays the mistake (`4fcf80f`)
 - [x] Keep a finished game and its review after a reload (`653be4d`)
-- [ ] Steadier mistake marks (S): a borderline move can change between "?" and "??", because thinking time per move is capped
+- [x] Every move named, from brilliant to missed win, with accuracy, a graph and key moments (`ffe673b`)
+- [x] Steadier mistake marks: a fixed depth from a cleared memory gives the same names every time (`ffe673b`)
 - [x] Start from a position, or load a PGN (`653be4d`)
 - [ ] Play on from any move while looking back (S): today only by taking back one move at a time
 - [x] Opening names while you play (`ad8f7b8`)
