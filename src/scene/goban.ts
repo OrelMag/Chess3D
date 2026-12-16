@@ -28,7 +28,6 @@ import {
   Vector2,
   Vector3,
   SplineCurve,
-  Euler,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { MM } from './layout'
@@ -322,35 +321,171 @@ function turned(outline: [number, number][], sharp = false): LatheGeometry {
   g.computeVertexNormals()
   return g
 }
-/** The stones heaped in a bowl, in its own frame: the top layer is all that shows. */
-function heap(seed: number): Matrix4[] {
-  const rnd = randoms(seed)
-  const out: Matrix4[] = []
-  for (let i = 0; i < 46; i++) {
-    const r = Math.sqrt(rnd()) * 47 * MM
-    const a = rnd() * Math.PI * 2
-    const tilt = new Euler((rnd() - 0.5) * 0.9, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.9, 'YXZ')
-    // lower towards the wall, where the heap slumps
-    const y = BOWL_FULL - (r / (47 * MM)) ** 2 * 6 * MM + (rnd() - 0.5) * 5 * MM
-    out.push(new Matrix4().compose(new Vector3(Math.cos(a) * r, y, Math.sin(a) * r), new Quaternion().setFromEuler(tilt), new Vector3(1, 1, 1)))
+/**
+ * Stones let fall one at a time into a turned dish, each coming to rest on what is under it: a height field in
+ * millimetres, which a fallen stone raises by its upper face. Each stone tries a few places and settles in the lowest,
+ * as stones run into the hollows, and leans with the surface it lies on. Nothing passes through anything.
+ * The n-th stone depends only on those before it, so a lid gains stones without the earlier ones moving.
+ */
+class Pile {
+  private static CELL = 1
+  private static HALF = 64
+  private field: Float32Array
+  private rnd: () => number
+  readonly placed: Matrix4[] = []
+  private readonly size: number
+  constructor(
+    floor: (r: number) => number,
+    /** how far from the middle a stone's centre may fall */
+    private reach: number,
+    seed: number,
+    private stone: { d: number; h: number },
+  ) {
+    this.size = Pile.HALF * 2 + 1
+    this.field = new Float32Array(this.size * this.size)
+    for (let j = 0; j < this.size; j++)
+      for (let i = 0; i < this.size; i++) this.field[j * this.size + i] = floor(Math.hypot(i - Pile.HALF, j - Pile.HALF) * Pile.CELL)
+    this.rnd = randoms(seed)
   }
+  /** the height of a stone's lower face above its lowest point, `rho` mm from its axis, and of its upper face below its top */
+  private face(rho: number) {
+    const { d, h } = this.stone
+    const e = 2
+    const ri = d / 2 - e
+    const hi = h / 2 - e
+    const R = (ri * ri + hi * hi) / (2 * hi) + e
+    return rho >= d / 2 ? h / 2 : Math.min(h / 2, R - Math.sqrt(Math.max(0, R * R - rho * rho)))
+  }
+  /** Where a stone falling at (x, z) comes to rest: the height of its lowest point and its lean. */
+  private rest(x: number, z: number) {
+    const r = this.stone.d / 2
+    const { size, field } = this
+    const at = (u: number, v: number) => field[Math.round(v + Pile.HALF) * size + Math.round(u + Pile.HALF)]
+    // the lean of what lies under it: a plane through the surface beneath the whole stone, kept to what a stone lies at
+    let su = 0
+    let sv = 0
+    let uu = 0
+    let vv = 0
+    let mean = 0
+    let n = 0
+    for (let v = -r; v <= r; v += Pile.CELL)
+      for (let u = -r; u <= r; u += Pile.CELL)
+        if (u * u + v * v <= r * r) {
+          mean += at(x + u, z + v)
+          n++
+        }
+    mean /= n
+    for (let v = -r; v <= r; v += Pile.CELL)
+      for (let u = -r; u <= r; u += Pile.CELL)
+        if (u * u + v * v <= r * r) {
+          const f = at(x + u, z + v) - mean
+          su += f * u
+          sv += f * v
+          uu += u * u
+          vv += v * v
+        }
+    const limit = 0.4
+    const sx = Math.max(-limit, Math.min(limit, su / uu))
+    const sz = Math.max(-limit, Math.min(limit, sv / vv))
+    let y = -Infinity
+    for (let v = -r; v <= r; v += Pile.CELL)
+      for (let u = -r; u <= r; u += Pile.CELL) {
+        const rho = Math.hypot(u, v)
+        if (rho > r) continue
+        y = Math.max(y, at(x + u, z + v) - this.face(rho) - sx * u - sz * v)
+      }
+    return { y, sx, sz }
+  }
+  /** Lets the next stone fall: it lands at the lowest of a few places, then slides down into the hollow beside it. */
+  drop(tries = 14) {
+    const rnd = this.rnd
+    // a stone settles where it lies lowest and flattest
+    const cost = (p: { y: number; sx: number; sz: number }) => p.y + 2 * Math.hypot(p.sx, p.sz)
+    const reach2 = this.reach * this.reach
+    let best: { x: number; z: number; y: number; sx: number; sz: number } | null = null
+    for (let t = 0; t < tries; t++) {
+      const rr = Math.sqrt(rnd()) * this.reach
+      const a = rnd() * Math.PI * 2
+      const x = Math.cos(a) * rr
+      const z = Math.sin(a) * rr
+      const p = this.rest(x, z)
+      if (!best || cost(p) < cost(best)) best = { x, z, ...p }
+    }
+    for (const step of [3, 1.5, 0.75])
+      for (let moved = true, n = 0; moved && n < 8; n++) {
+        moved = false
+        for (let k = 0; k < 8; k++) {
+          const a = (k * Math.PI) / 4
+          const x = best!.x + Math.cos(a) * step
+          const z = best!.z + Math.sin(a) * step
+          if (x * x + z * z > reach2) continue
+          const p = this.rest(x, z)
+          if (cost(p) < cost(best!) - 0.01) {
+            best = { x, z, ...p }
+            moved = true
+          }
+        }
+      }
+    const { x, z, y, sx, sz } = best!
+    const r = this.stone.d / 2
+    const { size, field } = this
+    for (let v = -r; v <= r; v += Pile.CELL)
+      for (let u = -r; u <= r; u += Pile.CELL) {
+        const rho = Math.hypot(u, v)
+        if (rho > r) continue
+        const i = Math.round(v + z + Pile.HALF) * size + Math.round(u + x + Pile.HALF)
+        field[i] = Math.max(field[i], y + this.stone.h - this.face(rho) + sx * u + sz * v)
+      }
+    const up = new Vector3(-sx, 1, -sz).normalize()
+    const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), up).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rnd() * Math.PI * 2))
+    // the stone's own origin is the middle of its lower face, which the lean carries with it
+    this.placed.push(new Matrix4().compose(new Vector3(x * MM, y * MM, z * MM), q, new Vector3(1, 1, 1)))
+  }
+  /** the mean height of the top of the pile within `r` mm of the middle */
+  top(r: number) {
+    let sum = 0
+    let n = 0
+    for (let j = 0; j < this.size; j++)
+      for (let i = 0; i < this.size; i++)
+        if (Math.hypot(i - Pile.HALF, j - Pile.HALF) < r) {
+          sum += this.field[j * this.size + i]
+          n++
+        }
+    return sum / n
+  }
+}
+
+/** stones in a bowl: enough layers that no wood shows between them */
+const IN_BOWL = 70
+/** stones taken that are laid in a lid; more than this would not fit */
+const TAKEN_SHOWN = 160
+/** The stones heaped in a bowl, in its own frame, their top at about BOWL_FULL. */
+const heaps = new Map<string, { stones: Matrix4[]; bed: number }>()
+function heap(c: 'b' | 'w') {
+  const kept = heaps.get(c)
+  if (kept) return kept
+  // they fall onto a low mound of stone colour, which hides beneath them, so the heap rises to the middle as a real one does
+  const pile = new Pile((r) => (r < 50 ? mound(r) : 1000), 50 - 7, c === 'b' ? 3 : 4, { d: STONE[c].d / MM, h: STONE[c].h / MM })
+  for (let i = 0; i < IN_BOWL; i++) pile.drop()
+  const bed = BOWL_FULL - pile.top(40) * MM
+  const lift = new Matrix4().makeTranslation(0, bed, 0)
+  const out = { stones: pile.placed.map((m) => new Matrix4().multiplyMatrices(lift, m)), bed }
+  heaps.set(c, out)
   return out
 }
-/** The n-th stone taken, lying in the upturned lid, in the lid's frame: rings outwards, then a layer on top. */
-function inLid(n: number, seed: number): Matrix4 {
-  const per = 26
-  const layer = Math.floor(n / per)
-  const i = n % per
-  const rnd = randoms(seed + n * 7919)
-  rnd()
-  const r = 41 * Math.sqrt((i + 0.5) / per) + (rnd() - 0.5) * 3
-  const a = i * 2.39996 + layer * 1.1 + rnd() * 0.3
-  const y = lidInside(r) + layer * 6 + 0.5
-  // the stone leans with the dish under it
-  const slope = Math.atan((17 * 2 * r) / (48 * 48))
-  const axis = new Vector3(-Math.sin(a), 0, Math.cos(a))
-  const q = new Quaternion().setFromAxisAngle(axis, -slope * (layer ? 0.5 : 1)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rnd() * 6.28))
-  return new Matrix4().compose(new Vector3(Math.cos(a) * r * MM, y * MM, Math.sin(a) * r * MM), q, new Vector3(1, 1, 1))
+/** the mound the heap lies on, in millimetres, so that a chink between stones shows stone colour, not wood */
+const BED_R = 50
+const mound = (r: number) => 10 * (1 - (Math.min(r, BED_R) / BED_R) ** 2)
+/** The stones taken, lying in an upturned lid, in its frame. Grown as more are taken; earlier ones stay where they lie. */
+const lids = new Map<string, Pile>()
+function inLid(c: 'b' | 'w', n: number): Matrix4[] {
+  let pile = lids.get(c)
+  if (!pile) {
+    pile = new Pile((r) => (r < 48 ? lidInside(r) : 1000), 48 - 9, c === 'b' ? 11 : 12, { d: STONE[c].d / MM, h: STONE[c].h / MM })
+    lids.set(c, pile)
+  }
+  while (pile.placed.length < n) pile.drop(8)
+  return pile.placed.slice(0, n)
 }
 
 interface Placed {
@@ -405,6 +540,8 @@ export class Goban {
   private bowls: Record<'b' | 'w', { bowl: Mesh; lid: Mesh }>
   /** the stones in the bowls and lids, black and white */
   private loose: Record<'b' | 'w', InstancedMesh>
+  /** the stone-coloured bed under each heap */
+  private beds: Record<'b' | 'w', Mesh>
   /** stones each side has taken, shown in their lid */
   private taken = { b: 0, w: 0 }
   /** the bowls stand before and behind the board on an upright screen, beside it otherwise */
@@ -514,7 +651,7 @@ export class Goban {
     }
     this.bowls = { b: { bowl: part(bowlShape), lid: part(lidShape) }, w: { bowl: part(bowlShape), lid: part(lidShape) } }
     const loose = (c: 'b' | 'w') => {
-      const i = new InstancedMesh(lens(STONE[c].d, STONE[c].h), this.stones[c].material, 46 + 200)
+      const i = new InstancedMesh(lens(STONE[c].d, STONE[c].h), this.stones[c].material, IN_BOWL + TAKEN_SHOWN)
       i.castShadow = i.receiveShadow = true
       i.frustumCulled = false
       i.count = 0
@@ -522,6 +659,16 @@ export class Goban {
       return i
     }
     this.loose = { b: loose('b'), w: loose('w') }
+    const bed = (colour: number) => {
+      const outline: [number, number][] = []
+      for (let i = 0; i <= 10; i++) outline.push([(BED_R * i) / 10, mound((BED_R * i) / 10)])
+      outline.push([BED_R, -8])
+      const disc = new Mesh(turned(outline.reverse(), true), new MeshPhysicalMaterial({ color: colour, roughness: 0.6 }))
+      disc.receiveShadow = true
+      this.group.add(disc)
+      return disc
+    }
+    this.beds = { b: bed(0x141414), w: bed(0xcfcabd) }
 
     this.ghost = new Mesh(lens(STONE.b.d, STONE.b.h), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }))
     this.ghost.visible = false
@@ -579,13 +726,17 @@ export class Goban {
       const mesh = this.loose[c]
       const bowl = this.bowls[c].bowl
       let k = 0
-      for (const s of heap(c === 'b' ? 3 : 4)) mesh.setMatrixAt(k++, m.multiplyMatrices(bowl.matrix.compose(bowl.position, bowl.quaternion, bowl.scale), s))
+      bowl.updateMatrix()
+      const { stones, bed } = heap(c)
+      for (const s of stones) mesh.setMatrixAt(k++, m.multiplyMatrices(bowl.matrix, s))
+      const disc = this.beds[c]
+      disc.position.copy(bowl.position).y += bed
+
       // the stones of this colour that the other side has taken lie in the other side's lid
       const other = c === 'b' ? 'w' : 'b'
       const lid = this.bowls[other].lid
       lid.updateMatrix()
-      const shown = Math.min(200, this.taken[other])
-      for (let i = 0; i < shown; i++) mesh.setMatrixAt(k++, m.multiplyMatrices(lid.matrix, inLid(i, c === 'b' ? 11 : 12)))
+      for (const s of inLid(c, Math.min(TAKEN_SHOWN, this.taken[other]))) mesh.setMatrixAt(k++, m.multiplyMatrices(lid.matrix, s))
       mesh.count = k
       mesh.instanceMatrix.needsUpdate = true
     }

@@ -68,6 +68,8 @@ Nothing is in progress. Suggested order:
 - [x] Bowls for the stones beside the board, with the stones taken in their lids (`1b45cbc`)
 - [x] Open an SGF file (`1b45cbc`)
 - [x] Handicap stones (`1b45cbc`)
+- [x] The computer playing itself at go, each side at its own rank, with Pause
+- [x] Stones in the bowls and lids that rest on one another, as real ones do
 
 ## Upkeep
 

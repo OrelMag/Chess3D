@@ -903,3 +903,6 @@ body:not(.go) .go-only {
 #go-section:not(.computer) #go-computer {
   display: none;
 }
+#go-rank-white[hidden] {
+  display: none;
+}

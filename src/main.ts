@@ -81,6 +81,8 @@ interface Preferences {
   goWho: string
   goColour: string
   goRank: string
+  /** White's rank when the computer plays both sides */
+  goRankW: string
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -96,7 +98,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -173,8 +175,14 @@ const keepGo = () => go && write('staunton.go', go.save())
 const STONE_NAME = { b: 'Black', w: 'White' } as const
 /** the colour at the near edge: Black sits where White sits at chess */
 const nearStone = (): Stone => (side === 'w' ? 'b' : 'w')
+/** the rank the computer plays a side at, or undefined when a person plays it */
+const rankFor = (g: Go, c: Stone) => g.settings.computer?.[c]
+/** the computer plays both sides, and the player watches */
+const watching = (g: Go) => !!(rankFor(g, 'b') && rankFor(g, 'w'))
 /** whether it is the computer's turn to play */
-const computerToPlay = (g: Go) => g.settings.computer?.colour === g.turn && !g.counting && !g.result
+const computerToPlay = (g: Go) => !!rankFor(g, g.turn) && !g.counting && !g.result
+/** a game the computer plays against itself, stopped for a while */
+let goPaused = false
 const stones: Stones = {
   touch: (p) => {
     if (!go || posing || go.result) return null
@@ -216,34 +224,39 @@ const computerName = (rank: string) => `Computer, ${rankName(rank)}`
 /** Lets the computer play, when it is its turn. */
 async function goReply() {
   const g = go
-  const c = g?.settings.computer
-  if (!g || !c || !computerToPlay(g)) return
+  if (!g || !computerToPlay(g) || (goPaused && watching(g))) return
+  const colour = g.turn
+  const rank = rankFor(g, colour)!
   const at = g.moves.length
   if (goThinking?.g === g && goThinking.at === at) return
   const mark = (goThinking = { g, at })
-  const still = () => go === g && g.moves.length === at && goThinking === mark && computerToPlay(g)
+  const still = () => go === g && g.moves.length === at && goThinking === mark && computerToPlay(g) && !(goPaused && watching(g))
   const began = performance.now()
   goFailed = null
   try {
-    const r = await goPlayer.think(g, c.rank)
+    const r = await goPlayer.think(g, rank)
     if (goPlayer.state === 'ready') say(null)
-    // a moment's thought, as a person takes
-    const wait = 400 + Math.random() * 800 - (performance.now() - began)
+    // a moment's thought, as a person takes; longer when both sides are the computer's, to be followed
+    const wait = (watching(g) ? 900 + Math.random() * 900 : 400 + Math.random() * 800) - (performance.now() - began)
     if (wait > 0) await new Promise((done) => setTimeout(done, wait))
     if (!still()) return
     // people resign a game that is lost beyond doubt, once it is well under way
     if (r.win < 0.02 && r.lead < -15 && at > (g.size * g.size) / 3) {
-      g.resign(c.colour)
-      say(`${STONE_NAME[c.colour]} resigns.`)
+      g.resign(colour)
+      say(`${STONE_NAME[colour]} resigns.`)
       showGo(false)
       return openPanel(true)
     }
     const move = chooseStone(g, r)
     g.play(move)
-    if (move !== 'pass') return showGo(true)
+    if (move !== 'pass') {
+      showGo(true)
+      return void goReply()
+    }
     if (!g.counting) {
-      say(`${STONE_NAME[c.colour]} passes.`)
-      return showGo(false)
+      say(`${STONE_NAME[colour]} passes.`)
+      showGo(false)
+      return void goReply()
     }
     await markDead(g)
   } catch (e) {
@@ -257,9 +270,11 @@ async function goReply() {
 /** When play stops in a game with the computer, it marks the stones it thinks dead, for the player to look over. */
 async function markDead(g: Go) {
   try {
-    const r = await goPlayer.think(g, g.settings.computer!.rank)
+    const r = await goPlayer.think(g, (rankFor(g, g.turn) ?? rankFor(g, otherStone(g.turn)))!)
     if (go !== g || !g.counting) return
     for (const p of deadStones(g, r)) g.dead.add(p)
+    // with nobody to look over the count, it stands
+    if (watching(g)) g.agree()
   } catch {
     if (go === g) say('The computer could not look over the board: tap the dead stones yourself.')
   }
@@ -282,7 +297,8 @@ function enterGo(g: Go, animate = true) {
   dressGo()
   table.goban.onland = () => clack()
   // the player's colour sits at the near edge: Black where White sits at chess
-  side = g.settings.computer?.colour === 'b' ? 'b' : 'w'
+  side = rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w'
+  goPaused = false
   say(null)
   if (animate) lookFrom(false)
   else {
@@ -361,9 +377,15 @@ function showGo(animate: boolean) {
       }),
     )
   }
+  const watched = watching(g)
+  // in a game the computer plays against itself, nobody passes or resigns for it
+  button('go-pass').hidden = button('go-resign').hidden = watched
   button('go-pass').disabled = g.counting || !!r
   button('go-back').disabled = !g.moves.length && !r
   button('go-resign').disabled = g.counting || !!r
+  button('go-pause').hidden = !watched
+  button('go-pause').disabled = g.counting || !!r
+  button('go-pause').textContent = goPaused ? 'Play on' : 'Pause'
   $('go-counting').hidden = !g.counting || !!r
   keepGo()
 }
@@ -1069,18 +1091,35 @@ function showGame() {
       ? 'Chinese rules: every stone on the board and every point it surrounds counts. No earlier position may come back. '
       : 'Japanese rules: points surrounded and stones taken count. ') + given
   $('go-section').classList.toggle('computer', chosen('go-who') === 'computer')
+  const watch = chosen('go-colour') === 'none'
+  $('go-rank-white').hidden = !watch
+  $('go-rank-label').textContent = watch ? 'Black’s rank' : 'Opponent’s rank'
   showGoFile()
   showSetup()
 }
-document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"]').forEach((i) => (i.onchange = showGame))
-/** The rank slider runs from 20 kyu at the left to 9 dan at the right. */
-const goRank = $<HTMLInputElement>('go-rank')
-const chosenRank = () => RANKS[RANKS.length - 1 - Number(goRank.value)]
-const showRank = () => {
-  $('go-rank-name').textContent = rankName(chosenRank())
-  goRank.setAttribute('aria-valuetext', rankName(chosenRank()))
+document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"]').forEach((i) => (i.onchange = showGame))
+/** A rank slider, from 20 kyu at the left to 9 dan at the right. */
+function rankSlider(id: string) {
+  const input = $<HTMLInputElement>(id)
+  const show = () => {
+    $(`${id}-name`).textContent = rankName(slider.rank)
+    input.setAttribute('aria-valuetext', rankName(slider.rank))
+  }
+  const slider = {
+    get rank() {
+      return RANKS[RANKS.length - 1 - Number(input.value)]
+    },
+    set rank(r: string) {
+      input.value = String(RANKS.length - 1 - Math.max(0, RANKS.indexOf(r)))
+      show()
+    },
+  }
+  input.oninput = show
+  return slider
 }
-goRank.oninput = showRank
+/** the computer's rank, or Black's when it plays both sides; and White's then */
+const goRank = rankSlider('go-rank')
+const goRankW = rankSlider('go-rank-w')
 $<HTMLSelectElement>('go-handicap').onchange = showGame
 
 /** the go game in the box, once a record that can be played is there */
@@ -1170,8 +1209,8 @@ function openNewGame() {
   $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
   for (const [name, value] of [['go-who', prefs.goWho], ['go-colour', prefs.goColour]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
-  goRank.value = String(RANKS.length - 1 - Math.max(0, RANKS.indexOf(prefs.goRank)))
-  showRank()
+  goRank.rank = prefs.goRank
+  goRankW.rank = prefs.goRankW
   showMode()
   showGame()
   button('new-cancel').hidden = !started && !go
@@ -1185,11 +1224,18 @@ dialog('new-game').addEventListener('close', () => {
   openPanel(false)
   if (chosen('game') === 'go') {
     const vsComputer = chosen('go-who') === 'computer'
-    Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: chosenRank() })
+    Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: goRank.rank, goRankW: goRankW.rank })
     savePrefs()
-    const colour = otherStone(chosen('go-colour') as Stone)
-    const computer = vsComputer ? { computer: { colour, rank: chosenRank() } } : {}
-    const names = (others?: { b?: string; w?: string }) => (vsComputer ? { names: { ...others, [colour]: computerName(chosenRank()) } } : {})
+    // the ranks the computer plays each side at: the side the player does not take, or both when the player watches
+    const you = chosen('go-colour')
+    const ranks: { b?: string; w?: string } = !vsComputer ? {} : you === 'none' ? { b: goRank.rank, w: goRankW.rank } : { [otherStone(you as Stone)]: goRank.rank }
+    const computer = vsComputer ? { computer: ranks } : {}
+    const names = (others?: { b?: string; w?: string }) => {
+      if (!vsComputer) return {}
+      const out = { ...others }
+      for (const c of ['b', 'w'] as const) if (ranks[c]) out[c] = computerName(ranks[c])
+      return { names: out }
+    }
     if (goFile) {
       const recorded = goFile.recorded
       enterGo(Go.restore({ ...goFile, settings: { ...goFile.settings, ...computer, ...names(goFile.settings.names) } }))
@@ -1614,20 +1660,26 @@ button('go-pass').onclick = () => {
   if (g.settings.computer) void markDead(g)
   else openPanel(true)
 }
+button('go-pause').onclick = () => {
+  if (!go || !watching(go)) return
+  goPaused = !goPaused
+  if (goPaused) goThinking = null
+  showGo(false)
+  goReply()
+}
 button('go-back').onclick = () => {
   if (!go?.undo()) return
   goThinking = null
-  // against the computer, back to the player's own turn
-  const c = go.settings.computer
-  while (c && go.turn === c.colour && go.moves.length && !go.counting) go.undo()
+  // a watched game stops to be looked at; against the computer, back to the player's own turn
+  if (watching(go)) goPaused = true
+  else while (computerToPlay(go) && go.moves.length) go.undo()
   say(null)
   showGo(false)
   goReply()
 }
 button('go-resign').onclick = () => {
   if (!go || go.result) return
-  const c = go.settings.computer
-  go.resign(c ? otherStone(c.colour) : go.turn)
+  go.resign(rankFor(go, go.turn) ? otherStone(go.turn) : go.turn)
   say(null)
   showGo(false)
   openPanel(true)

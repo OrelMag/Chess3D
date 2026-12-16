@@ -29,8 +29,8 @@ export interface GoSettings {
   handicap?: number
   /** the players' names, from a file */
   names?: { b?: string; w?: string }
-  /** the side the computer plays, and the rank of the people it plays like (as KataGo writes it: 5k, 2d) */
-  computer?: { colour: Stone; rank: string }
+  /** the sides the computer plays, each with the rank of the people it plays like (as KataGo writes it: 5k, 2d) */
+  computer?: { b?: string; w?: string }
 }
 export interface GoResult {
   winner: Stone
@@ -436,7 +436,9 @@ export class Go {
   }
   static restore(s: SavedGo): Go {
     if (!SIZES.includes(s.settings.size)) throw new Error(`No go board is ${s.settings.size} lines wide`)
-    const go = new Go(s.settings)
+    // games kept before the computer could play both sides named the one side it played
+    const old = s.settings.computer as { colour?: Stone; rank?: string } | undefined
+    const go = new Go(old?.colour ? { ...s.settings, computer: { [old.colour]: old.rank } } : s.settings)
     for (const m of s.moves) if (!go.play(m)) throw new Error(`The move ${m} is not legal here`)
     if (s.counting || s.result?.reason === 'points') {
       go.counting = true

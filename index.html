@@ -84,6 +84,7 @@
           <button id="go-pass">Pass</button>
           <button id="go-back">Take back</button>
           <button id="go-resign">Resign</button>
+          <button id="go-pause" hidden>Pause</button>
         </div>
         <div id="go-counting" class="tools go-only" hidden>
           <button id="go-resume">Resume play</button>
@@ -174,9 +175,14 @@
               <legend>You play</legend>
               <label><input type="radio" name="go-colour" value="b" checked /><span>Black</span></label>
               <label><input type="radio" name="go-colour" value="w" /><span>White</span></label>
+              <label><input type="radio" name="go-colour" value="none" /><span>Watch</span></label>
             </fieldset>
-            <label class="rank" for="go-rank">Opponent’s rank <output id="go-rank-name"></output></label>
+            <label class="rank" for="go-rank"><span id="go-rank-label">Opponent’s rank</span> <output id="go-rank-name"></output></label>
             <input id="go-rank" type="range" min="0" max="28" step="1" />
+            <div id="go-rank-white">
+              <label class="rank" for="go-rank-w">White’s rank <output id="go-rank-w-name"></output></label>
+              <input id="go-rank-w" type="range" min="0" max="28" step="1" />
+            </div>
             <p class="note">The computer plays as people of that rank play, from KataGo’s network trained on their games. It is downloaded once, about 27 MB.</p>
           </div>
           <details id="go-file">

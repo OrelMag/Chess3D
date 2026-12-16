@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Go, handicapKomi, handicapPoints, KOMI, readSgf, starPoints, type GoSize, type Scoring } from '../src/go'
+import { Go, handicapKomi, handicapPoints, KOMI, readSgf, starPoints, type GoSize, type SavedGo, type Scoring } from '../src/go'
 
 const game = (size: GoSize = 9, scoring: Scoring = 'area') => new Go({ size, scoring, komi: KOMI[scoring] })
 /** Plays a list of moves, failing on the first that is not legal. */
@@ -153,6 +153,13 @@ describe('go keeping', () => {
     expect(back.counting).toBe(true)
     expect([...back.dead]).toEqual([t.parse('B5')])
     expect(back.score().b.total).toBe(t.score().b.total)
+  })
+
+  it('reads a game kept when the computer played only one side', () => {
+    const kept = { settings: { size: 9, scoring: 'area', komi: 7.5, computer: { colour: 'w', rank: '5k' } }, moves: ['E5'], dead: [], counting: false, result: null }
+    const back = Go.restore(kept as unknown as SavedGo)
+    expect(back.settings.computer).toEqual({ w: '5k' })
+    expect(back.moves).toEqual(['E5'])
   })
 
   it('writes SGF with rows counted from the top', () => {
