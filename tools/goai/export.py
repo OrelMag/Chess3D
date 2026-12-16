@@ -10,12 +10,43 @@ ownership [1, 361] before tanh, all for the side to move.
 """
 import sys
 
+import pickle
+import types
+
 import torch
 
 sys.path.insert(0, sys.argv[1])
-from katago.train.load_model import load_model  # noqa: E402
+from katago.train import load_model as lm  # noqa: E402
+from katago.train.model_pytorch import Model  # noqa: E402
 
-model, _, _ = load_model(sys.argv[2], use_swa=False, device="cpu", pos_len=19, verbose=False)
+# The checkpoint keeps its training metrics in defaultdicts, which torch's safe loader refuses whatever it is told.
+# This unpickler admits only what weights and plain containers need, so nothing in the file can run code.
+ALLOWED = {
+    ("collections", "OrderedDict"), ("collections", "defaultdict"),
+    ("torch._utils", "_rebuild_tensor_v2"), ("torch._utils", "_rebuild_parameter"),
+    ("torch", "FloatStorage"), ("torch", "HalfStorage"), ("torch", "BFloat16Storage"), ("torch", "LongStorage"),
+    ("torch", "IntStorage"), ("torch", "BoolStorage"), ("torch", "DoubleStorage"), ("torch", "ByteStorage"),
+    ("torch", "float32"), ("torch", "float16"), ("torch", "bfloat16"), ("torch", "int64"),
+    ("builtins", "dict"), ("builtins", "list"), ("builtins", "set"), ("builtins", "tuple"),
+    ("builtins", "float"), ("builtins", "int"), ("builtins", "str"),
+}
+
+
+class Strict(pickle.Unpickler):
+    def find_class(self, module, name):
+        # the file was written with Python 2's name for the built-in types
+        if module == "__builtin__":
+            module = "builtins"
+        if (module, name) not in ALLOWED:
+            raise pickle.UnpicklingError(f"refusing {module}.{name}")
+        return super().find_class(module, name)
+
+
+strict = types.SimpleNamespace(Unpickler=Strict, load=pickle.load, __name__="strict")
+state = torch.load(sys.argv[2], map_location="cpu", pickle_module=strict, weights_only=False)
+model = Model(state["config"], 19)
+model.initialize()
+model.load_state_dict(lm.load_model_state_dict(state))
 model.eval()
 
 

@@ -254,9 +254,8 @@ async function markDead(g: Go) {
     const r = await goPlayer.think(g, g.settings.computer!.rank)
     if (go !== g || !g.counting) return
     for (const p of deadStones(g, r)) g.dead.add(p)
-    say('Both passed. The computer has taken off the stones it thinks dead: tap a group to change that, then press Done.')
   } catch {
-    // the player marks them alone
+    if (go === g) say('The computer could not look over the board: tap the dead stones yourself.')
   }
   showGo(false)
   openPanel(true)
@@ -333,7 +332,9 @@ function showGo(animate: boolean) {
       ? `${STONE_NAME[r.winner === 'b' ? 'w' : 'b']} resigned. ${STONE_NAME[r.winner]} wins.`
       : `${STONE_NAME[r.winner]} wins by ${points(r.margin!)}.`
     : g.counting
-      ? 'Both passed. Tap the dead stones to take them off, then press Done. Tap a group again to bring it back.'
+      ? g.settings.computer
+        ? 'Both passed. The computer has taken off the stones it thinks dead: tap a group to change that, then press Done.'
+        : 'Both passed. Tap the dead stones to take them off, then press Done. Tap a group again to bring it back.'
       : `Move ${g.moves.length + 1}.${passed ? ` ${STONE_NAME[g.turn === 'b' ? 'w' : 'b']} passed.` : ''} Stones taken: Black ${g.taken.b}, White ${g.taken.w}.`
   const count = $<HTMLTableElement>('go-count')
   count.hidden = !score
@@ -1731,7 +1732,7 @@ async function open() {
   side = seat()
   table.stage.view(side, 'seat', 0, false)
   sync()
-  if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go } })
+  if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer } })
   loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time

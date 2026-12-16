@@ -3,7 +3,7 @@ import { encode, read, type Reading } from './kata'
 import type { KataReply, KataRequest } from './kata.worker'
 
 const MODEL = 'kata/human-int8.onnx'
-const MODEL_BYTES = 0
+const MODEL_BYTES = 27_313_862
 
 /** A try that brings no news for this long is given up. Starting the network is silent, so be generous. */
 const SILENCE = 60_000
