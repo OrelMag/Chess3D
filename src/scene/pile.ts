@@ -233,6 +233,8 @@ const mm = (c: 'b' | 'w') => ({ d: STONE[c].d / MM, h: STONE[c].h / MM })
  */
 const heaps = new Map<string, Matrix4[]>()
 export function inBowl(c: 'b' | 'w', size: GoSize, n: number): Matrix4[] {
+  // an empty bowl needs no heap, which takes a moment to let fall
+  if (n <= 0) return []
   let all = heaps.get(c + size)
   if (!all) {
     const s = mm(c)
