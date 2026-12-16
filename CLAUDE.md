@@ -35,6 +35,9 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/engine/levels.ts` | The range of levels, `ENGINE_LEVEL` and the name and description of each band |
 | `src/engine/stockfish.ts` | Stockfish's UCI worker behind promises; one search at a time, `fresh` forgets earlier ones |
 | `src/engine/{maia,maia.worker,encoding}.ts` | Maia-3 in a worker through onnxruntime-web |
+| `src/engine/download.ts` | Downloads a network once and keeps it in the browser's cache, for both workers |
+| `src/engine/kata.ts` | The go opponent's inputs (KataGo's features: liberties, ko, ladders, area, komi, and a rank as metadata) and its choice of move from the network's answer. No DOM |
+| `src/engine/{goai,kata.worker}.ts` | KataGo's Human SL network (`public/kata`, its own licence) in a worker |
 | `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, carrying the last picture over while something moves (`follow`), photographs (`pose`, `photograph`) |
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
 | `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |
@@ -51,6 +54,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `tools/puzzles` | Choosing the puzzles from a sample of the Lichess database |
 | `tools/icons.mjs` | Draws the app icons in `public/icons` |
 | `tools/maia` | Quantising, checking and self-play of the network |
+| `tools/goai` | Converting KataGo's Human SL network to ONNX and storing it in 8 bits |
 
 In a watched game (`settings.watch`) both sides are artificial: `playerElo` is the level of `player` (always White) and `elo` is Black's. Use `game.eloOf(color)`.
 

@@ -1,5 +1,6 @@
 /** Runs Maia-3 off the main thread on the WebAssembly backend. */
 import * as ort from 'onnxruntime-web/wasm'
+import { fetchModel } from './download'
 import { encodeBoard, legalPolicy, outcome, type Candidate } from './encoding'
 
 export type MaiaRequest =
@@ -18,52 +19,10 @@ let session: ort.InferenceSession | undefined
 // GitHub Pages cannot send the headers that shared memory needs
 ort.env.wasm.numThreads = 1
 
-/** The model as this browser keeps it. The cache can be missing, full or damaged: then it counts as empty. */
-async function stored(url: string, expected: number): Promise<ArrayBuffer | null> {
-  try {
-    const hit = await (await caches.open(CACHE)).match(url)
-    const buffer = await hit?.arrayBuffer()
-    return buffer?.byteLength === expected ? buffer : null
-  } catch {
-    return null
-  }
-}
-async function store(url: string, data: Uint8Array<ArrayBuffer>) {
-  try {
-    const cache = await caches.open(CACHE)
-    await cache.put(url, new Response(data))
-    for (const key of await cache.keys()) if (key.url !== url) await cache.delete(key)
-  } catch {
-    // it will be downloaded again next time
-  }
-}
-
-/** `fresh` goes past everything the browser has kept, in case that is what is broken. */
-async function fetchModel(url: string, expected: number, fresh: boolean): Promise<ArrayBuffer> {
-  const kept = fresh ? null : await stored(url, expected)
-  if (kept) return kept
-  const response = await fetch(url, fresh ? { cache: 'reload' } : undefined)
-  if (!response.ok || !response.body) throw new Error(`model request failed (${response.status})`)
-  const data = new Uint8Array(expected)
-  const reader = response.body.getReader()
-  let received = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (received + value.length > expected) throw new Error('model file has an unexpected size')
-    data.set(value, received)
-    received += value.length
-    post({ type: 'progress', fraction: received / expected })
-  }
-  if (received !== expected) throw new Error('model download was cut short')
-  await store(url, data)
-  return data.buffer
-}
-
 self.onmessage = async ({ data }: MessageEvent<MaiaRequest>) => {
   if (data.type === 'load') {
     try {
-      const buffer = await fetchModel(data.model, data.bytes, data.fresh)
+      const buffer = await fetchModel(CACHE, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
       session = await ort.InferenceSession.create(buffer, { graphOptimizationLevel: 'basic' })
       post({ type: 'ready' })
     } catch (e) {

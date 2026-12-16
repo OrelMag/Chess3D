@@ -10,7 +10,9 @@ import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
-import { Go, handicapKomi, handicapPoints, mostHandicap, readSgf, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
+import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
+import { GoPlayer } from './engine/goai'
+import { choose as chooseStone, deadStones, RANKS, rankName } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
@@ -75,6 +77,10 @@ interface Preferences {
   goWear: string
   /** handicap stones in the last go game set up */
   goHandicap: number
+  /** whether the last go game was against the computer, the colour played against it, and the rank it played at */
+  goWho: string
+  goColour: string
+  goRank: string
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -90,7 +96,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -167,10 +173,13 @@ const keepGo = () => go && write('staunton.go', go.save())
 const STONE_NAME = { b: 'Black', w: 'White' } as const
 /** the colour at the near edge: Black sits where White sits at chess */
 const nearStone = (): Stone => (side === 'w' ? 'b' : 'w')
+/** whether it is the computer's turn to play */
+const computerToPlay = (g: Go) => g.settings.computer?.colour === g.turn && !g.counting && !g.result
 const stones: Stones = {
   touch: (p) => {
     if (!go || posing || go.result) return null
     if (go.counting) return go.board[p] ? 'mark' : null
+    if (computerToPlay(go)) return null
     return go.board[p] ? null : go.turn
   },
   place: (p) => {
@@ -179,6 +188,8 @@ const stones: Stones = {
       go.toggleDead(p)
       return showGo(false)
     }
+    // after a failure, a tap asks the computer again
+    if (computerToPlay(go)) return void goReply()
     const why = go.why(p)
     if (why === 'ko') return say('That would take the ko straight back. Play elsewhere first.')
     if (why === 'suicide') return say('A stone there would have no liberties.')
@@ -186,7 +197,69 @@ const stones: Stones = {
     go.play(p)
     say(null)
     showGo(true)
+    goReply()
   },
+}
+
+// ---- the computer at go -------------------------------------------------------------
+const goPlayer = new GoPlayer()
+/** the move the computer is thinking about, so that it is asked only once */
+let goThinking: { g: Go; at: number } | null = null
+goPlayer.onchange = () => {
+  if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
+    say(`Fetching the computer’s network… ${Math.round(goPlayer.progress * 100)}%`)
+}
+const computerName = (rank: string) => `Computer, ${rankName(rank)}`
+/** Lets the computer play, when it is its turn. */
+async function goReply() {
+  const g = go
+  const c = g?.settings.computer
+  if (!g || !c || !computerToPlay(g)) return
+  const at = g.moves.length
+  if (goThinking?.g === g && goThinking.at === at) return
+  const mark = (goThinking = { g, at })
+  const still = () => go === g && g.moves.length === at && goThinking === mark && computerToPlay(g)
+  const began = performance.now()
+  try {
+    const r = await goPlayer.think(g, c.rank)
+    if (goPlayer.state === 'ready') say(null)
+    // a moment's thought, as a person takes
+    const wait = 400 + Math.random() * 800 - (performance.now() - began)
+    if (wait > 0) await new Promise((done) => setTimeout(done, wait))
+    if (!still()) return
+    // people resign a game that is lost beyond doubt, once it is well under way
+    if (r.win < 0.02 && r.lead < -15 && at > (g.size * g.size) / 3) {
+      g.resign(c.colour)
+      say(`${STONE_NAME[c.colour]} resigns.`)
+      showGo(false)
+      return openPanel(true)
+    }
+    const move = chooseStone(g, r)
+    g.play(move)
+    if (move !== 'pass') return showGo(true)
+    if (!g.counting) {
+      say(`${STONE_NAME[c.colour]} passes.`)
+      return showGo(false)
+    }
+    await markDead(g)
+  } catch (e) {
+    if (go === g) say(`The computer could not play (${e instanceof Error ? e.message : e}). Tap the board to try again.`)
+  } finally {
+    if (goThinking === mark) goThinking = null
+  }
+}
+/** When play stops in a game with the computer, it marks the stones it thinks dead, for the player to look over. */
+async function markDead(g: Go) {
+  try {
+    const r = await goPlayer.think(g, g.settings.computer!.rank)
+    if (go !== g || !g.counting) return
+    for (const p of deadStones(g, r)) g.dead.add(p)
+    say('Both passed. The computer has taken off the stones it thinks dead: tap a group to change that, then press Done.')
+  } catch {
+    // the player marks them alone
+  }
+  showGo(false)
+  openPanel(true)
 }
 /** Puts the go board on the table for this game, in place of the chess set. */
 function enterGo(g: Go, animate = true) {
@@ -203,7 +276,8 @@ function enterGo(g: Go, animate = true) {
   table.playGo(g.size, stones)
   dressGo()
   table.goban.onland = () => clack()
-  side = 'w'
+  // the player's colour sits at the near edge: Black where White sits at chess
+  side = g.settings.computer?.colour === 'b' ? 'b' : 'w'
   say(null)
   if (animate) lookFrom(false)
   else {
@@ -212,6 +286,7 @@ function enterGo(g: Go, animate = true) {
     table.stage.view(side, 'seat', 0, false)
   }
   showGo(false)
+  goReply()
 }
 /** The go board's wood and the stones' material, as chosen in Settings. */
 function dressGo() {
@@ -986,10 +1061,19 @@ function showGame() {
     (rules === 'area'
       ? 'Chinese rules: every stone on the board and every point it surrounds counts. No earlier position may come back. '
       : 'Japanese rules: points surrounded and stones taken count. ') + given
+  $('go-section').classList.toggle('computer', chosen('go-who') === 'computer')
   showGoFile()
   showSetup()
 }
-document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"]').forEach((i) => (i.onchange = showGame))
+document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"]').forEach((i) => (i.onchange = showGame))
+/** The rank slider runs from 20 kyu at the left to 9 dan at the right. */
+const goRank = $<HTMLInputElement>('go-rank')
+const chosenRank = () => RANKS[RANKS.length - 1 - Number(goRank.value)]
+const showRank = () => {
+  $('go-rank-name').textContent = rankName(chosenRank())
+  goRank.setAttribute('aria-valuetext', rankName(chosenRank()))
+}
+goRank.oninput = showRank
 $<HTMLSelectElement>('go-handicap').onchange = showGame
 
 /** the go game in the box, once a record that can be played is there */
@@ -1077,6 +1161,10 @@ function openNewGame() {
   goText.value = ''
   $<HTMLDetailsElement>('go-file').open = false
   $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
+  for (const [name, value] of [['go-who', prefs.goWho], ['go-colour', prefs.goColour]])
+    document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
+  goRank.value = String(RANKS.length - 1 - Math.max(0, RANKS.indexOf(prefs.goRank)))
+  showRank()
   showMode()
   showGame()
   button('new-cancel').hidden = !started && !go
@@ -1089,9 +1177,15 @@ dialog('new-game').addEventListener('close', () => {
   wakeSound()
   openPanel(false)
   if (chosen('game') === 'go') {
+    const vsComputer = chosen('go-who') === 'computer'
+    Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: chosenRank() })
+    savePrefs()
+    const colour = otherStone(chosen('go-colour') as Stone)
+    const computer = vsComputer ? { computer: { colour, rank: chosenRank() } } : {}
+    const names = (others?: { b?: string; w?: string }) => (vsComputer ? { names: { ...others, [colour]: computerName(chosenRank()) } } : {})
     if (goFile) {
       const recorded = goFile.recorded
-      enterGo(Go.restore(goFile))
+      enterGo(Go.restore({ ...goFile, settings: { ...goFile.settings, ...computer, ...names(goFile.settings.names) } }))
       if (recorded && !go!.result) say(`The record ends with ${STONE_NAME[recorded.winner]} winning by ${points(recorded.margin!)}. Pass twice to count it here.`)
       return
     }
@@ -1101,7 +1195,16 @@ dialog('new-game').addEventListener('close', () => {
     Object.assign(prefs, { goSize: size, goRules: scoring, goHandicap: handicap })
     const letters = 'ABCDEFGHJKLMNOPQRST'
     const given = handicapPoints(size, handicap).map(([x, y]) => letters[x] + (y + 1))
-    return enterGo(new Go({ size, scoring, komi: handicapKomi(scoring, handicap), ...(given.length ? { setup: { b: given, w: [] }, first: 'w' as const, handicap } : {}) }))
+    return enterGo(
+      new Go({
+        size,
+        scoring,
+        komi: handicapKomi(scoring, handicap),
+        ...(given.length ? { setup: { b: given, w: [] }, first: 'w' as const, handicap } : {}),
+        ...computer,
+        ...names(),
+      }),
+    )
   }
   if (chosen('mode') === 'puzzle') {
     Object.assign(prefs, { mode: 'puzzle', puzzle: Number(puzzleLevel.value) })
@@ -1494,21 +1597,30 @@ copy('copy-fen', () => game.chess.fen())
 copy('copy-sgf', () => go?.sgf() ?? '')
 
 button('go-pass').onclick = () => {
-  if (!go || go.counting || go.result) return
-  const who = go.turn
-  go.play('pass')
-  say(go.counting ? null : `${STONE_NAME[who]} passes.`)
+  if (!go || go.counting || go.result || computerToPlay(go)) return
+  const g = go
+  const who = g.turn
+  g.play('pass')
+  say(g.counting ? null : `${STONE_NAME[who]} passes.`)
   showGo(false)
-  if (go.counting) openPanel(true)
+  if (!g.counting) return void goReply()
+  if (g.settings.computer) void markDead(g)
+  else openPanel(true)
 }
 button('go-back').onclick = () => {
   if (!go?.undo()) return
+  goThinking = null
+  // against the computer, back to the player's own turn
+  const c = go.settings.computer
+  while (c && go.turn === c.colour && go.moves.length && !go.counting) go.undo()
   say(null)
   showGo(false)
+  goReply()
 }
 button('go-resign').onclick = () => {
   if (!go || go.result) return
-  go.resign(go.turn)
+  const c = go.settings.computer
+  go.resign(c ? otherStone(c.colour) : go.turn)
   say(null)
   showGo(false)
   openPanel(true)
@@ -1516,6 +1628,7 @@ button('go-resign').onclick = () => {
 button('go-resume').onclick = () => {
   go?.resume()
   showGo(false)
+  goReply()
 }
 button('go-done').onclick = () => {
   if (!go?.counting) return

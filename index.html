@@ -165,7 +165,20 @@
             </select>
           </label>
           <p id="go-rules-note"></p>
-          <p class="note">Two players at one board.</p>
+          <fieldset id="go-who" aria-label="Who plays">
+            <label><input type="radio" name="go-who" value="computer" checked /><span>Play the computer</span></label>
+            <label><input type="radio" name="go-who" value="people" /><span>Two players</span></label>
+          </fieldset>
+          <div id="go-computer">
+            <fieldset id="go-colours">
+              <legend>You play</legend>
+              <label><input type="radio" name="go-colour" value="b" checked /><span>Black</span></label>
+              <label><input type="radio" name="go-colour" value="w" /><span>White</span></label>
+            </fieldset>
+            <label class="rank" for="go-rank">Opponent’s rank <output id="go-rank-name"></output></label>
+            <input id="go-rank" type="range" min="0" max="28" step="1" />
+            <p class="note">The computer plays as people of that rank play, from KataGo’s network trained on their games. It is downloaded once, about <span id="go-size-mb">30</span> MB.</p>
+          </div>
           <details id="go-file">
             <summary>Open a game record (SGF)</summary>
             <label class="sr" for="go-sgf">Game record (SGF)</label>

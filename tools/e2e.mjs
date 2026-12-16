@@ -283,6 +283,7 @@ p = await goTable.newPage(); watch(p)
 await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForTimeout(500)
 await p.check('input[name=game][value=go]')
 await p.check('input[name=go-size][value="9"]')
+await p.check('input[name=go-who][value="people"]')
 await p.screenshot({ path: '.shots/e-go-new.png' })
 await p.click('#new-start'); await p.waitForTimeout(1500)
 const point = (name) => p.evaluate((name) => {

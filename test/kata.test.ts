@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { Go } from '../src/go'
+import { choose, encode, fromGrid, GRID, inverseRank, ladders, metadata, PASS, rankName, read, toGrid } from '../src/engine/kata'
+
+const plane = (spatial: Float32Array, c: number) => spatial.subarray(c * GRID * GRID, (c + 1) * GRID * GRID)
+const count = (a: Float32Array) => a.reduce((s, v) => s + v, 0)
+
+const setup = (b: string[], w: string[], size: 9 | 13 | 19 = 9) => new Go({ size, scoring: 'area', komi: 7.5, setup: { b, w } })
+
+describe('the network inputs', () => {
+  it('ranks run from 9 dan to 20 kyu', () => {
+    expect(inverseRank('9d')).toBe(1)
+    expect(inverseRank('1k')).toBe(10)
+    expect(inverseRank('20k')).toBe(29)
+    expect(rankName('5k')).toBe('5 kyu')
+  })
+
+  it('tells the rank as a thermometer for both players', () => {
+    const m = metadata('1k', 81)
+    expect(count(m.subarray(6, 40))).toBe(10)
+    expect(count(m.subarray(40, 74))).toBe(10)
+    expect(m[153]).toBe(1)
+    expect(m[86]).toBeCloseTo(0.5 * Math.log(81 / 361))
+  })
+
+  it('puts a small board in the corner of the grid', () => {
+    expect(toGrid(9 * 8 + 8, 9)).toBe(8 * GRID + 8)
+    expect(fromGrid(8 * GRID + 8, 9)).toBe(80)
+    expect(fromGrid(9, 9)).toBe(-1)
+  })
+
+  it('marks the board, the stones of each side and their liberties', () => {
+    const go = new Go({ size: 9, scoring: 'area', komi: 7.5 })
+    go.play('E5')
+    const { spatial, global } = encode(go, '5k')
+    expect(count(plane(spatial, 0))).toBe(81)
+    // White to move: the black stone is the opponent's
+    expect(count(plane(spatial, 1))).toBe(0)
+    expect(plane(spatial, 2)[toGrid(go.parse('E5')!, 9)]).toBe(1)
+    expect(count(plane(spatial, 3)) + count(plane(spatial, 4)) + count(plane(spatial, 5))).toBe(0)
+    expect(plane(spatial, 9)[toGrid(go.parse('E5')!, 9)]).toBe(1)
+    expect(global[5]).toBeCloseTo(7.5 / 20)
+    expect(global[6]).toBe(1)
+  })
+
+  it('counts komi with the moves made under territory counting', () => {
+    const go = new Go({ size: 9, scoring: 'territory', komi: 6.5 })
+    go.play('E5')
+    const { global } = encode(go, '5k')
+    expect(global[5]).toBeCloseTo(7.5 / 20)
+    expect(global[9]).toBe(1)
+    expect(global[18]).toBe(0)
+  })
+
+  it('shows a pass among the last moves', () => {
+    const go = new Go({ size: 9, scoring: 'area', komi: 7.5 })
+    go.play('E5')
+    go.play('pass')
+    const { global } = encode(go, '5k')
+    expect(global[0]).toBe(1)
+    expect(global[14]).toBe(1)
+  })
+})
+
+describe('ladders', () => {
+  // a white stone that Black can chase down to the edge
+  const ladder = ['C4', 'D5', 'E5']
+
+  it('finds a stone that dies in a ladder, and the move that starts it', () => {
+    const go = setup(ladder, ['D4'])
+    const { laddered, working } = ladders(go.board, 9)
+    const d4 = go.parse('D4')!
+    expect(laddered.has(d4)).toBe(true)
+    expect(working.get(d4)).toEqual([go.parse('D3')])
+  })
+
+  it('a stone in the path breaks it', () => {
+    const go = setup(ladder, ['D4', 'G2'])
+    expect(ladders(go.board, 9).laddered.has(go.parse('D4')!)).toBe(false)
+  })
+
+  it('reads a stone in atari that cannot run', () => {
+    const go = setup(['B1', 'B2', 'A3'], ['A1'])
+    expect(ladders(go.board, 9).laddered.has(go.parse('A1')!)).toBe(true)
+  })
+})
+
+describe('choosing a move', () => {
+  it('never chooses a move the rules forbid', () => {
+    const go = setup(['A2', 'B1'], [])
+    const policy = new Float32Array(PASS + 1).fill(-10)
+    // the network likes the occupied point and the suicide best
+    policy[toGrid(go.parse('A2')!, 9)] = 10
+    policy[toGrid(go.parse('A1')!, 9)] = 9
+    policy[toGrid(go.parse('E5')!, 9)] = 5
+    const r = read(go, policy, new Float32Array([0, 0, -5]), 0, new Float32Array(GRID * GRID))
+    // A1 is Black's own eye: legal for Black, who is to move
+    expect(r.moves.map((m) => m.move)).not.toContain(go.parse('A2'))
+    expect(choose(go, r, () => 0)).toBe(go.parse('A1'))
+  })
+
+  it('passes back when the other side has passed and passing is likely', () => {
+    const go = new Go({ size: 9, scoring: 'area', komi: 7.5 })
+    go.play('pass')
+    const policy = new Float32Array(PASS + 1).fill(-10)
+    policy[PASS] = 3
+    policy[toGrid(40, 9)] = 3.2
+    const r = read(go, policy, new Float32Array([0, 0, -5]), 0, new Float32Array(GRID * GRID))
+    expect(choose(go, r, () => 0)).toBe('pass')
+  })
+})

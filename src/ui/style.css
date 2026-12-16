@@ -883,3 +883,23 @@ body:not(.go) .go-only {
   opacity: 0.45;
   pointer-events: none;
 }
+#go-who,
+#go-colours {
+  margin-top: 0.8em;
+}
+#go-section .rank {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.8em;
+  color: var(--soft);
+}
+#go-rank-name {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#go-rank {
+  width: 100%;
+}
+#go-section:not(.computer) #go-computer {
+  display: none;
+}

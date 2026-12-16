@@ -29,6 +29,8 @@ export interface GoSettings {
   handicap?: number
   /** the players' names, from a file */
   names?: { b?: string; w?: string }
+  /** the side the computer plays, and the rank of the people it plays like (as KataGo writes it: 5k, 2d) */
+  computer?: { colour: Stone; rank: string }
 }
 export interface GoResult {
   winner: Stone
@@ -149,6 +151,34 @@ export class Go {
   get last(): number {
     return this.plies[this.plies.length - 1].last
   }
+  /** The board as it was `n` moves ago, or as it began when there were fewer. */
+  boardAgo(n: number): Int8Array {
+    return this.plies[Math.max(0, this.plies.length - 1 - n)].board
+  }
+  /** Who made each move so far, in order. */
+  colourOf(i: number): Stone {
+    const first = this.settings.first ?? 'b'
+    return i % 2 === 0 ? first : otherStone(first)
+  }
+  /**
+   * The point the side to move may not take back at once: where a single stone was just taken by a single stone
+   * that now stands in atari. -1 when there is none.
+   */
+  get koPoint(): number {
+    const { captured, last, board } = this
+    if (captured.length !== 1 || last < 0) return -1
+    const own = this.chain(board, last)
+    return own.stones.length === 1 && own.liberties === 1 ? captured[0] : -1
+  }
+  /** The chain through `p`, and how many liberties it has, on any board of this size. */
+  chainAt(board: Int8Array, p: number) {
+    return this.chain(board, p)
+  }
+  /** the points next to `p` */
+  around(p: number): number[] {
+    return this.neighbours(p)
+  }
+
   /** stones the last move took */
   get captured(): number[] {
     return this.plies[this.plies.length - 1].captured
