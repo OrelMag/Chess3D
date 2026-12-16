@@ -1,0 +1,249 @@
+/**
+ * Goes over a finished game of go with KataGo's human-like network, as strong players see it: what each move cost
+ * the side that played it, what they would have played instead, and why in a sentence. No DOM, no pixels.
+ *
+ * It is one look of the network at each position, without reading ahead, so it judges as a strong player does at a
+ * glance: the sentences say "about" and "likely", and a small loss or gain is not taken seriously.
+ */
+import { Go, otherStone, type GoSettings, type Stone } from './go'
+import type { Reading } from './engine/kata'
+
+/** What a move is called, from the best kind to the worst: the same signs as in the chess review */
+export type GoLabel = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder'
+export const GO_LABELS: readonly GoLabel[] = ['best', 'good', 'inaccuracy', 'mistake', 'blunder']
+export const isGoFault = (l: GoLabel) => l === 'inaccuracy' || l === 'mistake' || l === 'blunder'
+/** the rank whose eyes the review looks through */
+export const REVIEW_RANK = '9d'
+
+export interface GoMoveReview {
+  colour: Stone
+  /** the point's name, or 'pass' */
+  move: string
+  label: GoLabel
+  /** points the move cost the side that played it; less than nothing when it did better than expected */
+  lost: number
+  /** that side's winning chances before the move and after it */
+  before: number
+  after: number
+  /** what strong players would play instead, when it is another move */
+  better: string | null
+  /** a sentence or two on the move */
+  why: string
+}
+export interface GoReview {
+  /** White's winning chances in each position, the first before any move */
+  white: number[]
+  moves: GoMoveReview[]
+}
+
+/** Names a move by the points and the winning chances it gave away: either is enough to make it worse. */
+export function judgeGo(lost: number, chancesLost: number): Exclude<GoLabel, 'best'> {
+  if (lost >= 10 || chancesLost >= 0.2) return 'blunder'
+  if (lost >= 4 || chancesLost >= 0.1) return 'mistake'
+  if (lost >= 1.5 || chancesLost >= 0.05) return 'inaccuracy'
+  return 'good'
+}
+
+/**
+ * What a move cost, from the readings of the positions before and after it. Each reading is for the side to move,
+ * and after the move that is the other side: its lead is the mover's lead with the sign turned.
+ */
+export function cost(before: Pick<Reading, 'win' | 'lead'>, after: Pick<Reading, 'win' | 'lead'>) {
+  const win = 1 - after.win
+  return { lost: before.lead + after.lead, before: before.win, after: win, chancesLost: before.win - win }
+}
+
+/** A part of the board that changed hands with a move, as the reason for what it cost. */
+export interface Swing {
+  /** stones of the side that moved, now likely to be taken; of the other side, now likely to live; or empty points */
+  kind: 'own stones' | 'their stones' | 'area'
+  /** the point that changed most, by name */
+  at: string
+  /** how many points changed hands */
+  size: number
+  /** stones in it, for the kinds that are about stones */
+  stones: number
+}
+
+/**
+ * The largest connected part of the board that the move lost: where the network's expected owner moved away from
+ * the side that played. `before` is from that side's view, `after` from the other side's, as the network gives them.
+ */
+export function swing(go: Go, board: Int8Array, mover: Stone, before: Float32Array, after: Float32Array): Swing | null {
+  const me = mover === 'b' ? 1 : 2
+  const n = board.length
+  // the mover's expected share of each point, lost: 2 is a point that went from surely theirs to surely not
+  const lost = new Float32Array(n)
+  for (let p = 0; p < n; p++) lost[p] = before[p] + after[p]
+  const seen = new Uint8Array(n)
+  let best: { points: number[]; sum: number } | null = null
+  for (let p = 0; p < n; p++) {
+    if (seen[p] || lost[p] < 0.6) continue
+    const points = [p]
+    seen[p] = 1
+    for (let i = 0; i < points.length; i++)
+      for (const q of go.around(points[i]))
+        if (!seen[q] && lost[q] >= 0.6) {
+          seen[q] = 1
+          points.push(q)
+        }
+    const sum = points.reduce((s, q) => s + lost[q], 0)
+    if (!best || sum > best.sum) best = { points, sum }
+  }
+  // less than a few points' worth is the balance of the whole board, not one place
+  if (!best || best.sum < 3) return null
+  const at = best.points.reduce((a, b) => (lost[b] > lost[a] ? b : a))
+  const own = best.points.filter((p) => board[p] === me).length
+  const theirs = best.points.filter((p) => board[p] === 3 - me).length
+  const kind = own >= 2 && own >= theirs ? 'own stones' : theirs >= 2 ? 'their stones' : 'area'
+  return { kind, at: go.name(at), size: best.points.length, stones: kind === 'own stones' ? own : kind === 'their stones' ? theirs : 0 }
+}
+
+const NAME: Record<Stone, string> = { b: 'Black', w: 'White' }
+const percent = (x: number) => `${Math.round(x * 100)}%`
+const about = (x: number) => {
+  const n = Math.max(1, Math.round(x))
+  return `about ${n} point${n === 1 ? '' : 's'}`
+}
+const stones = (n: number) => `${n} stone${n === 1 ? '' : 's'}`
+
+export interface Facts {
+  colour: Stone
+  move: string
+  label: GoLabel
+  lost: number
+  before: number
+  after: number
+  better: string | null
+  /** stones the better move would have taken at once */
+  betterTakes: number
+  /** stones the move itself took */
+  takes: number
+  /** whether the stone played can be taken at once */
+  selfAtari: boolean
+  swing: Swing | null
+}
+
+/** The sentences on a move, from what is known of it. */
+export function explain(f: Facts): string {
+  const them = NAME[otherStone(f.colour)]
+  // in a game already decided the chances barely move, or even rise by chance, and only the points say anything
+  const chances = Math.round(f.after * 100) < Math.round(f.before * 100) ? ` (${NAME[f.colour]}'s chances ${percent(f.before)} → ${percent(f.after)})` : ''
+  if (f.move === 'pass') {
+    if (!f.better || f.label === 'good' || f.label === 'best') return 'Passing was right: nothing worth a move was left.'
+    return `Passing left ${about(f.lost)} on the board${chances}: ${f.better} was still worth playing.`
+  }
+  if (f.label === 'best') return f.takes ? `The move strong players choose, taking ${stones(f.takes)}.` : 'The move strong players choose.'
+  if (f.label === 'good') return f.better ? `A sound move. Strong players might prefer ${f.better}.` : 'A sound move.'
+  const out = [`This cost ${about(f.lost)}${chances}.`]
+  const instead = f.better === 'pass' ? 'Strong players would pass here' : `Strong players would play ${f.better}`
+  out.push(f.betterTakes ? `${instead}, taking ${stones(f.betterTakes)}.` : `${instead}.`)
+  if (f.selfAtari) out.push('The stone played can be taken at once.')
+  const s = f.swing
+  if (s?.kind === 'own stones') out.push(`It leaves ${NAME[f.colour]}'s ${stones(s.stones)} around ${s.at} likely to be taken.`)
+  else if (s?.kind === 'their stones') out.push(`It lets ${them}'s ${stones(s.stones)} around ${s.at}, which could have been taken, live.`)
+  else if (s && s.size >= 3) out.push(`It lets ${them} have the area around ${s.at}, some ${s.size} points.`)
+  return out.join(' ')
+}
+
+/** Stones a stone of `colour` at `p` would take at once on `board`. */
+function takes(go: Go, board: Int8Array, p: number, colour: Stone): number {
+  const them = colour === 'b' ? 2 : 1
+  const done = new Set<number>()
+  let n = 0
+  for (const q of go.around(p)) {
+    if (board[q] !== them || done.has(q)) continue
+    const c = go.chainAt(board, q)
+    for (const s of c.stones) done.add(s)
+    if (c.liberties === 1) n += c.stones.length
+  }
+  return n
+}
+
+/** Plays a move of a record, going back to play first when it was resumed after both passed. */
+function step(go: Go, move: string, i: number) {
+  if (go.counting && !go.result) go.resume()
+  if (!go.play(move)) throw new Error(`Move ${i + 1}, ${move}, could not be played`)
+}
+
+/**
+ * Goes over the game: one reading of every position, the first before any move and the last after it.
+ * `progress` hears how much is done; it stops, throwing, when `signal` is aborted.
+ */
+export async function reviewGo(
+  settings: GoSettings,
+  moves: readonly string[],
+  think: (go: Go) => Promise<Reading>,
+  progress: (share: number) => void = () => {},
+  signal?: AbortSignal,
+): Promise<GoReview> {
+  const go = new Go(settings)
+  const readings: Reading[] = []
+  for (let i = 0; ; i++) {
+    signal?.throwIfAborted()
+    readings.push(await think(go))
+    progress((i + 1) / (moves.length + 1))
+    if (i === moves.length) break
+    step(go, moves[i], i)
+  }
+  // the facts of each move are read from a second replay, now that every reading is known
+  const g = new Go(settings)
+  const white: number[] = []
+  const out: GoMoveReview[] = []
+  for (let i = 0; i <= moves.length; i++) {
+    white.push(g.turn === 'w' ? readings[i].win : 1 - readings[i].win)
+    if (i === moves.length) break
+    const colour = g.turn
+    const r = readings[i]
+    const top = r.moves[0]?.move ?? 'pass'
+    const best = top === 'pass' ? 'pass' : g.name(top)
+    const boardBefore = g.board
+    const move = moves[i]
+    const p = move === 'pass' ? -1 : g.parse(move)!
+    const betterTakes = top === 'pass' ? 0 : takes(g, boardBefore, top, colour)
+    step(g, move, i)
+    const c = cost(r, readings[i + 1])
+    const played = move === best
+    // strong players' first choice is the best move, whatever one look at the next position makes of it
+    const label: GoLabel = played ? 'best' : judgeGo(c.lost, c.chancesLost)
+    const facts: Facts = {
+      colour,
+      move,
+      label,
+      lost: c.lost,
+      before: c.before,
+      after: c.after,
+      better: played ? null : best,
+      betterTakes,
+      takes: p < 0 ? 0 : g.captured.length,
+      selfAtari: p >= 0 && g.chainAt(g.board, p).liberties === 1 && g.captured.length === 0,
+      swing: isGoFault(label) ? swing(g, g.board, colour, r.ownership, readings[i + 1].ownership) : null,
+    }
+    out.push({ colour, move, label, lost: c.lost, before: c.before, after: c.after, better: facts.better, why: explain(facts) })
+  }
+  return { white, moves: out }
+}
+
+/** Per side, how many moves of each kind. */
+export function goCounts(review: GoReview, colour: Stone): Record<GoLabel, number> {
+  const out = Object.fromEntries(GO_LABELS.map((l) => [l, 0])) as Record<GoLabel, number>
+  for (const m of review.moves) if (m.colour === colour) out[m.label]++
+  return out
+}
+
+/** Per side, the points lost a move on average, counting a move that did better than expected as losing nothing. */
+export function pointsLost(review: GoReview, colour: Stone): number | null {
+  const mine = review.moves.filter((m) => m.colour === colour)
+  return mine.length ? mine.reduce((s, m) => s + Math.max(0, m.lost), 0) / mine.length : null
+}
+
+/** The turning points: the worst faults of the game, at most `most`, in the order they were played. */
+export function goMoments(review: GoReview, most = 6): number[] {
+  return review.moves
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => m.label === 'mistake' || m.label === 'blunder')
+    .sort((a, b) => b.m.lost - a.m.lost)
+    .slice(0, most)
+    .map(({ i }) => i)
+    .sort((a, b) => a - b)
+}

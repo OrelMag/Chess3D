@@ -56,7 +56,18 @@ export function drawReport(root: HTMLElement, r: Report) {
   root.querySelector('#accuracy')!.replaceChildren(
     ...sides.map((c) => el('div', {}, el('strong', { textContent: acc[c] === null ? '—' : acc[c]!.toFixed(1) }), el('span', { textContent: names[c] === (c === 'w' ? 'White' : 'Black') ? names[c] : `${names[c]} · ${c === 'w' ? 'White' : 'Black'}` }))),
   )
-  drawGraph(root.querySelector('#graph')!, r)
+  root.querySelector('#accuracy-title')!.textContent = 'Accuracy'
+  drawGraph(root.querySelector('#graph')!, {
+    white: review.scores.map(chance),
+    // each dot carries its symbol, as every sign does, so its colour is never all it says
+    dots: review.labels.map((l, i) => [l, i + 1] as const).filter(([l]) => (isFault(l) && l !== 'inaccuracy') || l === 'brilliant' || l === 'great'),
+    describe: (at) => {
+      const m = history[at - 1]
+      const label = at ? review.labels[at - 1] : null
+      return m ? [`${numbered(m, r.number, at, first)} ${m.san}`, ...(label ? [icon(label), NAME[label]] : [])] : ['Start']
+    },
+    pick: r.pick,
+  })
 
   const tally = { w: counts(review.labels, first, 'w'), b: counts(review.labels, first, 'b') }
   root.querySelector('#counts thead')!.replaceChildren(el('tr', {}, el('th', { textContent: 'Moves' }), ...sides.map((c) => el('th', { textContent: names[c] }))))
@@ -80,19 +91,26 @@ export function drawReport(root: HTMLElement, r: Report) {
   )
 }
 
+/** What the graph of a game shows: White's chances in each position, the start first, and the moves worth a dot. */
+export interface Graph {
+  white: number[]
+  /** the sign of a move, and how many moves are on the board once it is made */
+  dots: (readonly [Label, number])[]
+  /** what to say of the position after this many moves */
+  describe: (at: number) => (Node | string)[]
+  /** go to the position after this many moves */
+  pick: (at: number) => void
+}
+
 /** White's winning chances move by move: ivory for White's share of the height, the dark for Black's. */
-function drawGraph(figure: HTMLElement, r: Report) {
-  const { review, history, first } = r
+export function drawGraph(figure: HTMLElement, r: Graph) {
   const W = 360
   const H = 120
-  const n = review.scores.length - 1
+  const n = r.white.length - 1
   const x = (i: number) => (n ? (i / n) * W : 0)
-  const y = (i: number) => (1 - chance(review.scores[i])) * H
-  const line = review.scores.map((_, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(i).toFixed(1)}`).join('')
-  const dots = review.labels
-    .map((l, i) => [l, i + 1] as const)
-    .filter(([l]) => (isFault(l) && l !== 'inaccuracy') || l === 'brilliant' || l === 'great')
-    // each dot carries its symbol, as every sign does, so its colour is never all it says
+  const y = (i: number) => (1 - r.white[i]) * H
+  const line = r.white.map((_, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(i).toFixed(1)}`).join('')
+  const dots = r.dots
     .map(([l, i]) => {
       const [cx, cy] = [x(i).toFixed(1), Math.max(8, Math.min(H - 8, y(i))).toFixed(1)]
       return `<g class="dot ${l}"><circle cx="${cx}" cy="${cy}" r="7.5"/><text x="${cx}" y="${cy}" dy="0.35em">${GLYPH[l]}</text></g>`
@@ -115,12 +133,7 @@ function drawGraph(figure: HTMLElement, r: Report) {
     cross.setAttribute('x1', String(x(at)))
     cross.setAttribute('x2', String(x(at)))
     cross.setAttribute('visibility', 'visible')
-    const m = history[at - 1]
-    const label = at ? review.labels[at - 1] : null
-    tip.replaceChildren(
-      el('strong', { textContent: `White ${percent(chance(review.scores[at]))}` }),
-      el('span', {}, ...(m ? [`${numbered(m, r.number, at, first)} ${m.san}`, ...(label ? [icon(label), NAME[label]] : [])] : ['Start'])),
-    )
+    tip.replaceChildren(el('strong', { textContent: `White ${percent(r.white[at])}` }), el('span', {}, ...r.describe(at)))
     tip.hidden = false
     // kept inside the chart, so it never covers what is above it
     tip.style.left = `${Math.max(18, Math.min(82, (x(at) / W) * 100))}%`
@@ -145,5 +158,5 @@ function drawGraph(figure: HTMLElement, r: Report) {
   }
   figure.onfocus = () => show(at)
   figure.onblur = hide
-  svg.setAttribute('aria-label', `White's winning chances through the game, from ${percent(chance(review.scores[0]))} to ${percent(chance(review.scores[n]))}`)
+  svg.setAttribute('aria-label', `White's winning chances through the game, from ${percent(r.white[0])} to ${percent(r.white[n])}`)
 }

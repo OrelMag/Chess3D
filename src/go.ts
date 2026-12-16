@@ -155,6 +155,11 @@ export class Go {
   boardAgo(n: number): Int8Array {
     return this.plies[Math.max(0, this.plies.length - 1 - n)].board
   }
+  /** The position after the first `i` moves: its board, the stones each side had taken, and the point last played. */
+  positionAt(i: number): { board: Int8Array; taken: { b: number; w: number }; last: number } {
+    const { board, taken, last } = this.plies[Math.max(0, Math.min(i, this.plies.length - 1))]
+    return { board, taken, last }
+  }
   /** Who made each move so far, in order. */
   colourOf(i: number): Stone {
     const first = this.settings.first ?? 'b'

@@ -90,6 +90,17 @@
           <button id="go-resume">Resume play</button>
           <button id="go-done" class="primary">Done</button>
         </div>
+        <div id="go-reviewing" class="tools go-only" hidden>
+          <button id="go-review-start">Review game</button>
+        </div>
+        <div id="go-review" class="go-only" hidden>
+          <p id="go-why" role="status"></p>
+          <div class="tools">
+            <button id="go-prev" aria-label="Move before">◀</button>
+            <button id="go-next" aria-label="Move after">▶</button>
+            <button id="go-analysis">Analysis</button>
+          </div>
+        </div>
         <div class="tools">
           <button id="flip">Flip</button>
           <button id="top">Top view</button>
@@ -365,7 +376,7 @@
       <form method="dialog">
         <h1 id="analysis-title">Analysis</h1>
         <section>
-          <h2>Accuracy</h2>
+          <h2 id="accuracy-title">Accuracy</h2>
           <div id="accuracy"></div>
         </section>
         <figure id="graph" tabindex="0">
