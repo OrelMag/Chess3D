@@ -7,6 +7,7 @@ A classic Staunton chess set in the browser, with an opponent that plays like a 
 ![The set in boxwood and ebony](docs/set.jpg)
 
 - Click, drag or type your moves. Hints, take-backs, clocks, and PGN and FEN export are built in.
+- Turn the view by dragging the table and zoom with the wheel or a pinch. Slide it along the table with the right button, Shift and drag, or two fingers; it stays over the board. Seat view, Top view and Flip bring the board back to the middle.
 - A thin line outlines the squares of the last move. It can be turned off in Settings.
 - In a game with a clock, a mechanical chess clock stands beside the board, on your left and turned toward you, and the camera keeps it in the picture: a polished case on a plinth, two dials under domed glass in brass bezels, plunger buttons with brass collars, and the winding key and setting knob at the back. The button of the side to move is up, the hands show the time left the old way (the flag falls when the minute hand reaches twelve, so ten minutes left reads ten to six; the red arc before twelve marks the last three minutes), a red seconds hand ticks on the clock that runs, and the red flag rises in those minutes. The captured men on that side stand before and after it. On an upright phone the clock stands across the board, facing you. Unticking it in Settings takes it off the table.
 - The opening is named as you play, whatever the order of the moves.

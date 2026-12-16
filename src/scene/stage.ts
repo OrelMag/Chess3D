@@ -216,13 +216,14 @@ export class Stage {
   private scale: number
   private slow = 0
   private last = 0
-  private glide: { from: Vector3; to: Vector3; start: number; length: number; leanFrom: number; leanTo: number } | null = null
+  /** a turn of the camera to a set view, which also brings a panned view back to the middle of the board */
+  private glide: { from: Vector3; to: Vector3; start: number; length: number; leanFrom: number; leanTo: number; aimFrom: Vector3 } | null = null
   private shadowsStale = true
   readonly modest: boolean
   /** the near and far men go a little soft, as through a camera */
   private soft = false
   /** photo mode: the camera roams freely and keeps the player's framing */
-  private posing: { position: Vector3; aspect: number } | null = null
+  private posing: { position: Vector3; target: Vector3; aspect: number } | null = null
   /** size of the photograph being taken, in pixels */
   private film: { w: number; h: number } | null = null
   /** CSS pixels at the right covered by the panel; the board is centred in the rest */
@@ -263,7 +264,9 @@ export class Stage {
     Object.assign(this.controls, {
       enableDamping: true,
       dampingFactor: 0.07,
-      enablePan: false,
+      // slides along the table rather than up the screen, so the board stays where it lies
+      enablePan: true,
+      screenSpacePanning: false,
       minDistance: 7,
       maxDistance: 44,
       minPolarAngle: 0.02,
@@ -402,12 +405,13 @@ export class Stage {
     if (!animate) {
       this.glide = null
       this.setLean(lean)
+      this.controls.target.set(0, 0, 0)
       return this.place(to)
     }
     const from = new Vector3(this.controls.getDistance(), this.controls.getPolarAngle(), this.controls.getAzimuthalAngle())
     while (to.z - from.z > Math.PI) to.z -= 2 * Math.PI
     while (to.z - from.z < -Math.PI) to.z += 2 * Math.PI
-    this.glide = { from, to, start: now, length: 900, leanFrom: this.lean, leanTo: lean }
+    this.glide = { from, to, start: now, length: 900, leanFrom: this.lean, leanTo: lean, aimFrom: this.controls.target.clone() }
   }
   private place({ x: distance, y: polar, z: azimuth }: Vector3) {
     this.camera.position.setFromSphericalCoords(distance, polar, azimuth).add(this.controls.target)
@@ -430,6 +434,8 @@ export class Stage {
     this.aim(0, 0)
     this.develop.uniforms.aspect.value = w / h
     if (!this.posing && Math.abs(before - this.camera.aspect) > 0.15) {
+      // the board is fitted to the new shape about its middle
+      this.controls.target.set(0, 0, 0)
       const polar = this.controls.getPolarAngle()
       const azimuth = this.controls.getAzimuthalAngle()
       const { distance, lean } = this.fit(polar, azimuth)
@@ -616,20 +622,22 @@ export class Stage {
     if (on === !!this.posing) return
     const { controls, camera } = this
     this.glide = null
-    if (on) this.posing = { position: camera.position.clone(), aspect: camera.aspect }
+    if (on) this.posing = { position: camera.position.clone(), target: controls.target.clone(), aspect: camera.aspect }
     else {
-      const { position, aspect } = this.posing!
-      controls.target.set(0, 0, 0)
+      const { position, target, aspect } = this.posing!
+      controls.target.copy(target)
       camera.position.copy(position)
       this.posing = null
       if (Math.abs(aspect - camera.aspect) > 0.15) {
-        const { theta, phi } = new Spherical().setFromVector3(position)
+        const { theta, phi } = new Spherical().setFromVector3(position.clone().sub(target))
         const { distance, lean } = this.fit(phi, theta)
         this.lean = lean
+        controls.target.set(0, 0, 0)
         camera.position.setFromSphericalCoords(distance, phi, theta)
       }
     }
-    controls.enablePan = on
+    // photo mode may also rise above the board
+    controls.screenSpacePanning = on
     controls.minDistance = on ? 2.5 : 7
     controls.update()
     this.resize()
@@ -676,16 +684,18 @@ export class Stage {
   /** One display frame. `busy` says the pieces are moving. */
   tick(now: number, busy: boolean) {
     if (this.film) return
-    if (this.posing) {
+    {
       const { target } = this.controls
       const { x, y, z } = target
-      // stay near the board and above it
-      target.set(Math.max(-6, Math.min(6, x)), Math.max(0, Math.min(1.6, y)), Math.max(-6, Math.min(6, z)))
+      // stay near the board and above it; at the table the middle of the view stays on the board
+      const [side, top] = this.posing ? [6, 1.6] : [4, 0]
+      target.set(Math.max(-side, Math.min(side, x)), Math.max(0, Math.min(top, y)), Math.max(-side, Math.min(side, z)))
       this.camera.position.add(new Vector3().subVectors(target, new Vector3(x, y, z)))
     }
     if (this.glide) {
       const t = Math.min(1, (now - this.glide.start) / this.glide.length)
       const k = t * t * (3 - 2 * t)
+      this.controls.target.copy(this.glide.aimFrom).multiplyScalar(1 - k)
       this.setLean(this.glide.leanFrom + (this.glide.leanTo - this.glide.leanFrom) * k)
       this.place(new Vector3().lerpVectors(this.glide.from, this.glide.to, k))
       if (t === 1) this.glide = null
