@@ -70,8 +70,9 @@ Nothing is in progress. Suggested order:
 - [x] Handicap stones (`1b45cbc`)
 - [x] The computer playing itself at go, each side at its own rank, with Pause (`84a9b86`)
 - [x] Stones in the bowls and lids that rest on one another, as real ones do (`84a9b86`)
-- [ ] Bowls that hold a set for the board (181 and 180 stones for 19×19, fewer for the small boards) and empty as the stones are played
+- [x] Bowls that hold a set for the board (181 and 180 stones for 19×19, fewer for the small boards) and empty as the stones are played (`d047722`)
 - [x] Go review: the computer goes over a finished game, marks each move by the points it lost, and says why (`06c1779`)
+- [x] Explain a go move during play: what the move just played cost, yours or the computer's, without waiting for the end (`a1db023`)
 
 ## Upkeep
 
