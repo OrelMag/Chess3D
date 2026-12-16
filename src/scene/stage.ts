@@ -344,6 +344,18 @@ export class Stage {
     this.samples = 0
   }
 
+  /** half the width and depth of a board other than the chess board, which the view then fits instead */
+  private field: { x: number; z: number; h: number } | null = null
+  /** Fits the view to another board from now on (half its width and depth, and its height), or to the chess board with null; the next view makes room. */
+  frameBoard(half: { x: number; z: number; h: number } | null) {
+    this.field = half
+    // a small go board may be seen from closer than the chess board
+    if (!this.posing) this.controls.minDistance = this.nearest
+  }
+  private get nearest() {
+    return this.field ? 3 : 7
+  }
+
   /** what else on the table must stay in the picture, such as the chess clock */
   private also: Vector3[] = []
   /** Keeps these points in the picture from now on; the next view or resize makes room for them. */
@@ -362,7 +374,12 @@ export class Stage {
     c.lookAt(0, 0, 0)
     c.updateMatrixWorld()
     const wide = this.camera.aspect > 1.25 ? 6 : 4.9 // room for the captured men, if there is any
-    const corners = [[-wide, 0, 4.9], [wide, 0, 4.9], [-4.9, 0, -4.9], [4.9, 0, -4.9], [-3.5, 1.75, -3.5], [3.5, 1.75, -3.5]].map((p) => new Vector3(...p))
+    const f = this.field
+    const corners = (
+      f
+        ? [[-f.x - 0.4, 0, f.z + 0.4], [f.x + 0.4, 0, f.z + 0.4], [-f.x - 0.4, 0, -f.z - 0.4], [f.x + 0.4, 0, -f.z - 0.4], [-f.x, -f.h, f.z], [f.x, -f.h, f.z], [-f.x, -f.h, -f.z], [f.x, -f.h, -f.z]]
+        : [[-wide, 0, 4.9], [wide, 0, 4.9], [-4.9, 0, -4.9], [4.9, 0, -4.9], [-3.5, 1.75, -3.5], [3.5, 1.75, -3.5]]
+    ).map((p) => new Vector3(...p))
     let [left, right, upright] = [Infinity, -Infinity, true]
     for (const p of [...corners, ...this.also]) {
       const q = p.clone().project(c)
@@ -380,7 +397,7 @@ export class Stage {
    */
   private fit(polar: number, azimuth = this.controls.getAzimuthalAngle()): { distance: number; lean: number } {
     const room = 1.92 - (2 * this.inset()) / this.renderer.domElement.clientWidth
-    let [near, far] = [6, 60]
+    let [near, far] = [2.5, 60]
     for (let i = 0; i < 24; i++) {
       const d = (near + far) / 2
       const { left, right, upright } = this.spread(d, polar, azimuth)
@@ -638,7 +655,7 @@ export class Stage {
     }
     // photo mode may also rise above the board
     controls.screenSpacePanning = on
-    controls.minDistance = on ? 2.5 : 7
+    controls.minDistance = on ? 2.5 : this.nearest
     controls.update()
     this.resize()
   }

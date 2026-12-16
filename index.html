@@ -32,47 +32,63 @@
       </section>
 
       <aside id="panel" aria-label="Game">
-        <p id="opening" aria-label="Opening" hidden><strong></strong><span></span></p>
-        <ol id="moves" aria-label="Moves. Arrow keys step through the game." tabindex="0"></ol>
-        <div id="steps" class="tools">
+        <p id="opening" class="chess" aria-label="Opening" hidden><strong></strong><span></span></p>
+        <ol id="moves" class="chess" aria-label="Moves. Arrow keys step through the game." tabindex="0"></ol>
+        <div id="steps" class="chess tools">
           <button id="first" aria-label="Start of the game">«</button>
           <button id="earlier" aria-label="Back one move">‹</button>
           <button id="later" aria-label="Forward one move">›</button>
           <button id="latest" aria-label="Latest position">»</button>
         </div>
-        <button id="play-on" hidden>Play on from here</button>
-        <div id="evaluation" hidden>
+        <button id="play-on" class="chess" hidden>Play on from here</button>
+        <div id="evaluation" class="chess" hidden>
           <div class="bar"><i></i></div>
           <span></span>
         </div>
         <p id="advice" role="status" hidden></p>
-        <div id="reviewing" class="tools" hidden>
+        <div id="reviewing" class="chess tools" hidden>
           <button id="review">Review game</button>
           <button id="better" aria-pressed="false" hidden>Show better</button>
           <button id="next-fault" hidden>Next mistake</button>
           <button id="analysis-open" hidden>Analysis</button>
         </div>
-        <button id="answer" hidden>Try again</button>
-        <div id="maia-trouble" role="status" hidden>
+        <button id="answer" class="chess" hidden>Try again</button>
+        <div id="maia-trouble" class="chess" role="status" hidden>
           <p id="maia-reason"></p>
           <button id="maia-retry">Try again</button>
         </div>
-        <form id="typed" class="playing">
+        <form id="typed" class="chess playing">
           <label for="typed-move">Type a move</label>
           <input id="typed-move" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nf3" />
         </form>
-        <div class="tools watching" hidden>
+        <div class="chess tools watching" hidden>
           <button id="pause">Pause</button>
           <button id="pace" aria-pressed="false">Faster</button>
         </div>
-        <div class="tools playing">
+        <div class="chess tools playing">
           <button id="hint">Hint</button>
           <button id="draw" hidden>Draw</button>
           <button id="back">Take back</button>
           <button id="resign">Resign</button>
           <button id="solution" hidden>Solution</button>
         </div>
-        <button id="next-puzzle" class="primary" hidden>Next puzzle</button>
+        <button id="next-puzzle" class="chess" class="primary" hidden>Next puzzle</button>
+        <div id="go-status" class="go-only">
+          <p id="go-summary" role="status"></p>
+          <table id="go-count" hidden>
+            <thead><tr><th></th><th scope="col">Black</th><th scope="col">White</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="go-play" class="tools go-only">
+          <button id="go-pass">Pass</button>
+          <button id="go-back">Take back</button>
+          <button id="go-resign">Resign</button>
+        </div>
+        <div id="go-counting" class="tools go-only" hidden>
+          <button id="go-resume">Resume play</button>
+          <button id="go-done" class="primary">Done</button>
+        </div>
         <div class="tools">
           <button id="flip">Flip</button>
           <button id="top">Top view</button>
@@ -119,7 +135,26 @@
     <dialog id="new-game" aria-labelledby="new-game-title">
       <form method="dialog">
         <h1 id="new-game-title">New game</h1>
-        <fieldset class="modes" aria-label="Who plays">
+        <fieldset class="modes" id="games" aria-label="Game">
+          <label><input type="radio" name="game" value="chess" checked /><span>Chess</span></label>
+          <label><input type="radio" name="game" value="go" /><span>Go</span></label>
+        </fieldset>
+        <section id="go-section">
+          <fieldset id="go-sizes">
+            <legend>Board</legend>
+            <label><input type="radio" name="go-size" value="9" /><span>9×9</span></label>
+            <label><input type="radio" name="go-size" value="13" /><span>13×13</span></label>
+            <label><input type="radio" name="go-size" value="19" checked /><span>19×19</span></label>
+          </fieldset>
+          <fieldset id="go-rules">
+            <legend>Counting</legend>
+            <label><input type="radio" name="go-rules" value="area" checked /><span>Area</span></label>
+            <label><input type="radio" name="go-rules" value="territory" /><span>Territory</span></label>
+          </fieldset>
+          <p id="go-rules-note"></p>
+          <p class="note">Two players at one board. Black moves first.</p>
+        </section>
+        <fieldset class="modes" id="modes" aria-label="Who plays">
           <label><input type="radio" name="mode" value="play" checked /><span>Play</span></label>
           <label><input type="radio" name="mode" value="local" /><span>Two players</span></label>
           <label><input type="radio" name="mode" value="watch" /><span>Watch AI</span></label>
@@ -255,8 +290,9 @@
         <label class="check"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
         <label class="check"><input id="sound" type="checkbox" checked /><span>Sound</span></label>
         <div class="tools">
-          <button type="button" id="copy-pgn">Copy game (PGN)</button>
-          <button type="button" id="copy-fen">Copy position (FEN)</button>
+          <button type="button" id="copy-pgn" class="chess">Copy game (PGN)</button>
+          <button type="button" id="copy-fen" class="chess">Copy position (FEN)</button>
+          <button type="button" id="copy-sgf" class="go-only">Copy game (SGF)</button>
           <button type="button" id="export-stl">Pieces for 3D printing (STL)</button>
           <button type="button" id="export-gltf">Pieces for Blender (glTF)</button>
         </div>

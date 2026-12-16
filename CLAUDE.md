@@ -27,6 +27,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/openings.ts` | Names openings by position from `public/openings.tsv`, which `tools/openings/build.mjs` makes |
 | `src/puzzles.ts` | Chooses a puzzle for a rating from `public/puzzles.tsv`, which `tools/puzzles/build.mjs` makes, and judges the moves made in it. No DOM |
 | `src/setup.ts` | Reads a pasted FEN or PGN, cleans it (chess.js trusts castling rights and kings in check) and explains what is wrong with it. No DOM |
+| `src/go.ts` | The rules of go: captures, ko (superko with area counting, simple ko with territory), passing, dead stones and counting, SGF. No DOM |
+| `src/scene/goban.ts` | The go board (kaya block, lines and star points painted into a canvas) and the stones (instanced lenses), with their contact shading and counting marks in the board's shader |
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
 | `src/ui/analysis.ts` | The signs of the kinds of move, and the Analysis report: accuracy, graph, key moments, counts |
 | `src/engine/opponent.ts` | Chooses a move: samples Maia-3, reweighs with Stockfish from 1900 up, Stockfish alone at `ENGINE_LEVEL` |
@@ -55,6 +57,8 @@ In a watched game (`settings.watch`) both sides are artificial: `playerElo` is t
 With two people (`settings.local`) nobody is "you": ask `game.personal` before writing to the player. A finished PGN opens this way too, with `settings.record` for its names.
 A puzzle (`settings.puzzle`) is a game from `start`: `reply()` hands it to `puzzleTurn()`, which plays the line instead of asking an engine, and `stage()` says where it stands.
 A game need not begin at the usual position: use `game.opening()`, never `new Chess()`, and `game.first` for who began.
+
+Go (`go` in `main.ts`, not null) takes the table: `Table.playGo` hides the chess board, men and clock and puts the goban there, and `body.go` swaps the panel's `.chess` controls for the `.go-only` ones. Chess code must not run meanwhile: `sync`, `showRival`, `showClocks` and `reply` return early. A go game is kept in `staunton.go`, never in `staunton.game`. The table, its shading and the camera follow whichever board stands there (`Board.makeWay`, `Stage.frameBoard`).
 
 While the player looks back, `viewed` in `main.ts` is the half-move on the board. Draw from `position()`, not `game.chess`. Read moves from `game.history`, never from `chess.history()`: that replays the whole game, and once froze the picture at every move.
 

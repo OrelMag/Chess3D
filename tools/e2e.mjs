@@ -277,6 +277,48 @@ await p.click('#panel-toggle'); await p.waitForTimeout(300)
 await p.screenshot({ path: '.shots/m-panel.png' })
 step('phone: tap to move')
 
+// go: two players on a 9×9 board, clicked with the mouse, counted, kept over a reload, and chess back again
+const goTable = await b.newContext({ viewport: { width: 1400, height: 800 } })
+p = await goTable.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForTimeout(500)
+await p.check('input[name=game][value=go]')
+await p.check('input[name=go-size][value="9"]')
+await p.screenshot({ path: '.shots/e-go-new.png' })
+await p.click('#new-start'); await p.waitForTimeout(1500)
+const point = (name) => p.evaluate((name) => {
+  const { stage, goban } = staunton.table
+  const [x, z] = goban.centre(staunton.go().parse(name))
+  const v = stage.camera.position.clone().set(x, 0, z).project(stage.camera)
+  return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]
+}, name)
+const moves = () => p.evaluate(() => staunton.go().moves.join(' '))
+for (const name of ['E5', 'D5', 'E5', 'C3']) {
+  await p.mouse.move(...(await point(name)))
+  await p.mouse.click(...(await point(name)))
+  await p.waitForTimeout(250)
+}
+// the second E5 met a stone, and was no move
+assert.equal(await moves(), 'E5 D5 C3')
+step('go: click to place a stone')
+await p.click('#go-pass'); await p.click('#go-pass')
+assert.equal(await p.isVisible('#go-count'), true)
+await p.click('#go-done')
+assert.match(await p.textContent('#go-summary'), /wins by/)
+await p.waitForTimeout(1500)
+await p.screenshot({ path: '.shots/e-go-counted.png' })
+step('go: two passes, counted')
+await p.reload(); await p.waitForFunction(() => window.staunton?.go())
+assert.equal(await p.evaluate(() => [staunton.go().moves.length, staunton.go().result?.reason].join()), '5,points')
+assert.equal(await p.evaluate(() => document.body.classList.contains('go')), true)
+step('go: kept over a reload')
+await p.click('#new'); await p.check('input[name=game][value=chess]'); await p.check('input[value=local]'); await p.click('#new-start')
+await p.waitForTimeout(1200)
+assert.deepEqual(await p.evaluate(() => [document.body.classList.contains('go'), staunton.table.goban.group.visible, staunton.table.board.mesh.visible, staunton.table.pieces.group.visible]), [false, false, true, true])
+await click('e2', 0.4); await click('e4')
+assert.equal(await plies(), 1)
+step('go: chess comes back to the table')
+await goTable.close()
+
 // offline after one visit: the worker keeps the site, and Stockfish plays without a connection
 const away = await b.newContext({ viewport: { width: 1200, height: 800 } })
 p = await away.newPage(); watch(p)

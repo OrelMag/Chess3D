@@ -8,14 +8,15 @@ import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
-import { Table } from './scene/table'
+import { Table, type Stones } from './scene/table'
+import { Go, KOMI, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
-import { knock, setSound, wakeSound } from './sound'
+import { clack, knock, setSound, wakeSound } from './sound'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => $<HTMLButtonElement>(id)
@@ -62,6 +63,11 @@ interface Preferences {
   streak: number
   /** puzzles met lately, so that they do not come again soon */
   seen: string[]
+  /** the game on the table: chess or go */
+  game: string
+  /** lines on the go board, and how a go game is counted */
+  goSize: number
+  goRules: string
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -77,7 +83,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -139,6 +145,128 @@ let hurried = false
 let viewed: number | null = null
 /** the better move is on the board in place of the one that was played */
 let improving = false
+
+// ---- go -------------------------------------------------------------------------
+/** the go game on the table, or null while chess is played; the chess game waits meanwhile, kept as it was */
+let go: Go | null = (() => {
+  const saved = read<SavedGo>('staunton.go')
+  try {
+    return prefs.game === 'go' && saved ? Go.restore(saved) : null
+  } catch {
+    return null
+  }
+})()
+const keepGo = () => go && write('staunton.go', go.save())
+const STONE_NAME = { b: 'Black', w: 'White' } as const
+/** the colour at the near edge: Black sits where White sits at chess */
+const nearStone = (): Stone => (side === 'w' ? 'b' : 'w')
+const stones: Stones = {
+  touch: (p) => {
+    if (!go || posing || go.result) return null
+    if (go.counting) return go.board[p] ? 'mark' : null
+    return go.board[p] ? null : go.turn
+  },
+  place: (p) => {
+    if (!go) return
+    if (go.counting) {
+      go.toggleDead(p)
+      return showGo(false)
+    }
+    const why = go.why(p)
+    if (why === 'ko') return say('That would take the ko straight back. Play elsewhere first.')
+    if (why === 'suicide') return say('A stone there would have no liberties.')
+    if (why) return
+    go.play(p)
+    say(null)
+    showGo(true)
+  },
+}
+/** Puts the go board on the table for this game, in place of the chess set. */
+function enterGo(g: Go, animate = true) {
+  thinking?.abort()
+  thinking = null
+  present()
+  go = g
+  prefs.game = 'go'
+  savePrefs()
+  document.body.classList.add('go')
+  $('app').classList.remove('flipped', 'past')
+  $('badge').hidden = true
+  table.setClock(null, 'w')
+  table.playGo(g.size, stones)
+  side = 'w'
+  say(null)
+  if (animate) lookFrom(false)
+  else {
+    above = false
+    button('top').textContent = 'Top view'
+    table.stage.view(side, 'seat', 0, false)
+  }
+  showGo(false)
+}
+/** Takes the go board away for a game of chess. */
+function leaveGo() {
+  if (!go) return
+  go = null
+  prefs.game = 'chess'
+  savePrefs()
+  document.body.classList.remove('go')
+  table.playGo(null)
+}
+const points = (n: number) => `${n} point${n === 1 ? '' : 's'}`
+function showGo(animate: boolean) {
+  const g = go
+  if (!g) return
+  const score = g.counting ? g.score() : null
+  table.goban.show({ size: g.size, board: g.board, last: g.last, dead: g.dead, owner: score?.owner ?? null }, performance.now(), animate, prefs.lastMove)
+  table.stage.disturb()
+  const near = nearStone()
+  const far: Stone = near === 'b' ? 'w' : 'b'
+  const state = (c: Stone) => {
+    const r = g.result
+    if (r) return r.winner !== c ? '' : r.reason === 'resignation' ? 'Wins by resignation' : `Wins by ${points(r.margin!)}`
+    if (score) return points(score[c].total)
+    return g.turn === c ? 'To play' : ''
+  }
+  $('you-name').textContent = STONE_NAME[near]
+  $('rival-name').textContent = STONE_NAME[far]
+  $('you-state').textContent = state(near)
+  $('rival-state').textContent = state(far)
+  $('you-clock').hidden = $('rival-clock').hidden = true
+  const r = g.result
+  const passed = g.moves.at(-1) === 'pass'
+  $('go-summary').textContent = r
+    ? r.reason === 'resignation'
+      ? `${STONE_NAME[r.winner === 'b' ? 'w' : 'b']} resigned. ${STONE_NAME[r.winner]} wins.`
+      : `${STONE_NAME[r.winner]} wins by ${points(r.margin!)}.`
+    : g.counting
+      ? 'Both passed. Tap the dead stones to take them off, then press Done. Tap a group again to bring it back.'
+      : `Move ${g.moves.length + 1}.${passed ? ` ${STONE_NAME[g.turn === 'b' ? 'w' : 'b']} passed.` : ''} Stones taken: Black ${g.taken.b}, White ${g.taken.w}.`
+  const count = $<HTMLTableElement>('go-count')
+  count.hidden = !score
+  if (score) {
+    const area = g.settings.scoring === 'area'
+    const rows: [string, number, number][] = [
+      ['Territory', score.b.territory, score.w.territory],
+      area ? ['Stones', score.b.stones, score.w.stones] : ['Prisoners', score.b.prisoners, score.w.prisoners],
+      ['Komi', score.b.komi, score.w.komi],
+      ['Total', score.b.total, score.w.total],
+    ]
+    count.tBodies[0].replaceChildren(
+      ...rows.map(([name, b, w]) => {
+        const tr = document.createElement('tr')
+        tr.append(Object.assign(document.createElement('th'), { scope: 'row', textContent: name }))
+        for (const v of [b, w]) tr.append(Object.assign(document.createElement('td'), { textContent: String(v) }))
+        return tr
+      }),
+    )
+  }
+  button('go-pass').disabled = g.counting || !!r
+  button('go-back').disabled = !g.moves.length && !r
+  button('go-resign').disabled = g.counting || !!r
+  $('go-counting').hidden = !g.counting || !!r
+  keepGo()
+}
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -369,6 +497,7 @@ function explain() {
 
 // ---- the game -------------------------------------------------------------------
 function begin(settings: Settings, setup?: Setup) {
+  leaveGo()
   thinking?.abort()
   thinking = null // or the new game would wait for the old one's answer
   game = setup ? Game.load(settings, setup) : new Game(settings)
@@ -460,6 +589,7 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
 
 /** Lets the opponent think and move, if it is their turn. */
 async function reply() {
+  if (go) return
   if (game.settings.puzzle) return puzzleTurn()
   if (!started || game.result || game.playersTurn || thinking || paused) return
   stuck = false
@@ -629,6 +759,7 @@ const formatClock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 function showClocks() {
+  if (go) return
   const me = game.settings.player
   // the clock on the table stands only in games with a time control, and stops when the game ends
   const reframe = table?.setClock(started && game.clock && prefs.clock ? { left: game.clock, running: game.result ? null : game.turn } : null, me)
@@ -648,6 +779,7 @@ const title = (elo: number) => {
   return elo >= ENGINE_LEVEL ? level.name : `${level.name}, ${level.label}`
 }
 function showRival() {
+  if (go) return
   const { local, player } = game.settings
   $('app').classList.toggle('flipped', side !== player)
   const named = (c: Color) => {
@@ -688,6 +820,7 @@ function showMaia() {
   $('maia-reason').textContent = `Maia could not be loaded (${maia.reason}). Stockfish plays at the chosen rating until it is.`
 }
 function sync() {
+  if (go) return
   showMaia()
   showClocks()
   const watch = !!game.settings.watch
@@ -819,6 +952,18 @@ function showMode() {
   whiteLevel.elo = prefs.white
 }
 document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((i) => (i.onchange = showMode))
+/** Chess asks who plays and how; go asks for the size of the board and the way of counting. */
+function showGame() {
+  const isGo = chosen('game') === 'go'
+  dialog('new-game').classList.toggle('go', isGo)
+  const rules = chosen('go-rules') as Scoring
+  $('go-rules-note').textContent =
+    rules === 'area'
+      ? `Chinese rules: every stone on the board and every point it surrounds counts. White receives ${KOMI.area} for moving second. No earlier position may come back.`
+      : `Japanese rules: points surrounded and stones taken count. White receives ${KOMI.territory} for moving second.`
+  showSetup()
+}
+document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"]').forEach((i) => (i.onchange = showGame))
 
 /** the position or game to start from, once there is one in the box */
 let setup: Setup | null = null
@@ -840,7 +985,7 @@ function showSetup() {
   setupText.setAttribute('aria-invalid', String(wrong))
   // a finished game is opened to look at, so there is nobody to choose
   dialog('new-game').classList.toggle('finished', !!setup?.result)
-  button('new-start').textContent = chosen('mode') === 'puzzle' ? 'Start puzzle' : setup?.result ? 'Open game' : 'Start game'
+  button('new-start').textContent = chosen('game') === 'go' ? 'Start game' : chosen('mode') === 'puzzle' ? 'Start puzzle' : setup?.result ? 'Open game' : 'Start game'
 }
 setupText.oninput = showSetup
 button('setup-open').onclick = () => $('setup-file').click()
@@ -854,7 +999,7 @@ $<HTMLInputElement>('setup-file').onchange = async (e) => {
   showSetup()
 }
 dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
-  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || chosen('mode') === 'puzzle') return
+  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || chosen('mode') === 'puzzle' || chosen('game') === 'go') return
   e.preventDefault()
   $<HTMLDetailsElement>('setup').open = true
   setupText.focus()
@@ -865,18 +1010,25 @@ function openNewGame() {
   $<HTMLDetailsElement>('setup').open = false
   showSetup()
   $<HTMLInputElement>('turning').checked = prefs.turning
-  for (const [name, value] of [['mode', prefs.mode], ['side', prefs.side], ['time', prefs.time]])
+  for (const [name, value] of [['mode', prefs.mode], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   showMode()
-  button('new-cancel').hidden = !started
+  showGame()
+  button('new-cancel').hidden = !started && !go
   dialog('new-game').returnValue = ''
   dialog('new-game').showModal()
 }
-dialog('new-game').addEventListener('cancel', (e) => !started && e.preventDefault())
+dialog('new-game').addEventListener('cancel', (e) => !started && !go && e.preventDefault())
 dialog('new-game').addEventListener('close', () => {
-  if (dialog('new-game').returnValue !== 'start') return started ? undefined : openNewGame()
+  if (dialog('new-game').returnValue !== 'start') return started || go ? undefined : openNewGame()
   wakeSound()
   openPanel(false)
+  if (chosen('game') === 'go') {
+    const size = Number(chosen('go-size')) as GoSize
+    const scoring = chosen('go-rules') as Scoring
+    Object.assign(prefs, { goSize: size, goRules: scoring })
+    return enterGo(new Go({ size, scoring, komi: KOMI[scoring] }))
+  }
   if (chosen('mode') === 'puzzle') {
     Object.assign(prefs, { mode: 'puzzle', puzzle: Number(puzzleLevel.value) })
     savePrefs()
@@ -974,6 +1126,7 @@ button('analysis-open').onclick = () => {
 /** The sign of the move on show, beside the man that made it, while the camera and the men keep still. */
 function placeBadge(busy: boolean) {
   const badge = $('badge')
+  if (go) return void (badge.hidden = true)
   const ply = shown()
   const label = posing || improving || !review ? undefined : labelAt(ply)
   const move = label && game.history[ply - 1]
@@ -994,7 +1147,7 @@ button('next-fault').onclick = () => {
   look((all.find((f) => f.ply > shown()) ?? all[0]).ply)
 }
 addEventListener('keydown', (e) => {
-  if (posing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
+  if (go || posing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
   if ((e.target as HTMLElement).closest?.('input, select, textarea')) return
   const to = { ArrowLeft: shown() - 1, ArrowRight: shown() + 1, Home: 0, End: game.ply }[e.key]
   if (to === undefined) return
@@ -1017,6 +1170,7 @@ button('pace').onclick = () => {
 button('flip').onclick = () => {
   side = other(side)
   showRival()
+  showGo(false)
   lookFrom(above)
 }
 let above = false
@@ -1073,6 +1227,7 @@ lastMove.onchange = () => {
   prefs.lastMove = lastMove.checked
   savePrefs()
   refreshMarks()
+  showGo(false)
 }
 const sound = $<HTMLInputElement>('sound')
 sound.checked = prefs.sound
@@ -1189,6 +1344,7 @@ function openPhoto(on: boolean) {
   $('photo').hidden = !on
   $('app').hidden = on
   openPanel(false)
+  table.goban.hover(null, 'b')
   table.pose(on)
   if (!on) {
     turnBoard()
@@ -1243,6 +1399,38 @@ const copy = (id: string, text: () => string) => {
 }
 copy('copy-pgn', () => game.pgn())
 copy('copy-fen', () => game.chess.fen())
+copy('copy-sgf', () => go?.sgf() ?? '')
+
+button('go-pass').onclick = () => {
+  if (!go || go.counting || go.result) return
+  const who = go.turn
+  go.play('pass')
+  say(go.counting ? null : `${STONE_NAME[who]} passes.`)
+  showGo(false)
+  if (go.counting) openPanel(true)
+}
+button('go-back').onclick = () => {
+  if (!go?.undo()) return
+  say(null)
+  showGo(false)
+}
+button('go-resign').onclick = () => {
+  if (!go || go.result) return
+  go.resign(go.turn)
+  say(null)
+  showGo(false)
+  openPanel(true)
+}
+button('go-resume').onclick = () => {
+  go?.resume()
+  showGo(false)
+}
+button('go-done').onclick = () => {
+  if (!go?.counting) return
+  go.agree()
+  showGo(false)
+  openPanel(true)
+}
 
 // ---- installing -----------------------------------------------------------------
 /** what the browser offers for installing; Safari offers nothing, and there Share › Add to Home Screen does it */
@@ -1298,7 +1486,7 @@ button('maia-retry').onclick = () => void maia.load(true).catch(() => undefined)
 addEventListener('online', () => maia.state === 'failed' && void maia.load(true).catch(() => undefined))
 setInterval(() => {
   // the flag can also fall while a move is made or the game is saved
-  if (!table || !game.clock || announced === game) return // without a board there is nothing to show yet
+  if (!table || go || !game.clock || announced === game) return // without a board there is nothing to show yet
   if (game.tick() || game.result) {
     thinking?.abort()
     thinking = null
@@ -1338,7 +1526,8 @@ async function open() {
   side = seat()
   table.stage.view(side, 'seat', 0, false)
   sync()
-  if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin } })
+  table.goban.onland = () => clack()
+  if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go } })
   loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
@@ -1350,6 +1539,7 @@ async function open() {
       showOpening()
     })
     .catch((e) => console.warn(`The names of openings could not be loaded: ${e.message}`))
+  if (go) return enterGo(go, false)
   if (!started) return openNewGame()
   if (game.result) finish()
   if (needsMaia()) void maia.load().catch(() => undefined)

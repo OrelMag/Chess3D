@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest'
+import { Go, KOMI, starPoints, type GoSize, type Scoring } from '../src/go'
+
+const game = (size: GoSize = 9, scoring: Scoring = 'area') => new Go({ size, scoring, komi: KOMI[scoring] })
+/** Plays a list of moves, failing on the first that is not legal. */
+const playAll = (go: Go, moves: string) => {
+  for (const m of moves.split(/\s+/).filter(Boolean)) expect(go.play(m), m).toBe(true)
+  return go
+}
+
+describe('go rules', () => {
+  it('takes a stone with no liberties', () => {
+    const go = playAll(game(), 'E5 D5 A1 F5 A2 E4 A3 E6')
+    expect(go.at(go.parse('E5')!)).toBeNull()
+    expect(go.taken.w).toBe(1)
+    expect(go.captured).toEqual([go.parse('E5')])
+  })
+
+  it('forbids suicide, but allows a move that takes and so has liberties', () => {
+    // White surrounds A1; Black may not play there
+    const go = playAll(game(), 'E5 A2 E6 B1')
+    expect(go.why(go.parse('A1')!)).toBe('suicide')
+    // Black A1 has no liberty of its own, but it takes White A2 and B1, so it is legal
+    const t = playAll(game(), 'A3 A2 B2 B1 C1 pass A1')
+    expect(t.at(t.parse('A2')!)).toBeNull()
+    expect(t.at(t.parse('B1')!)).toBeNull()
+    expect(t.taken.b).toBe(2)
+  })
+
+  it('lets a move into the only liberty of a surrounded chain take it', () => {
+    // Black C3 is surrounded by white on three sides; White fills its last liberty
+    const go = playAll(game(), 'C3 C2 A9 B3 A8 D3 A7')
+    // Black C3 has one liberty at C4; White playing C4 takes it
+    expect(go.play('C4')).toBe(true)
+    expect(go.at(go.parse('C3')!)).toBeNull()
+  })
+
+  it('forbids retaking a ko at once, under both rules', () => {
+    for (const scoring of ['area', 'territory'] as Scoring[]) {
+      // the classic ko shape around D5/E5
+      const go = playAll(game(9, scoring), 'D5 E5 C4 F4 D3 E3 E4 D4')
+      // White D4 has taken Black E4
+      expect(go.at(go.parse('E4')!)).toBeNull()
+      expect(go.why(go.parse('E4')!)).toBe('ko')
+      // after a move elsewhere and an answer, Black may retake
+      playAll(go, 'J9 J1')
+      expect(go.legal(go.parse('E4')!)).toBe(true)
+    }
+  })
+
+  it('allows a snapback: taking one stone that is then retaken as a larger group', () => {
+    // Black throws in at C1, White takes it at D1, and Black takes three back at C1
+    const go = playAll(game(), 'B2 B1 C3 C2 D3 D2 E2 pass E1 pass C1 D1')
+    expect(go.at(go.parse('C1')!)).toBeNull()
+    expect(go.play('C1')).toBe(true)
+    expect(go.taken).toEqual({ b: 3, w: 1 })
+    expect(go.at(go.parse('D2')!)).toBeNull()
+  })
+
+  it('takes back moves and the captures with them', () => {
+    const go = playAll(game(), 'E5 D5 A1 F5 A2 E4 A3 E6')
+    expect(go.undo()).toBe(true)
+    expect(go.at(go.parse('E5')!)).toBe('b')
+    expect(go.taken.w).toBe(0)
+    expect(go.turn).toBe('w')
+  })
+
+  it('begins counting after two passes and goes back to play when asked', () => {
+    const go = playAll(game(), 'E5 pass')
+    expect(go.counting).toBe(false)
+    go.play('pass')
+    expect(go.counting).toBe(true)
+    expect(go.play('A1')).toBe(false)
+    go.resume()
+    expect(go.counting).toBe(false)
+    expect(go.moves).toEqual(['E5', 'pass'])
+    expect(go.turn).toBe('b')
+  })
+
+  it('has five star points on 9 and 13, nine on 19', () => {
+    expect(starPoints(9)).toHaveLength(5)
+    expect(starPoints(13)).toHaveLength(5)
+    expect(starPoints(19)).toHaveLength(9)
+    expect(starPoints(19)).toContainEqual([3, 3])
+    expect(starPoints(9)).toContainEqual([2, 6])
+  })
+})
+
+/** A wall down the middle: Black owns columns A-D, White F-J, column E Black's wall. */
+function wall(scoring: Scoring) {
+  const go = game(9, scoring)
+  for (let y = 1; y <= 9; y++) playAll(go, `E${y} F${y}`)
+  return go
+}
+
+describe('go counting', () => {
+  it('counts area: stones and surrounded points, komi to White', () => {
+    const go = playAll(wall('area'), 'pass pass')
+    const s = go.score()
+    expect(s.b.territory).toBe(36)
+    expect(s.b.stones).toBe(9)
+    expect(s.w.territory).toBe(27)
+    expect(s.w.stones).toBe(9)
+    expect(s.b.total).toBe(45)
+    expect(s.w.total).toBe(36 + 7.5)
+    expect(go.agree()).toEqual({ winner: 'b', reason: 'points', margin: 1.5 })
+  })
+
+  it('counts territory: surrounded points and stones taken', () => {
+    const go = playAll(wall('territory'), 'pass pass')
+    const s = go.score()
+    expect(s.b.total).toBe(36)
+    expect(s.w.total).toBe(27 + 6.5)
+  })
+
+  it('takes stones marked dead off the board as prisoners, and gives their points to the other side', () => {
+    // a white stone left inside Black's side
+    const t = playAll(wall('territory'), 'pass B5 pass pass')
+    expect(t.counting).toBe(true)
+    t.toggleDead(t.parse('B5')!)
+    const s = t.score()
+    expect(s.b.territory).toBe(36)
+    expect(s.b.prisoners).toBe(1)
+    expect(s.b.total).toBe(37)
+    // and alive again
+    t.toggleDead(t.parse('B5')!)
+    expect(t.score().b.territory).toBe(0)
+  })
+
+  it('marks every stone of a dead group, even when they are not joined', () => {
+    const t = playAll(wall('area'), 'pass B5 pass B7 pass pass')
+    t.toggleDead(t.parse('B5')!)
+    expect([...t.dead].map((p) => t.name(p)).sort()).toEqual(['B5', 'B7'])
+  })
+
+  it('counts nothing for points shared by both sides in seki', () => {
+    // a neutral column: Black on D, White on F, E empty
+    const go = game(9, 'area')
+    for (let y = 1; y <= 9; y++) playAll(go, `D${y} F${y}`)
+    playAll(go, 'pass pass')
+    const s = go.score()
+    expect(s.b.total).toBe(9 + 27)
+    expect(s.w.total).toBe(9 + 27 + 7.5)
+    expect(s.owner[go.parse('E5')!]).toBe(0)
+  })
+})
+
+describe('go keeping', () => {
+  it('restores a game in the middle of counting', () => {
+    const t = playAll(wall('area'), 'pass B5 pass pass')
+    t.toggleDead(t.parse('B5')!)
+    const back = Go.restore(JSON.parse(JSON.stringify(t.save())))
+    expect(back.counting).toBe(true)
+    expect([...back.dead]).toEqual([t.parse('B5')])
+    expect(back.score().b.total).toBe(t.score().b.total)
+  })
+
+  it('writes SGF with rows counted from the top', () => {
+    const go = playAll(game(9, 'territory'), 'A1 J9 pass')
+    expect(go.sgf()).toBe('(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[6.5]RU[Japanese];B[ai];W[ia];B[])')
+  })
+})

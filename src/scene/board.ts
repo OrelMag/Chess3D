@@ -12,6 +12,7 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
   type Texture,
+  Vector2,
   Vector4,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -297,6 +298,12 @@ export class Board {
   private ink = { value: new Vector4(0.2, 0.33, 0.12, 0.8) }
   private marks = new Uint8Array(8 * 8 * 4)
   private marksTexture = new DataTexture(this.marks, 8, 8)
+  /** half the width and depth of what stands on the table, for the shade it casts around itself */
+  private footprint = { value: new Vector2(BOARD / 2, BOARD / 2) }
+  /** another board, the go board, stands on the table in place of this one */
+  private away = false
+  /** how thick this board is */
+  private depth = BOARD_H
 
   constructor(
     private textures: { dark: Texture; light: Texture; table: Texture; tableNormal: Texture; tableRough: Texture },
@@ -308,7 +315,7 @@ export class Board {
     this.marksTexture.magFilter = this.marksTexture.minFilter = NearestFilter
     this.marksTexture.needsUpdate = true
 
-    thickness.value = depthOf(look)
+    thickness.value = this.depth = depthOf(look)
     const box = slab(thickness.value)
     const material = new MeshPhysicalMaterial({ map: picture, clearcoatRoughness: 0.2 })
     this.varnish(material, look)
@@ -389,10 +396,10 @@ export class Board {
     const top = new CylinderGeometry(TABLE_R, TABLE_R - 0.3, 0.7, 160)
     const wood = new MeshStandardMaterial({ map: textures.table, normalMap: textures.tableNormal, roughnessMap: textures.tableRough, roughness: 1.25, color: 0xd0bfb2 })
     wood.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count, plainColour: this.plain.colour, plainOn: this.plain.on, laid: this.laid, boardDepth: thickness })
+      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count, plainColour: this.plain.colour, plainOn: this.plain.on, laid: this.laid, boardDepth: thickness, footprint: this.footprint })
       s.vertexShader = PLACE_VERTEX(s.vertexShader)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform vec3 plainColour;\nuniform float plainOn, laid, boardDepth;\n' + occlusionGLSL)
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform vec3 plainColour;\nuniform float plainOn, laid, boardDepth;\nuniform vec2 footprint;\n' + occlusionGLSL)
         .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, plainColour, plainOn * (1.0 - laid));')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, plainOn * (1.0 - laid));')
         // a plain surface runs into the background without an edge
@@ -400,7 +407,7 @@ export class Board {
         .replace(
           '#include <aomap_fragment>',
           /* glsl */ `
-          vec2 q = abs(vPlace.xz) - ${(BOARD / 2).toFixed(2)};
+          vec2 q = abs(vPlace.xz) - footprint;
           float away = length(max(q, 0.0)) + 0.02;
           float sky = skyVisible(vPlace.xz, -1.0) * (0.5 + 0.5 * away / sqrt(away * away + boardDepth * boardDepth));
           reflectedLight.indirectDiffuse *= sky;
@@ -428,7 +435,20 @@ export class Board {
     if (printed) this.ink.value.set(0.02, 0.05, 0.02, 0.97)
     else this.ink.value.set(0.2, 0.33, 0.12, 0.8)
     material.clearcoat = glossy ? 0.5 : 0
-    this.mirror.on.value = glossy && this.mirror.map.value ? 1 : 0
+    this.mirror.on.value = glossy && this.mirror.map.value && !this.away ? 1 : 0
+  }
+  /**
+   * Lifts this board off the table for another (half its width and depth, and its height), or puts it back with null.
+   * The table moves to meet whichever stands on it.
+   */
+  makeWay(other: { x: number; z: number; h: number } | null) {
+    this.away = !!other
+    this.mesh.visible = !other
+    const depth = other ? other.h : depthOf(this.look)
+    thickness.value = depth
+    this.table.position.y = -depth - 0.35
+    this.footprint.value.set(other ? other.x : BOARD / 2, other ? other.z : BOARD / 2)
+    this.varnish(this.mesh.material as MeshPhysicalMaterial, this.look)
   }
   get glossy() {
     return this.look.lacquer === 'glossy' && !(BOARDS[this.look.veneers] as Veneers).printed
@@ -444,13 +464,16 @@ export class Board {
       material.map = this.lay(look)
     }
     const depth = depthOf(look)
-    if (depth !== thickness.value) {
+    if (depth !== this.depth) {
       // a thin board lies flat on the table, so the table comes up to meet it
-      thickness.value = depth
+      this.depth = depth
       this.mesh.geometry.dispose()
       this.mesh.geometry = slab(depth)
       this.mesh.position.y = -depth / 2
-      this.table.position.y = -depth - 0.35
+      if (!this.away) {
+        thickness.value = depth
+        this.table.position.y = -depth - 0.35
+      }
     }
     this.varnish(material, look)
     return true

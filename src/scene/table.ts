@@ -8,6 +8,9 @@ import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardLook, type Marks } from './board'
 import { SURFACES, lay, type Surface, type SurfaceName } from './surfaces'
 import { Clock, CLOCK_REACH, type ClockState } from './clock'
+import { Goban } from './goban'
+import { occluders } from './occlusion'
+import type { GoSize } from '../go'
 import { centre, DESIGNS, squareAt, thickness, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
 import { ROOMS, type RoomName } from './rooms'
@@ -18,6 +21,12 @@ export interface Hand {
   /** legal moves from a square, empty when the player may not move it */
   movesFrom(square: string): Move[]
   play(move: { from: string; to: string }, dragged: boolean): void
+}
+
+/** What a go player may do with a point: put a stone of that colour there, mark the stones on it (while counting), or nothing. */
+export interface Stones {
+  touch(point: number): 'b' | 'w' | 'mark' | null
+  place(point: number): void
 }
 
 const base = import.meta.env.BASE_URL
@@ -52,6 +61,7 @@ export class Table {
     readonly pieces: Pieces,
     private hand: Hand,
     readonly clock: Clock,
+    readonly goban: Goban,
   ) {
     this.stage = stage
     this.listen()
@@ -62,7 +72,9 @@ export class Table {
       const now = performance.now()
       const pressing = clock.update(now - then)
       then = now
-      const busy = pieces.update(now) || this.drag !== null || pressing
+      const moving = pieces.update(now)
+      const stones = goban.update(now)
+      const busy = moving || stones || this.drag !== null || pressing
       stage.tick(now, busy)
       this.onframe(busy)
     }
@@ -111,7 +123,37 @@ export class Table {
     stage.scene.add(pieces.group)
     const clock = new Clock(dark, board.plain)
     stage.scene.add(clock.group)
-    return new Table(canvas, stage, board, pieces, hand, clock)
+    const goban = new Goban(light, stage.modest ? 300 : 520, stage.renderer.capabilities.getMaxAnisotropy())
+    goban.group.visible = false
+    stage.scene.add(goban.group)
+    return new Table(canvas, stage, board, pieces, hand, clock, goban)
+  }
+
+  // ---- go --------------------------------------------------------------------
+  /** set while the go board is on the table */
+  private stones: Stones | null = null
+  get playingGo(): boolean {
+    return this.stones !== null
+  }
+  /**
+   * Puts the go board of `size` lines on the table in place of the chess set, or the chess set back with null.
+   * The chess clock goes too: the page keeps it away while go is played.
+   */
+  playGo(size: GoSize | null, stones: Stones | null = null) {
+    const on = size !== null
+    this.stones = on ? stones : null
+    if (on) this.goban.setSize(size)
+    this.goban.group.visible = on
+    this.goban.hover(null, 'b')
+    this.pieces.group.visible = !on
+    if (on) this.clock.group.visible = false
+    this.cancelDrag()
+    this.board.makeWay(on ? this.goban.half : null)
+    this.clock.group.position.y = -thickness.value
+    this.stage.frameBoard(on ? this.goban.half : null)
+    // the chessmen's contact shading goes with them; they write it again when next arranged
+    if (on) occluders.count.value = 0
+    this.stage.disturb()
   }
 
   // ---- marks ---------------------------------------------------------------
@@ -296,6 +338,10 @@ export class Table {
           this.cancelDrag()
           return
         }
+        if (this.stones) {
+          this.press = { x: e.clientX, y: e.clientY, id: e.pointerId, piece: null, wasSelected: false }
+          return
+        }
         const under = this.pieceUnder(e)
         const own = (s: string | null | undefined) => (s && this.hand.movesFrom(s).length ? this.pieces.at(s) : undefined)
         const piece = this.target(e) ? null : (own(under?.square) ?? own(this.squareUnder(e)) ?? null)
@@ -310,6 +356,14 @@ export class Table {
     )
     c.addEventListener('pointermove', (e) => {
       const p = this.press
+      if (!p && this.stones) {
+        if (e.pointerType !== 'mouse') return
+        const at = this.goban.pointAt(this.aim(e))
+        const can = at === null ? null : this.stones.touch(at)
+        if (this.goban.hover(can === 'b' || can === 'w' ? at : null, can === 'w' ? 'w' : 'b')) this.stage.disturb(false)
+        c.style.cursor = can ? 'pointer' : ''
+        return
+      }
       if (!p) {
         if (e.pointerType === 'mouse') c.style.cursor = this.target(e) || this.hand.movesFrom(this.pieceUnder(e)?.square ?? '').length ? 'pointer' : ''
         return
@@ -343,6 +397,14 @@ export class Table {
         return
       }
       if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) return // the camera was turned
+      if (this.stones) {
+        const at = this.goban.pointAt(this.aim(e))
+        if (at !== null && this.stones.touch(at)) {
+          this.goban.hover(null, 'b')
+          this.stones.place(at)
+        }
+        return
+      }
       if (p.piece) {
         if (p.wasSelected) this.select(null)
         return

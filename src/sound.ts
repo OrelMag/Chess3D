@@ -51,3 +51,37 @@ export const wakeSound = () => {
   context ??= typeof AudioContext === 'undefined' ? undefined : new AudioContext()
   void context?.resume()
 }
+
+/**
+ * The click of a go stone set down on a thick wooden board: harder and higher than a felted chessman,
+ * and the block of wood rings a little under it.
+ */
+export function clack(force = 1) {
+  if (!enabled) return
+  try {
+    const a = (context ??= new AudioContext())
+    if (a.state === 'suspended') void a.resume()
+    if (a.state !== 'running') return
+    const t = a.currentTime + 0.002
+    const out = a.createGain()
+    out.gain.value = 0.3 * force
+    out.connect(a.destination)
+    const pitch = 0.96 + Math.random() * 0.08
+    // the board's body, then the stone's own bright click
+    for (const [f, g, d] of [[240, 0.7, 0.16], [520, 0.5, 0.1], [1180, 0.45, 0.05], [2350, 0.38, 0.025], [3900, 0.25, 0.012]]) partial(a, out, t, f * pitch, g, d)
+    const noise = a.createBuffer(1, a.sampleRate * 0.012, a.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3
+    const n = a.createBufferSource()
+    n.buffer = noise
+    const bright = a.createBiquadFilter()
+    bright.type = 'highpass'
+    bright.frequency.value = 1800
+    const g = a.createGain()
+    g.gain.value = 0.6
+    n.connect(bright).connect(g).connect(out)
+    n.start(t)
+  } catch {
+    // no audio device: the game is fine without sound
+  }
+}
