@@ -46,6 +46,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/clock.ts` | The mechanical chess clock beside the board in timed games, or across it on upright screens. Its hands turn in steps of 2° (½° in the last three minutes), since every change restarts the averaging. `Stage.frameAlso` keeps its corners in the picture, leaning the view sideways rather than shrinking the board |
 | `src/scene/pieces.ts`, `table.ts` | Instanced pieces and their motion; picking and dragging |
 | `src/scene/export.ts` | The pieces as files: closed STL solids in a zip for printing, a glTF scene for Blender. Read from the downloaded model in millimetres, not from `Pieces` (board units, no colour data wanted) |
+| `src/scene/pile.ts` | The go bowls and lids in millimetres, and the stones heaped in them, let fall one at a time. A bowl holds a set for its board (`stonesInSet`) and shows the first of its heap, so stones leave from the top. No DOM |
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS`. A `BoardLook` (woods, border, coordinates, lacquer) is painted into one canvas, redrawn only when a painted part changes |
 | `src/offline/sw.js` | The service worker for installing and offline play. `vite.config.ts` writes it into the build with the build's files |
 | `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |

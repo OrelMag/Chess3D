@@ -33,6 +33,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { MM } from './layout'
 import { occlusionGLSL, occluders } from './occlusion'
 import { starPoints, type GoSize } from '../go'
+import { BOWL_H, BOWL_MOST, BOWL_OUTLINE, BOWL_R, bowlScale, inBowl, inLid, LID_R, lidOutline, lidScale, STONE, stonesInSet, TAKEN_SHOWN } from './pile'
 
 export const ACROSS = 22 * MM
 export const ALONG = 23.7 * MM
@@ -40,11 +41,6 @@ export const ALONG = 23.7 * MM
 const MARGIN = 25 * MM
 /** a table board: two sun thick for 19 lines, thinner for the small boards, as they are made */
 export const gobanHeight = (n: GoSize) => ({ 9: 36, 13: 45, 19: 60 })[n] * MM
-/**
- * Stones a little narrower than the lines are apart across, so that neighbours in a row just clear each other.
- * White is made a shade smaller, because a white stone looks larger than a black one of the same size.
- */
-const STONE = { b: { d: 21.2 * MM, h: 9.0 * MM }, w: { d: 20.9 * MM, h: 8.7 * MM } }
 
 /** The woods a go board can be made of. Settings are built from this list. */
 export const GO_WOODS = {
@@ -286,30 +282,6 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string): HTML
 }
 
 // ---- bowls -----------------------------------------------------------------
-/**
- * A goke, the turned bowl the stones are kept in: 125 mm across at its widest, a flat foot, an opening of 90 mm,
- * and the inside following the outside 5 mm in. The outline runs from the middle of the foot, up the outside,
- * over the lip and down the inside, so that the lathe faces out on both.
- */
-const BOWL_OUTLINE: [number, number][] = [
-  [0, 0], [38, 0], [42, 1], [50, 4], [57, 11], [61.5, 22], [62.5, 32], [60.5, 43], [55, 53], [49, 59.5], [46.5, 61.5], [45, 62],
-  [43, 61], [43.5, 58], [50, 51], [55.5, 42], [57.5, 32], [56.5, 22], [52, 13], [44, 8], [30, 6.5], [0, 6],
-]
-const BOWL_R = 62.5 * MM
-const BOWL_H = 62 * MM
-/** where the stones in a bowl come up to */
-const BOWL_FULL = 50 * MM
-/** The lid, turned over on the table: a shallow dish standing on the top of its dome. */
-const LID_R = 52 * MM
-const lidOutside = (r: number) => 21 * (r / 51) ** 2
-const lidInside = (r: number) => 4 + 17 * (r / 48) ** 2
-function lidOutline(): [number, number][] {
-  const out: [number, number][] = []
-  for (let i = 0; i <= 12; i++) out.push([(51 * i) / 12, lidOutside((51 * i) / 12)])
-  out.push([52, 22.5], [51, 23.5], [49, 23])
-  for (let i = 12; i >= 0; i--) out.push([(48 * i) / 12, lidInside((48 * i) / 12)])
-  return out
-}
 /** A turned shape from an outline in millimetres, smoothed through its points. */
 function turned(outline: [number, number][], sharp = false): LatheGeometry {
   const points = outline.map(([r, y]) => new Vector2(r * MM, y * MM))
@@ -321,173 +293,6 @@ function turned(outline: [number, number][], sharp = false): LatheGeometry {
   g.computeVertexNormals()
   return g
 }
-/**
- * Stones let fall one at a time into a turned dish, each coming to rest on what is under it: a height field in
- * millimetres, which a fallen stone raises by its upper face. Each stone tries a few places and settles in the lowest,
- * as stones run into the hollows, and leans with the surface it lies on. Nothing passes through anything.
- * The n-th stone depends only on those before it, so a lid gains stones without the earlier ones moving.
- */
-class Pile {
-  private static CELL = 1
-  private static HALF = 64
-  private field: Float32Array
-  private rnd: () => number
-  readonly placed: Matrix4[] = []
-  private readonly size: number
-  constructor(
-    floor: (r: number) => number,
-    /** how far from the middle a stone's centre may fall */
-    private reach: number,
-    seed: number,
-    private stone: { d: number; h: number },
-  ) {
-    this.size = Pile.HALF * 2 + 1
-    this.field = new Float32Array(this.size * this.size)
-    for (let j = 0; j < this.size; j++)
-      for (let i = 0; i < this.size; i++) this.field[j * this.size + i] = floor(Math.hypot(i - Pile.HALF, j - Pile.HALF) * Pile.CELL)
-    this.rnd = randoms(seed)
-  }
-  /** the height of a stone's lower face above its lowest point, `rho` mm from its axis, and of its upper face below its top */
-  private face(rho: number) {
-    const { d, h } = this.stone
-    const e = 2
-    const ri = d / 2 - e
-    const hi = h / 2 - e
-    const R = (ri * ri + hi * hi) / (2 * hi) + e
-    return rho >= d / 2 ? h / 2 : Math.min(h / 2, R - Math.sqrt(Math.max(0, R * R - rho * rho)))
-  }
-  /** Where a stone falling at (x, z) comes to rest: the height of its lowest point and its lean. */
-  private rest(x: number, z: number) {
-    const r = this.stone.d / 2
-    const { size, field } = this
-    const at = (u: number, v: number) => field[Math.round(v + Pile.HALF) * size + Math.round(u + Pile.HALF)]
-    // the lean of what lies under it: a plane through the surface beneath the whole stone, kept to what a stone lies at
-    let su = 0
-    let sv = 0
-    let uu = 0
-    let vv = 0
-    let mean = 0
-    let n = 0
-    for (let v = -r; v <= r; v += Pile.CELL)
-      for (let u = -r; u <= r; u += Pile.CELL)
-        if (u * u + v * v <= r * r) {
-          mean += at(x + u, z + v)
-          n++
-        }
-    mean /= n
-    for (let v = -r; v <= r; v += Pile.CELL)
-      for (let u = -r; u <= r; u += Pile.CELL)
-        if (u * u + v * v <= r * r) {
-          const f = at(x + u, z + v) - mean
-          su += f * u
-          sv += f * v
-          uu += u * u
-          vv += v * v
-        }
-    const limit = 0.4
-    const sx = Math.max(-limit, Math.min(limit, su / uu))
-    const sz = Math.max(-limit, Math.min(limit, sv / vv))
-    let y = -Infinity
-    for (let v = -r; v <= r; v += Pile.CELL)
-      for (let u = -r; u <= r; u += Pile.CELL) {
-        const rho = Math.hypot(u, v)
-        if (rho > r) continue
-        y = Math.max(y, at(x + u, z + v) - this.face(rho) - sx * u - sz * v)
-      }
-    return { y, sx, sz }
-  }
-  /** Lets the next stone fall: it lands at the lowest of a few places, then slides down into the hollow beside it. */
-  drop(tries = 14) {
-    const rnd = this.rnd
-    // a stone settles where it lies lowest and flattest
-    const cost = (p: { y: number; sx: number; sz: number }) => p.y + 2 * Math.hypot(p.sx, p.sz)
-    const reach2 = this.reach * this.reach
-    let best: { x: number; z: number; y: number; sx: number; sz: number } | null = null
-    for (let t = 0; t < tries; t++) {
-      const rr = Math.sqrt(rnd()) * this.reach
-      const a = rnd() * Math.PI * 2
-      const x = Math.cos(a) * rr
-      const z = Math.sin(a) * rr
-      const p = this.rest(x, z)
-      if (!best || cost(p) < cost(best)) best = { x, z, ...p }
-    }
-    for (const step of [3, 1.5, 0.75])
-      for (let moved = true, n = 0; moved && n < 8; n++) {
-        moved = false
-        for (let k = 0; k < 8; k++) {
-          const a = (k * Math.PI) / 4
-          const x = best!.x + Math.cos(a) * step
-          const z = best!.z + Math.sin(a) * step
-          if (x * x + z * z > reach2) continue
-          const p = this.rest(x, z)
-          if (cost(p) < cost(best!) - 0.01) {
-            best = { x, z, ...p }
-            moved = true
-          }
-        }
-      }
-    const { x, z, y, sx, sz } = best!
-    const r = this.stone.d / 2
-    const { size, field } = this
-    for (let v = -r; v <= r; v += Pile.CELL)
-      for (let u = -r; u <= r; u += Pile.CELL) {
-        const rho = Math.hypot(u, v)
-        if (rho > r) continue
-        const i = Math.round(v + z + Pile.HALF) * size + Math.round(u + x + Pile.HALF)
-        field[i] = Math.max(field[i], y + this.stone.h - this.face(rho) + sx * u + sz * v)
-      }
-    const up = new Vector3(-sx, 1, -sz).normalize()
-    const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), up).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rnd() * Math.PI * 2))
-    // the stone's own origin is the middle of its lower face, which the lean carries with it
-    this.placed.push(new Matrix4().compose(new Vector3(x * MM, y * MM, z * MM), q, new Vector3(1, 1, 1)))
-  }
-  /** the mean height of the top of the pile within `r` mm of the middle */
-  top(r: number) {
-    let sum = 0
-    let n = 0
-    for (let j = 0; j < this.size; j++)
-      for (let i = 0; i < this.size; i++)
-        if (Math.hypot(i - Pile.HALF, j - Pile.HALF) < r) {
-          sum += this.field[j * this.size + i]
-          n++
-        }
-    return sum / n
-  }
-}
-
-/** stones in a bowl: enough layers that no wood shows between them */
-const IN_BOWL = 70
-/** stones taken that are laid in a lid; more than this would not fit */
-const TAKEN_SHOWN = 160
-/** The stones heaped in a bowl, in its own frame, their top at about BOWL_FULL. */
-const heaps = new Map<string, { stones: Matrix4[]; bed: number }>()
-function heap(c: 'b' | 'w') {
-  const kept = heaps.get(c)
-  if (kept) return kept
-  // they fall onto a low mound of stone colour, which hides beneath them, so the heap rises to the middle as a real one does
-  const pile = new Pile((r) => (r < 50 ? mound(r) : 1000), 50 - 7, c === 'b' ? 3 : 4, { d: STONE[c].d / MM, h: STONE[c].h / MM })
-  for (let i = 0; i < IN_BOWL; i++) pile.drop()
-  const bed = BOWL_FULL - pile.top(40) * MM
-  const lift = new Matrix4().makeTranslation(0, bed, 0)
-  const out = { stones: pile.placed.map((m) => new Matrix4().multiplyMatrices(lift, m)), bed }
-  heaps.set(c, out)
-  return out
-}
-/** the mound the heap lies on, in millimetres, so that a chink between stones shows stone colour, not wood */
-const BED_R = 50
-const mound = (r: number) => 10 * (1 - (Math.min(r, BED_R) / BED_R) ** 2)
-/** The stones taken, lying in an upturned lid, in its frame. Grown as more are taken; earlier ones stay where they lie. */
-const lids = new Map<string, Pile>()
-function inLid(c: 'b' | 'w', n: number): Matrix4[] {
-  let pile = lids.get(c)
-  if (!pile) {
-    pile = new Pile((r) => (r < 48 ? lidInside(r) : 1000), 48 - 9, c === 'b' ? 11 : 12, { d: STONE[c].d / MM, h: STONE[c].h / MM })
-    lids.set(c, pile)
-  }
-  while (pile.placed.length < n) pile.drop(8)
-  return pile.placed.slice(0, n)
-}
-
 interface Placed {
   colour: 1 | 2
   /** offset from the point, and turn */
@@ -540,8 +345,8 @@ export class Goban {
   private bowls: Record<'b' | 'w', { bowl: Mesh; lid: Mesh }>
   /** the stones in the bowls and lids, black and white */
   private loose: Record<'b' | 'w', InstancedMesh>
-  /** the stone-coloured bed under each heap */
-  private beds: Record<'b' | 'w', Mesh>
+  /** stones left in each bowl */
+  private left = { b: 0, w: 0 }
   /** stones each side has taken, shown in their lid */
   private taken = { b: 0, w: 0 }
   /** the bowls stand before and behind the board on an upright screen, beside it otherwise */
@@ -651,7 +456,7 @@ export class Goban {
     }
     this.bowls = { b: { bowl: part(bowlShape), lid: part(lidShape) }, w: { bowl: part(bowlShape), lid: part(lidShape) } }
     const loose = (c: 'b' | 'w') => {
-      const i = new InstancedMesh(lens(STONE[c].d, STONE[c].h), this.stones[c].material, IN_BOWL + TAKEN_SHOWN)
+      const i = new InstancedMesh(lens(STONE[c].d, STONE[c].h), this.stones[c].material, BOWL_MOST + TAKEN_SHOWN)
       i.castShadow = i.receiveShadow = true
       i.frustumCulled = false
       i.count = 0
@@ -659,16 +464,6 @@ export class Goban {
       return i
     }
     this.loose = { b: loose('b'), w: loose('w') }
-    const bed = (colour: number) => {
-      const outline: [number, number][] = []
-      for (let i = 0; i <= 10; i++) outline.push([(BED_R * i) / 10, mound((BED_R * i) / 10)])
-      outline.push([BED_R, -8])
-      const disc = new Mesh(turned(outline.reverse(), true), new MeshPhysicalMaterial({ color: colour, roughness: 0.6 }))
-      disc.receiveShadow = true
-      this.group.add(disc)
-      return disc
-    }
-    this.beds = { b: bed(0x141414), w: bed(0xcfcabd) }
 
     this.ghost = new Mesh(lens(STONE.b.d, STONE.b.h), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }))
     this.ghost.visible = false
@@ -684,6 +479,9 @@ export class Goban {
   placeBowls(tall: boolean) {
     this.tall = tall
     const { x: hx, z: hz, h } = this.half
+    // a small board's set comes in smaller bowls
+    const BOWL_R = this.bowlR
+    const LID_R = this.lidR
     for (const c of ['b', 'w'] as const) {
       // each player's bowl is at their right hand; Black sits at +z
       const s = c === 'b' ? 1 : -1
@@ -696,6 +494,8 @@ export class Goban {
         lid.position.set(s * (hx + 0.3 + LID_R), -h, s * (hz * 0.4 - BOWL_R - LID_R - 0.35))
       }
       bowl.rotation.y = lid.rotation.y = c === 'b' ? 0 : 2
+      bowl.scale.setScalar(bowlScale(this.size))
+      lid.scale.setScalar(lidScale(this.size))
     }
     this.fill()
   }
@@ -704,8 +504,8 @@ export class Goban {
     const out: Vector3[] = []
     for (const c of ['b', 'w'] as const)
       for (const m of [this.bowls[c].bowl, this.bowls[c].lid]) {
-        const r = m === this.bowls[c].bowl ? BOWL_R : LID_R
-        for (const [dx, dz] of [[r, r], [-r, -r], [r, -r], [-r, r]]) out.push(new Vector3(m.position.x + dx, m.position.y + (m === this.bowls[c].bowl ? BOWL_H : 0), m.position.z + dz))
+        const r = m === this.bowls[c].bowl ? this.bowlR : this.lidR
+        for (const [dx, dz] of [[r, r], [-r, -r], [r, -r], [-r, r]]) out.push(new Vector3(m.position.x + dx, m.position.y + (m === this.bowls[c].bowl ? BOWL_H * bowlScale(this.size) : 0), m.position.z + dz))
       }
     return out
   }
@@ -714,8 +514,8 @@ export class Goban {
     let n = 0
     for (const c of ['b', 'w'] as const) {
       const { bowl, lid } = this.bowls[c]
-      occluders.list.value[n++].set(bowl.position.x, bowl.position.z, -BOWL_R * 0.9, BOWL_H)
-      occluders.list.value[n++].set(lid.position.x, lid.position.z, -LID_R * 0.85, 23 * MM)
+      occluders.list.value[n++].set(bowl.position.x, bowl.position.z, -this.bowlR * 0.9, BOWL_H * bowlScale(this.size))
+      occluders.list.value[n++].set(lid.position.x, lid.position.z, -this.lidR * 0.85, 23 * MM * lidScale(this.size))
     }
     occluders.count.value = n
   }
@@ -726,17 +526,14 @@ export class Goban {
       const mesh = this.loose[c]
       const bowl = this.bowls[c].bowl
       let k = 0
-      bowl.updateMatrix()
-      const { stones, bed } = heap(c)
-      for (const s of stones) mesh.setMatrixAt(k++, m.multiplyMatrices(bowl.matrix, s))
-      const disc = this.beds[c]
-      disc.position.copy(bowl.position).y += bed
+      // the heaps are worked out in the scaled bowl and lid, with stones of their real size: place them, not scale them
+      const frame = (o: Mesh) => new Matrix4().compose(o.position, o.quaternion, new Vector3(1, 1, 1))
+      for (const s of inBowl(c, this.size, this.left[c])) mesh.setMatrixAt(k++, m.multiplyMatrices(frame(bowl), s))
 
       // the stones of this colour that the other side has taken lie in the other side's lid
       const other = c === 'b' ? 'w' : 'b'
       const lid = this.bowls[other].lid
-      lid.updateMatrix()
-      for (const s of inLid(c, Math.min(TAKEN_SHOWN, this.taken[other]))) mesh.setMatrixAt(k++, m.multiplyMatrices(lid.matrix, s))
+      for (const s of inLid(c, this.size, Math.min(TAKEN_SHOWN, this.taken[other]))) mesh.setMatrixAt(k++, m.multiplyMatrices(frame(lid), s))
       mesh.count = k
       mesh.instanceMatrix.needsUpdate = true
     }
@@ -778,6 +575,12 @@ export class Goban {
     this.top.needsUpdate = true
   }
 
+  private get bowlR() {
+    return BOWL_R * bowlScale(this.size)
+  }
+  private get lidR() {
+    return LID_R * lidScale(this.size)
+  }
   /** Makes a new board of `n` lines; the stones on it go. */
   setSize(n: GoSize) {
     if (this.block.geometry.attributes.position && n === this.size) return
@@ -884,8 +687,14 @@ export class Goban {
     }
     this.dead = view.dead
     this.last = lastMark ? view.last : -1
-    if (view.taken.b !== this.taken.b || view.taken.w !== this.taken.w) {
+    // a bowl holds what of its set is neither on the board nor in the other side's lid; a long game may empty it
+    const left = stonesInSet(n)
+    for (let p = 0; p < n * n; p++) if (view.board[p]) left[view.board[p] === 1 ? 'b' : 'w']--
+    left.b -= view.taken.w
+    left.w -= view.taken.b
+    if (view.taken.b !== this.taken.b || view.taken.w !== this.taken.w || left.b !== this.left.b || left.w !== this.left.w) {
       this.taken = { ...view.taken }
+      this.left = left
       this.fill()
     }
     for (let p = 0; p < n * n; p++) {
