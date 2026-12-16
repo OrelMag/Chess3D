@@ -855,15 +855,18 @@ body:not(.go) .go-only {
 #go-rules {
   margin-top: 0.7em;
 }
-#go-why {
+#go-why,
+#go-explained {
   margin: 0 0 0.6em;
   font-size: 0.92em;
   line-height: 1.45;
 }
-#go-why strong {
+#go-why strong,
+#go-explained strong {
   font-weight: 600;
 }
-#go-why .mark {
+#go-why .mark,
+#go-explained .mark {
   vertical-align: -0.2em;
 }
 #go-section .pick {

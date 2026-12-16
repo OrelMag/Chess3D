@@ -167,6 +167,51 @@ function step(go: Go, move: string, i: number) {
 }
 
 /**
+ * Plays the `i`-th move of a record on `g` and says what it was worth, from the readings of the positions
+ * before and after it.
+ */
+function judgeMove(g: Go, move: string, i: number, r: Reading, next: Reading): GoMoveReview {
+  const colour = g.turn
+  const top = r.moves[0]?.move ?? 'pass'
+  const best = top === 'pass' ? 'pass' : g.name(top)
+  const p = move === 'pass' ? -1 : g.parse(move)!
+  const betterTakes = top === 'pass' ? 0 : takes(g, g.board, top, colour)
+  step(g, move, i)
+  const c = cost(r, next)
+  const played = move === best
+  // strong players' first choice is the best move, whatever one look at the next position makes of it
+  const label: GoLabel = played ? 'best' : judgeGo(c.lost, c.chancesLost)
+  const facts: Facts = {
+    colour,
+    move,
+    label,
+    lost: c.lost,
+    before: c.before,
+    after: c.after,
+    better: played ? null : best,
+    betterTakes,
+    takes: p < 0 ? 0 : g.captured.length,
+    selfAtari: p >= 0 && g.chainAt(g.board, p).liberties === 1 && g.captured.length === 0,
+    swing: isGoFault(label) ? swing(g, g.board, colour, r.ownership, next.ownership) : null,
+  }
+  return { colour, move, label, lost: c.lost, before: c.before, after: c.after, better: facts.better, why: explain(facts) }
+}
+
+/**
+ * What the last move of a game in progress was worth, for a player who asks: two readings, of the position before
+ * it and after it. The game is replayed from its settings, so the one on the table is left alone.
+ */
+export async function explainLast(settings: GoSettings, moves: readonly string[], think: (go: Go) => Promise<Reading>): Promise<GoMoveReview> {
+  if (!moves.length) throw new Error('No move has been played yet')
+  const go = new Go(settings)
+  for (let i = 0; i < moves.length - 1; i++) step(go, moves[i], i)
+  const before = await think(go)
+  const after = new Go(settings)
+  for (let i = 0; i < moves.length; i++) step(after, moves[i], i)
+  return judgeMove(go, moves.at(-1)!, moves.length - 1, before, await think(after))
+}
+
+/**
  * Goes over the game: one reading of every position, the first before any move and the last after it.
  * `progress` hears how much is done; it stops, throwing, when `signal` is aborted.
  */
@@ -193,33 +238,7 @@ export async function reviewGo(
   for (let i = 0; i <= moves.length; i++) {
     white.push(g.turn === 'w' ? readings[i].win : 1 - readings[i].win)
     if (i === moves.length) break
-    const colour = g.turn
-    const r = readings[i]
-    const top = r.moves[0]?.move ?? 'pass'
-    const best = top === 'pass' ? 'pass' : g.name(top)
-    const boardBefore = g.board
-    const move = moves[i]
-    const p = move === 'pass' ? -1 : g.parse(move)!
-    const betterTakes = top === 'pass' ? 0 : takes(g, boardBefore, top, colour)
-    step(g, move, i)
-    const c = cost(r, readings[i + 1])
-    const played = move === best
-    // strong players' first choice is the best move, whatever one look at the next position makes of it
-    const label: GoLabel = played ? 'best' : judgeGo(c.lost, c.chancesLost)
-    const facts: Facts = {
-      colour,
-      move,
-      label,
-      lost: c.lost,
-      before: c.before,
-      after: c.after,
-      better: played ? null : best,
-      betterTakes,
-      takes: p < 0 ? 0 : g.captured.length,
-      selfAtari: p >= 0 && g.chainAt(g.board, p).liberties === 1 && g.captured.length === 0,
-      swing: isGoFault(label) ? swing(g, g.board, colour, r.ownership, readings[i + 1].ownership) : null,
-    }
-    out.push({ colour, move, label, lost: c.lost, before: c.before, after: c.after, better: facts.better, why: explain(facts) })
+    out.push(judgeMove(g, moves[i], i, readings[i], readings[i + 1]))
   }
   return { white, moves: out }
 }

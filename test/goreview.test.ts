@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Go, KOMI, type GoSettings } from '../src/go'
 import type { Reading } from '../src/engine/kata'
-import { cost, explain, goCounts, goMoments, judgeGo, pointsLost, reviewGo, swing, type Facts } from '../src/goreview'
+import { cost, explain, explainLast, goCounts, goMoments, judgeGo, pointsLost, reviewGo, swing, type Facts } from '../src/goreview'
 
 const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
 const reading = (win: number, lead: number, top: number | 'pass' = 'pass', own?: Float32Array): Reading => ({
@@ -108,6 +108,18 @@ describe('a review of a whole game', () => {
     const r = await reviewGo(settings, ['E5'], async () => script[i++])
     expect(r.moves[0].label).toBe('best')
     expect(r.moves[0].why).toBe('The move strong players choose.')
+  })
+
+  it('explains the last move of a game in progress from the positions before and after it', async () => {
+    const seen: string[] = []
+    const g3 = new Go(settings).parse('G3')!
+    const script = [reading(0.45, -1, g3), reading(0.9, 9)]
+    let i = 0
+    const m = await explainLast(settings, ['E5', 'C3'], async (g) => (seen.push(g.moves.join(' ')), script[i++]))
+    expect(seen).toEqual(['E5', 'E5 C3'])
+    expect(m).toMatchObject({ colour: 'w', move: 'C3', label: 'blunder', better: 'G3' })
+    expect(m.lost).toBeCloseTo(8)
+    await expect(explainLast(settings, [], async () => reading(0.5, 0))).rejects.toThrow()
   })
 
   it('stops when asked', async () => {

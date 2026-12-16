@@ -18,7 +18,7 @@ import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
-import { REVIEW_RANK, reviewGo, type GoReview } from './goreview'
+import { explainLast, REVIEW_RANK, reviewGo, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, wakeSound } from './sound'
@@ -230,6 +230,29 @@ goPlayer.onchange = () => {
   if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
     say(`Fetching the computer’s network… ${Math.round(goPlayer.progress * 100)}%`)
   if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
+  if (goPlayer.state === 'loading' && goExplaining) button('go-explain').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
+}
+/** the moves of a game so far, to know whether an explanation is still about its last move */
+const movesKey = (g: Go) => g.moves.join(' ')
+/** the sentence on the last move, asked for during play, with the game and moves it is about */
+let goExplained: { g: Go; key: string; m: GoMoveReview } | null = null
+let goExplaining: { g: Go; key: string } | null = null
+/** Says what the last move was worth, as strong players see it, while the game goes on. */
+async function explainGo() {
+  const g = go
+  if (!g || !g.moves.length || goExplaining) return
+  const key = movesKey(g)
+  const mark = (goExplaining = { g, key })
+  showGo(false)
+  try {
+    const m = await explainLast(g.settings, g.moves.slice(), (position) => goPlayer.think(position, REVIEW_RANK))
+    if (go === g && movesKey(g) === key) goExplained = { g, key, m }
+  } catch (e) {
+    if (go === g) say(`The move could not be explained (${e instanceof Error ? e.message : e}). Try again.`)
+  } finally {
+    if (goExplaining === mark) goExplaining = null
+    if (go === g) showGo(false)
+  }
 }
 /** Goes over a finished game with the network, as strong players see it, then shows its last move and what it cost. */
 async function startGoReview() {
@@ -445,6 +468,21 @@ function showGo(animate: boolean) {
   button('go-pause').disabled = g.counting || !!r
   button('go-pause').textContent = goPaused ? 'Play on' : 'Pause'
   $('go-counting').hidden = !g.counting || !!r
+  // an explanation belongs to the move it was asked about, and goes when another is played or it is taken back
+  const key = movesKey(g)
+  const explaining = goExplaining?.g === g && goExplaining.key === key
+  const explained = goExplained?.g === g && goExplained.key === key ? goExplained.m : null
+  $('go-explaining').hidden = !!review || !g.moves.length
+  button('go-explain').disabled = explaining || !!explained
+  if (!explaining || goPlayer.state !== 'loading') button('go-explain').textContent = explaining ? 'Thinking…' : 'Explain last move'
+  $('go-explained').hidden = !explained
+  if (explained)
+    $('go-explained').replaceChildren(
+      Object.assign(document.createElement('strong'), { textContent: `${g.moves.length}. ${STONE_NAME[explained.colour]} ${explained.move === 'pass' ? 'passes' : explained.move}` }),
+      ' ',
+      icon(explained.label),
+      ` ${NAME[explained.label]}. ${explained.why}`,
+    )
   $('go-reviewing').hidden = !r || !!review || g.moves.length < 2
   button('go-review-start').disabled = !!goReviewing
   if (!goReviewing) button('go-review-start').textContent = 'Review game'
@@ -1728,6 +1766,7 @@ copy('copy-fen', () => game.chess.fen())
 copy('copy-sgf', () => go?.sgf() ?? '')
 
 button('go-review-start').onclick = () => void startGoReview()
+button('go-explain').onclick = () => void explainGo()
 button('go-prev').onclick = () => goLook((goViewed ?? go?.moves.length ?? 0) - 1)
 button('go-next').onclick = () => goLook((goViewed ?? go?.moves.length ?? 0) + 1)
 button('go-analysis').onclick = () => {
