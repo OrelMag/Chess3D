@@ -64,10 +64,10 @@ Nothing is in progress. Suggested order:
 ## Go
 
 - [x] Go for two players: 9×9, 13×13 and 19×19 boards, area or territory counting, dead stones marked by tap, SGF out (`14bedde`); stones in slate and shell, marble, or ebony and ivory, new or worn, and a deep red board (`12ac815`)
-- [ ] A go opponent (L): a small network running on the device, as Maia does for chess
-- [ ] Bowls for the stones beside the board, with the stones taken in their lids (M)
-- [ ] Open an SGF file (S)
-- [ ] Handicap stones (S)
+- [x] A go opponent: KataGo's Human SL network on the device, playing as people of a chosen rank, 20 kyu to 9 dan (`8738043`, `48b3578`)
+- [x] Bowls for the stones beside the board, with the stones taken in their lids (`1b45cbc`)
+- [x] Open an SGF file (`1b45cbc`)
+- [x] Handicap stones (`1b45cbc`)
 
 ## Upkeep
 
