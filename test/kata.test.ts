@@ -83,6 +83,23 @@ describe('ladders', () => {
     const go = setup(['B1', 'B2', 'A3'], ['A1'])
     expect(ladders(go.board, 9).laddered.has(go.parse('A1')!)).toBe(true)
   })
+
+  it('does not take and retake a ko for ever', () => {
+    // White D5 is in atari and can take Black E5 at F5, which Black could take straight back. Read without the ko
+    // rule, this went 500 moves deep and ran out of stack on a phone at move 71 of a game.
+    const go = setup(['E5', 'D4', 'D6', 'B5', 'C4', 'C6', 'G5', 'F4', 'F6'], ['D5', 'E4', 'E6'])
+    // run it with little stack to spare: all but the last 1500 frames of a probe are used up first
+    let room = 0
+    const probe = (d: number): void => {
+      room = d
+      probe(d + 1)
+    }
+    try {
+      probe(0)
+    } catch {}
+    const deep = (d: number): ReturnType<typeof ladders> => (d > 0 ? deep(d - 1) : ladders(go.board, 9))
+    expect(deep(room - 1500).laddered.has(go.parse('D5')!)).toBe(false)
+  })
 })
 
 describe('choosing a move', () => {

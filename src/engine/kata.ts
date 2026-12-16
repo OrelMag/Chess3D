@@ -72,8 +72,13 @@ class Scratch {
       }
     return { stones, libs: [...libs] }
   }
-  /** Puts a stone down and takes what it captures; null when it would be suicide. Returns what `undo` needs. */
+  /** The point that may not be played next, because it would take back a ko at once; -1 when there is none. */
+  private ko = -1
+  /** the ko point before each move not yet undone */
+  private kos: number[] = []
+  /** Puts a stone down and takes what it captures; null when it would be suicide or retake a ko. Returns what `undo` needs. */
   play(p: number, colour: number): number[] | null {
+    if (p === this.ko) return null
     const b = this.board
     b[p] = colour
     const taken: number[] = []
@@ -82,13 +87,18 @@ class Scratch {
         const c = this.chain(q)
         if (!c.libs.length) for (const s of c.stones) if (b[s]) (b[s] = 0), taken.push(s)
       }
-    if (!this.chain(p).libs.length) {
+    const own = this.chain(p)
+    if (!own.libs.length) {
       b[p] = 0
       return null
     }
+    // without the ko rule a ladder past a ko is read as taking and retaking for ever, which once ran out of stack
+    this.kos.push(this.ko)
+    this.ko = taken.length === 1 && own.stones.length === 1 && own.libs.length === 1 ? taken[0] : -1
     return taken
   }
   undo(p: number, colour: number, taken: number[]) {
+    this.ko = this.kos.pop() ?? -1
     this.board[p] = 0
     for (const s of taken) this.board[s] = 3 - colour
   }
@@ -96,6 +106,8 @@ class Scratch {
 
 /** Nodes a ladder may cost before it is taken to be no ladder. */
 const LADDER_BUDGET = 3000
+/** Moves the defender may make before it is taken to be no ladder. One running corner to corner on 19×19 takes 36. */
+const LADDER_DEPTH = 100
 
 /**
  * Whether the chain at `p` dies in a ladder: the attacker keeps it in atari, and it cannot reach three liberties
@@ -106,8 +118,9 @@ function ladder(s: Scratch, p: number, defenderFirst: boolean): { captured: bool
   const d = s.board[p]
   const a = 3 - d
   let budget = LADDER_BUDGET
+  let depth = 0
   const defend = (): boolean => {
-    if (--budget < 0) return false
+    if (--budget < 0 || depth >= LADDER_DEPTH) return false
     const { stones, libs } = s.chain(p)
     if (libs.length !== 1) return libs.length === 0
     // run out at the liberty, or take a neighbouring chain in atari
@@ -122,7 +135,9 @@ function ladder(s: Scratch, p: number, defenderFirst: boolean): { captured: bool
       const taken = s.play(t, d)
       if (!taken) continue
       const after = s.chain(p).libs.length
+      depth++
       const dies = after >= 3 ? false : after === 2 ? attack() : true
+      depth--
       s.undo(t, d, taken)
       if (!dies) return false
     }
