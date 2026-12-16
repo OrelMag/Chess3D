@@ -179,7 +179,8 @@ const stones: Stones = {
   touch: (p) => {
     if (!go || posing || go.result) return null
     if (go.counting) return go.board[p] ? 'mark' : null
-    if (computerToPlay(go)) return null
+    // the computer's turn is not the player's, unless it failed and a tap asks it again
+    if (computerToPlay(go)) return goFailed === go ? 'mark' : null
     return go.board[p] ? null : go.turn
   },
   place: (p) => {
@@ -205,6 +206,8 @@ const stones: Stones = {
 const goPlayer = new GoPlayer()
 /** the move the computer is thinking about, so that it is asked only once */
 let goThinking: { g: Go; at: number } | null = null
+/** the game whose computer could not play its last turn */
+let goFailed: Go | null = null
 goPlayer.onchange = () => {
   if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
     say(`Fetching the computer’s network… ${Math.round(goPlayer.progress * 100)}%`)
@@ -220,6 +223,7 @@ async function goReply() {
   const mark = (goThinking = { g, at })
   const still = () => go === g && g.moves.length === at && goThinking === mark && computerToPlay(g)
   const began = performance.now()
+  goFailed = null
   try {
     const r = await goPlayer.think(g, c.rank)
     if (goPlayer.state === 'ready') say(null)
@@ -243,7 +247,9 @@ async function goReply() {
     }
     await markDead(g)
   } catch (e) {
-    if (go === g) say(`The computer could not play (${e instanceof Error ? e.message : e}). Tap the board to try again.`)
+    if (go !== g) return
+    goFailed = g
+    say(`The computer could not play (${e instanceof Error ? e.message : e}). Tap the board to try again.`)
   } finally {
     if (goThinking === mark) goThinking = null
   }
