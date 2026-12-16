@@ -61,6 +61,14 @@ Nothing is in progress. Suggested order:
 - [x] Install as an app and play offline (`ede43b5`)
 - [x] Slide the view along the table, and back to the middle with the view buttons (`ca49873`)
 
+## Go
+
+- [x] Go for two players: 9×9, 13×13 and 19×19 boards, area or territory counting, dead stones marked by tap, SGF out (`14bedde`); stones in slate and shell, marble, or ebony and ivory, new or worn, and a deep red board (`12ac815`)
+- [ ] A go opponent (L): a small network running on the device, as Maia does for chess
+- [ ] Bowls for the stones beside the board, with the stones taken in their lids (M)
+- [ ] Open an SGF file (S)
+- [ ] Handicap stones (S)
+
 ## Upkeep
 
 - [x] Newer versions of the GitHub Actions in `pages.yml` (S): the current ones target Node.js 20, which GitHub has deprecated (`dc7b5d3`)
