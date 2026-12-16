@@ -151,8 +151,29 @@
             <label><input type="radio" name="go-rules" value="area" checked /><span>Area</span></label>
             <label><input type="radio" name="go-rules" value="territory" /><span>Territory</span></label>
           </fieldset>
+          <label class="pick" for="go-handicap">Handicap
+            <select id="go-handicap">
+              <option value="0">None</option>
+              <option value="2">2 stones</option>
+              <option value="3">3 stones</option>
+              <option value="4">4 stones</option>
+              <option value="5">5 stones</option>
+              <option value="6">6 stones</option>
+              <option value="7">7 stones</option>
+              <option value="8">8 stones</option>
+              <option value="9">9 stones</option>
+            </select>
+          </label>
           <p id="go-rules-note"></p>
-          <p class="note">Two players at one board. Black moves first.</p>
+          <p class="note">Two players at one board.</p>
+          <details id="go-file">
+            <summary>Open a game record (SGF)</summary>
+            <label class="sr" for="go-sgf">Game record (SGF)</label>
+            <textarea id="go-sgf" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste a game record (SGF)" aria-describedby="go-sgf-note"></textarea>
+            <button type="button" id="go-sgf-open">Open a file</button>
+            <input id="go-sgf-file" type="file" accept=".sgf,.txt" hidden />
+            <p id="go-sgf-note" role="status"></p>
+          </details>
         </section>
         <fieldset class="modes" id="modes" aria-label="Who plays">
           <label><input type="radio" name="mode" value="play" checked /><span>Play</span></label>

@@ -27,6 +27,8 @@ import {
   type Texture,
   Vector2,
   Vector3,
+  SplineCurve,
+  Euler,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { MM } from './layout'
@@ -168,6 +170,8 @@ export interface GoView {
   dead: Set<number>
   /** who each point counts for while counting, or null in play */
   owner: ArrayLike<number> | null
+  /** stones each side has taken, which lie in their lid */
+  taken: { b: number; w: number }
 }
 
 /**
@@ -282,6 +286,73 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string): HTML
   return c
 }
 
+// ---- bowls -----------------------------------------------------------------
+/**
+ * A goke, the turned bowl the stones are kept in: 125 mm across at its widest, a flat foot, an opening of 90 mm,
+ * and the inside following the outside 5 mm in. The outline runs from the middle of the foot, up the outside,
+ * over the lip and down the inside, so that the lathe faces out on both.
+ */
+const BOWL_OUTLINE: [number, number][] = [
+  [0, 0], [38, 0], [42, 1], [50, 4], [57, 11], [61.5, 22], [62.5, 32], [60.5, 43], [55, 53], [49, 59.5], [46.5, 61.5], [45, 62],
+  [43, 61], [43.5, 58], [50, 51], [55.5, 42], [57.5, 32], [56.5, 22], [52, 13], [44, 8], [30, 6.5], [0, 6],
+]
+const BOWL_R = 62.5 * MM
+const BOWL_H = 62 * MM
+/** where the stones in a bowl come up to */
+const BOWL_FULL = 50 * MM
+/** The lid, turned over on the table: a shallow dish standing on the top of its dome. */
+const LID_R = 52 * MM
+const lidOutside = (r: number) => 21 * (r / 51) ** 2
+const lidInside = (r: number) => 4 + 17 * (r / 48) ** 2
+function lidOutline(): [number, number][] {
+  const out: [number, number][] = []
+  for (let i = 0; i <= 12; i++) out.push([(51 * i) / 12, lidOutside((51 * i) / 12)])
+  out.push([52, 22.5], [51, 23.5], [49, 23])
+  for (let i = 12; i >= 0; i--) out.push([(48 * i) / 12, lidInside((48 * i) / 12)])
+  return out
+}
+/** A turned shape from an outline in millimetres, smoothed through its points. */
+function turned(outline: [number, number][], sharp = false): LatheGeometry {
+  const points = outline.map(([r, y]) => new Vector2(r * MM, y * MM))
+  const smooth = sharp ? points : new SplineCurve(points).getPoints(outline.length * 6)
+  const g = new LatheGeometry(
+    smooth.map((p) => new Vector2(Math.max(0, p.x), p.y)),
+    72,
+  )
+  g.computeVertexNormals()
+  return g
+}
+/** The stones heaped in a bowl, in its own frame: the top layer is all that shows. */
+function heap(seed: number): Matrix4[] {
+  const rnd = randoms(seed)
+  const out: Matrix4[] = []
+  for (let i = 0; i < 46; i++) {
+    const r = Math.sqrt(rnd()) * 47 * MM
+    const a = rnd() * Math.PI * 2
+    const tilt = new Euler((rnd() - 0.5) * 0.9, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.9, 'YXZ')
+    // lower towards the wall, where the heap slumps
+    const y = BOWL_FULL - (r / (47 * MM)) ** 2 * 6 * MM + (rnd() - 0.5) * 5 * MM
+    out.push(new Matrix4().compose(new Vector3(Math.cos(a) * r, y, Math.sin(a) * r), new Quaternion().setFromEuler(tilt), new Vector3(1, 1, 1)))
+  }
+  return out
+}
+/** The n-th stone taken, lying in the upturned lid, in the lid's frame: rings outwards, then a layer on top. */
+function inLid(n: number, seed: number): Matrix4 {
+  const per = 26
+  const layer = Math.floor(n / per)
+  const i = n % per
+  const rnd = randoms(seed + n * 7919)
+  rnd()
+  const r = 41 * Math.sqrt((i + 0.5) / per) + (rnd() - 0.5) * 3
+  const a = i * 2.39996 + layer * 1.1 + rnd() * 0.3
+  const y = lidInside(r) + layer * 6 + 0.5
+  // the stone leans with the dish under it
+  const slope = Math.atan((17 * 2 * r) / (48 * 48))
+  const axis = new Vector3(-Math.sin(a), 0, Math.cos(a))
+  const q = new Quaternion().setFromAxisAngle(axis, -slope * (layer ? 0.5 : 1)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rnd() * 6.28))
+  return new Matrix4().compose(new Vector3(Math.cos(a) * r * MM, y * MM, Math.sin(a) * r * MM), q, new Vector3(1, 1, 1))
+}
+
 interface Placed {
   colour: 1 | 2
   /** offset from the point, and turn */
@@ -330,6 +401,14 @@ export class Goban {
   private dirty = true
   /** a stone has just come down */
   onland: () => void = () => {}
+  /** each player's bowl and lid: Black's bowl holds black stones, and Black's lid the white stones Black has taken */
+  private bowls: Record<'b' | 'w', { bowl: Mesh; lid: Mesh }>
+  /** the stones in the bowls and lids, black and white */
+  private loose: Record<'b' | 'w', InstancedMesh>
+  /** stones each side has taken, shown in their lid */
+  private taken = { b: 0, w: 0 }
+  /** the bowls stand before and behind the board on an upright screen, beside it otherwise */
+  private tall = false
 
   constructor(private maple: Texture, private px: number, anisotropy: number) {
     this.wood = timber(maple.image as HTMLCanvasElement, 2048, 2048, GO_WOODS.kaya)
@@ -420,6 +499,30 @@ export class Goban {
     this.stones = { b: mesh('b', stone(false, false), true), w: mesh('w', stone(true, false), true), bd: mesh('b', stone(false, true), false), wd: mesh('w', stone(true, true), false) }
     this.setStones('shell', false)
 
+    const bowlWood = new CanvasTexture(timber(maple.image as HTMLCanvasElement, 1024, 1024, { name: 'Chestnut', colour: [126, 74, 40], contrast: 1.8, bands: '200, 150, 120', grain: '90, 45, 20', ink: '' }))
+    bowlWood.colorSpace = SRGBColorSpace
+    bowlWood.wrapS = bowlWood.wrapT = RepeatWrapping
+    bowlWood.repeat.set(3, 1)
+    const lacquered = new MeshPhysicalMaterial({ map: bowlWood, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.3, side: DoubleSide })
+    const bowlShape = turned(BOWL_OUTLINE)
+    const lidShape = turned(lidOutline(), true)
+    const part = (g: LatheGeometry) => {
+      const m = new Mesh(g, lacquered)
+      m.castShadow = m.receiveShadow = true
+      this.group.add(m)
+      return m
+    }
+    this.bowls = { b: { bowl: part(bowlShape), lid: part(lidShape) }, w: { bowl: part(bowlShape), lid: part(lidShape) } }
+    const loose = (c: 'b' | 'w') => {
+      const i = new InstancedMesh(lens(STONE[c].d, STONE[c].h), this.stones[c].material, 46 + 200)
+      i.castShadow = i.receiveShadow = true
+      i.frustumCulled = false
+      i.count = 0
+      this.group.add(i)
+      return i
+    }
+    this.loose = { b: loose('b'), w: loose('w') }
+
     this.ghost = new Mesh(lens(STONE.b.d, STONE.b.h), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }))
     this.ghost.visible = false
     this.group.add(this.ghost)
@@ -428,6 +531,64 @@ export class Goban {
     this.ring.visible = false
     this.group.add(this.ring)
     this.setSize(19)
+  }
+
+  /** Where the bowls and lids stand for this board: beside it, or on an upright screen before and behind it. */
+  placeBowls(tall: boolean) {
+    this.tall = tall
+    const { x: hx, z: hz, h } = this.half
+    for (const c of ['b', 'w'] as const) {
+      // each player's bowl is at their right hand; Black sits at +z
+      const s = c === 'b' ? 1 : -1
+      const { bowl, lid } = this.bowls[c]
+      if (tall) {
+        bowl.position.set(s * hx * 0.45, -h, s * (hz + 0.3 + BOWL_R))
+        lid.position.set(s * (hx * 0.45 - BOWL_R - LID_R - 0.3), -h, s * (hz + 0.3 + LID_R))
+      } else {
+        bowl.position.set(s * (hx + 0.3 + BOWL_R), -h, s * hz * 0.4)
+        lid.position.set(s * (hx + 0.3 + LID_R), -h, s * (hz * 0.4 - BOWL_R - LID_R - 0.35))
+      }
+      bowl.rotation.y = lid.rotation.y = c === 'b' ? 0 : 2
+    }
+    this.fill()
+  }
+  /** The corners of what stands beside the board, for the camera to keep in the picture. */
+  bowlCorners(): Vector3[] {
+    const out: Vector3[] = []
+    for (const c of ['b', 'w'] as const)
+      for (const m of [this.bowls[c].bowl, this.bowls[c].lid]) {
+        const r = m === this.bowls[c].bowl ? BOWL_R : LID_R
+        for (const [dx, dz] of [[r, r], [-r, -r], [r, -r], [-r, r]]) out.push(new Vector3(m.position.x + dx, m.position.y + (m === this.bowls[c].bowl ? BOWL_H : 0), m.position.z + dz))
+      }
+    return out
+  }
+  /** The bowls' and lids' shade on the table. Written every frame: the chessmen share the list and may have cleared it. */
+  shade() {
+    let n = 0
+    for (const c of ['b', 'w'] as const) {
+      const { bowl, lid } = this.bowls[c]
+      occluders.list.value[n++].set(bowl.position.x, bowl.position.z, -BOWL_R * 0.9, BOWL_H)
+      occluders.list.value[n++].set(lid.position.x, lid.position.z, -LID_R * 0.85, 23 * MM)
+    }
+    occluders.count.value = n
+  }
+  /** Lays the stones in the bowls, and those taken in the lids. */
+  private fill() {
+    const m = new Matrix4()
+    for (const c of ['b', 'w'] as const) {
+      const mesh = this.loose[c]
+      const bowl = this.bowls[c].bowl
+      let k = 0
+      for (const s of heap(c === 'b' ? 3 : 4)) mesh.setMatrixAt(k++, m.multiplyMatrices(bowl.matrix.compose(bowl.position, bowl.quaternion, bowl.scale), s))
+      // the stones of this colour that the other side has taken lie in the other side's lid
+      const other = c === 'b' ? 'w' : 'b'
+      const lid = this.bowls[other].lid
+      lid.updateMatrix()
+      const shown = Math.min(200, this.taken[other])
+      for (let i = 0; i < shown; i++) mesh.setMatrixAt(k++, m.multiplyMatrices(lid.matrix, inLid(i, c === 'b' ? 11 : 12)))
+      mesh.count = k
+      mesh.instanceMatrix.needsUpdate = true
+    }
   }
 
   /** Makes the board of another wood; the stones stay. */
@@ -497,6 +658,7 @@ export class Goban {
     this.placed.clear()
     this.motions = []
     this.dirty = true
+    if (this.bowls) this.placeBowls(this.tall)
   }
 
   /** the board's footprint, half its width and depth, and its height */
@@ -571,6 +733,10 @@ export class Goban {
     }
     this.dead = view.dead
     this.last = lastMark ? view.last : -1
+    if (view.taken.b !== this.taken.b || view.taken.w !== this.taken.w) {
+      this.taken = { ...view.taken }
+      this.fill()
+    }
     for (let p = 0; p < n * n; p++) {
       const c = view.board[p]
       this.points[p * 4] = c === 1 && !view.dead.has(p) ? 255 : 0

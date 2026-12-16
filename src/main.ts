@@ -10,7 +10,7 @@ import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
-import { Go, KOMI, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
+import { Go, handicapKomi, handicapPoints, mostHandicap, readSgf, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
@@ -73,6 +73,8 @@ interface Preferences {
   goWood: string
   goStones: string
   goWear: string
+  /** handicap stones in the last go game set up */
+  goHandicap: number
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -88,7 +90,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -231,7 +233,9 @@ function showGo(animate: boolean) {
   const g = go
   if (!g) return
   const score = g.counting ? g.score() : null
-  table.goban.show({ size: g.size, board: g.board, last: g.last, dead: g.dead, owner: score?.owner ?? null }, performance.now(), animate, prefs.lastMove)
+  table.goban.show({ size: g.size, board: g.board, last: g.last, dead: g.dead, owner: score?.owner ?? null, taken: g.taken }, performance.now(), animate, prefs.lastMove)
+  // the bowls stand elsewhere when the screen is turned upright
+  if (table.setBowls() && !posing) lookFrom(above)
   table.stage.disturb()
   const near = nearStone()
   const far: Stone = near === 'b' ? 'w' : 'b'
@@ -241,8 +245,9 @@ function showGo(animate: boolean) {
     if (score) return points(score[c].total)
     return g.turn === c ? 'To play' : ''
   }
-  $('you-name').textContent = STONE_NAME[near]
-  $('rival-name').textContent = STONE_NAME[far]
+  const named = (c: Stone) => (g.settings.names?.[c] ? `${STONE_NAME[c]}: ${g.settings.names[c]}` : STONE_NAME[c])
+  $('you-name').textContent = named(near)
+  $('rival-name').textContent = named(far)
   $('you-state').textContent = state(near)
   $('rival-state').textContent = state(far)
   $('you-clock').hidden = $('rival-clock').hidden = true
@@ -970,13 +975,57 @@ function showGame() {
   const isGo = chosen('game') === 'go'
   dialog('new-game').classList.toggle('go', isGo)
   const rules = chosen('go-rules') as Scoring
+  const size = Number(chosen('go-size')) as GoSize
+  const handicap = $<HTMLSelectElement>('go-handicap')
+  for (const o of handicap.options) o.disabled = Number(o.value) > mostHandicap(size)
+  if (Number(handicap.value) > mostHandicap(size)) handicap.value = String(mostHandicap(size))
+  const stones = Number(handicap.value)
+  const komi = handicapKomi(rules, stones)
+  const given = stones >= 2 ? `Black begins with ${stones} stones on the star points and White moves first, receiving ${komi}.` : `Black moves first. White receives ${komi} for moving second.`
   $('go-rules-note').textContent =
-    rules === 'area'
-      ? `Chinese rules: every stone on the board and every point it surrounds counts. White receives ${KOMI.area} for moving second. No earlier position may come back.`
-      : `Japanese rules: points surrounded and stones taken count. White receives ${KOMI.territory} for moving second.`
+    (rules === 'area'
+      ? 'Chinese rules: every stone on the board and every point it surrounds counts. No earlier position may come back. '
+      : 'Japanese rules: points surrounded and stones taken count. ') + given
+  showGoFile()
   showSetup()
 }
-document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"]').forEach((i) => (i.onchange = showGame))
+document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"]').forEach((i) => (i.onchange = showGame))
+$<HTMLSelectElement>('go-handicap').onchange = showGame
+
+/** the go game in the box, once a record that can be played is there */
+let goFile: SavedGo | null = null
+const goText = $<HTMLTextAreaElement>('go-sgf')
+function showGoFile() {
+  goFile = null
+  let note = ''
+  let wrong = false
+  if (goText.value.trim())
+    try {
+      goFile = readSgf(goText.value)
+      const { settings: s, moves, recorded } = goFile
+      const names = s.names ? `${s.names.b ?? 'Black'} against ${s.names.w ?? 'White'}, ` : ''
+      const result = recorded ? `, ${STONE_NAME[recorded.winner]} won ${recorded.reason === 'resignation' ? 'by resignation' : `by ${points(recorded.margin!)}`}` : ''
+      note = `${names}${s.size}×${s.size}, ${s.scoring === 'area' ? 'area' : 'territory'} counting, komi ${s.komi}${s.handicap ? `, ${s.handicap} handicap stones` : ''}: ${moves.length} moves${result}. Play goes on from the last move.`
+    } catch (e) {
+      wrong = true
+      note = (e as Error).message
+    }
+  $('go-sgf-note').textContent = note
+  $('go-sgf-note').classList.toggle('wrong', wrong)
+  goText.setAttribute('aria-invalid', String(wrong))
+  $('go-section').classList.toggle('from-file', !!goFile)
+}
+goText.oninput = showGoFile
+button('go-sgf-open').onclick = () => $('go-sgf-file').click()
+$<HTMLInputElement>('go-sgf-file').onchange = async (e) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  goText.value = await file.slice(0, 1 << 20).text()
+  input.value = ''
+  $<HTMLDetailsElement>('go-file').open = true
+  showGoFile()
+}
 
 /** the position or game to start from, once there is one in the box */
 let setup: Setup | null = null
@@ -1025,6 +1074,9 @@ function openNewGame() {
   $<HTMLInputElement>('turning').checked = prefs.turning
   for (const [name, value] of [['mode', prefs.mode], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
+  goText.value = ''
+  $<HTMLDetailsElement>('go-file').open = false
+  $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
   showMode()
   showGame()
   button('new-cancel').hidden = !started && !go
@@ -1037,10 +1089,19 @@ dialog('new-game').addEventListener('close', () => {
   wakeSound()
   openPanel(false)
   if (chosen('game') === 'go') {
+    if (goFile) {
+      const recorded = goFile.recorded
+      enterGo(Go.restore(goFile))
+      if (recorded && !go!.result) say(`The record ends with ${STONE_NAME[recorded.winner]} winning by ${points(recorded.margin!)}. Pass twice to count it here.`)
+      return
+    }
     const size = Number(chosen('go-size')) as GoSize
     const scoring = chosen('go-rules') as Scoring
-    Object.assign(prefs, { goSize: size, goRules: scoring })
-    return enterGo(new Go({ size, scoring, komi: KOMI[scoring] }))
+    const handicap = Number($<HTMLSelectElement>('go-handicap').value)
+    Object.assign(prefs, { goSize: size, goRules: scoring, goHandicap: handicap })
+    const letters = 'ABCDEFGHJKLMNOPQRST'
+    const given = handicapPoints(size, handicap).map(([x, y]) => letters[x] + (y + 1))
+    return enterGo(new Go({ size, scoring, komi: handicapKomi(scoring, handicap), ...(given.length ? { setup: { b: given, w: [] }, first: 'w' as const, handicap } : {}) }))
   }
   if (chosen('mode') === 'puzzle') {
     Object.assign(prefs, { mode: 'puzzle', puzzle: Number(puzzleLevel.value) })
@@ -1416,7 +1477,7 @@ $('photo-bar').addEventListener('submit', (e) => {
   e.preventDefault()
   void savePhoto()
 })
-addEventListener('resize', () => posing && showFrame())
+addEventListener('resize', () => (posing ? showFrame() : go && showGo(false)))
 addEventListener('keydown', (e) => e.key === 'Escape' && posing && openPhoto(false))
 
 const copy = (id: string, text: () => string) => {

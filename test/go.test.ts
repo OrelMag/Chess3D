@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Go, KOMI, starPoints, type GoSize, type Scoring } from '../src/go'
+import { Go, handicapKomi, handicapPoints, KOMI, readSgf, starPoints, type GoSize, type Scoring } from '../src/go'
 
 const game = (size: GoSize = 9, scoring: Scoring = 'area') => new Go({ size, scoring, komi: KOMI[scoring] })
 /** Plays a list of moves, failing on the first that is not legal. */
@@ -158,5 +158,50 @@ describe('go keeping', () => {
   it('writes SGF with rows counted from the top', () => {
     const go = playAll(game(9, 'territory'), 'A1 J9 pass')
     expect(go.sgf()).toBe('(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[6.5]RU[Japanese];B[ai];W[ia];B[])')
+  })
+})
+
+describe('go handicap and files', () => {
+  it('places handicap stones on the star points, and White moves first', () => {
+    expect(handicapPoints(19, 2)).toEqual([[15, 15], [3, 3]])
+    expect(handicapPoints(19, 5)).toContainEqual([9, 9])
+    expect(handicapPoints(19, 9)).toHaveLength(9)
+    expect(handicapPoints(9, 9)).toHaveLength(5)
+    const names = handicapPoints(19, 4).map(([x, y]) => 'ABCDEFGHJKLMNOPQRST'[x] + (y + 1))
+    const go = new Go({ size: 19, scoring: 'area', komi: handicapKomi('area', 4), setup: { b: names, w: [] }, first: 'w', handicap: 4 })
+    expect(go.turn).toBe('w')
+    expect(go.at(go.parse('D4')!)).toBe('b')
+    expect(go.settings.komi).toBe(4.5)
+    expect(go.sgf()).toContain('HA[4]AB[pd][dp][pp][dd]PL[W]')
+  })
+
+  it('reads an SGF game: size, rules, komi, players and the main line', () => {
+    const s = readSgf('(;GM[1]FF[4]SZ[9]KM[6.5]RU[Japanese]PB[Hon\\]inbo]PW[Kitani]RE[W+R];B[ee];W[dc](;B[cc];W[gg])(;B[aa]))')
+    expect(s.settings).toMatchObject({ size: 9, scoring: 'territory', komi: 6.5, names: { b: 'Hon]inbo', w: 'Kitani' } })
+    expect(s.moves).toEqual(['E5', 'D7', 'C7', 'G3'])
+    expect(s.result).toEqual({ winner: 'w', reason: 'resignation' })
+    const go = Go.restore(s)
+    expect(go.turn).toBe('b')
+  })
+
+  it('reads handicap stones, passes, and rectangles of points', () => {
+    const s = readSgf('(;SZ[19]HA[2]AB[dd][pp]AE[];W[];B[qd];B[dp])')
+    expect(s.settings.setup?.b).toEqual(['D16', 'Q4'])
+    expect(s.settings.first).toBe('w')
+    expect(s.moves).toEqual(['pass', 'R16', 'pass', 'D4'])
+    expect(readSgf('(;SZ[9]AB[aa:ab])').settings.setup?.b).toEqual(['A9', 'A8'])
+  })
+
+  it('names what keeps a file from being played', () => {
+    expect(() => readSgf('(;SZ[15])')).toThrow(/15 lines/)
+    expect(() => readSgf('(;SZ[9];B[ee];W[ee])')).toThrow(/Move 2, E5/)
+    expect(() => readSgf('hello')).toThrow(/not a go record/)
+  })
+
+  it('writes SGF that it reads back the same', () => {
+    const go = playAll(new Go({ size: 13, scoring: 'area', komi: 7.5, names: { b: 'A', w: 'B' } }), 'D4 K10 pass C3')
+    const back = readSgf(go.sgf())
+    expect(back.moves).toEqual(go.moves)
+    expect(back.settings).toEqual(go.settings)
   })
 })

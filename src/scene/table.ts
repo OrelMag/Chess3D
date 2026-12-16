@@ -75,6 +75,7 @@ export class Table {
       then = now
       const moving = pieces.update(now)
       const stones = this.made?.update(now) ?? false
+      if (this.made?.group.visible) this.made.shade()
       const busy = moving || stones || this.drag !== null || pressing
       stage.tick(now, busy)
       this.onframe(busy)
@@ -152,6 +153,7 @@ export class Table {
     const on = size !== null
     this.stones = on ? stones : null
     if (!on && !this.made) return
+    this.bowlsTall = null
     if (on) this.goban.setSize(size)
     this.goban.group.visible = on
     this.goban.hover(null, 'b')
@@ -161,10 +163,26 @@ export class Table {
     this.board.makeWay(on ? this.goban.half : null)
     this.clock.group.position.y = -thickness.value
     this.stage.frameBoard(on ? this.goban.half : null)
+    if (on) this.setBowls()
+    else this.stage.frameAlso([])
     // the chessmen's contact shading goes with them; they write it again when next arranged
     if (on) occluders.count.value = 0
     this.stage.disturb()
   }
+
+  /** Sets the go bowls out for the shape of the screen; says whether they moved, when the view should be framed again. */
+  setBowls(): boolean {
+    if (!this.stones) return false
+    const tall = this.stage.camera.aspect < 0.8
+    if (this.bowlsTall === tall) return false
+    this.bowlsTall = tall
+    this.goban.placeBowls(tall)
+    // an upright screen has no room beside the board: the bowls there are seen only in part
+    this.stage.frameAlso(tall ? [] : this.goban.bowlCorners())
+    this.stage.disturb()
+    return true
+  }
+  private bowlsTall: boolean | null = null
 
   // ---- marks ---------------------------------------------------------------
   private marks: Marks = {}

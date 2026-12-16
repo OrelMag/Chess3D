@@ -21,6 +21,14 @@ export interface GoSettings {
   scoring: Scoring
   /** points White receives for moving second */
   komi: number
+  /** stones on the board before the first move: handicap stones, or a position from a file */
+  setup?: { b: string[]; w: string[] }
+  /** who moves first, when it is not Black: White does after handicap stones */
+  first?: Stone
+  /** how many handicap stones Black was given */
+  handicap?: number
+  /** the players' names, from a file */
+  names?: { b?: string; w?: string }
 }
 export interface GoResult {
   winner: Stone
@@ -43,6 +51,8 @@ export interface SavedGo {
   /** the moves are over and the players are counting */
   counting: boolean
   result: GoResult | null
+  /** the result a file gives for its game, which was counted elsewhere */
+  recorded?: GoResult | null
 }
 
 export const otherStone = (s: Stone): Stone => (s === 'b' ? 'w' : 'b')
@@ -73,6 +83,28 @@ export function starPoints(size: GoSize): [number, number][] {
   return [...corners, [m, m]]
 }
 
+/**
+ * Where handicap stones go, as Black sees the board: the far right corner and the near left first, so that
+ * neither player has both near corners; the middle once the corners are taken and the number is odd; then the sides.
+ */
+export function handicapPoints(size: GoSize, n: number): [number, number][] {
+  const e = size === 9 ? 2 : 3
+  const m = (size - 1) / 2
+  const f = size - 1 - e
+  const corners: [number, number][] = [[f, f], [e, e], [f, e], [e, f]]
+  const sides: [number, number][] = [[e, m], [f, m], [m, e], [m, f]]
+  const most = size === 9 ? 5 : 9
+  n = Math.max(0, Math.min(most, n))
+  if (n < 2) return []
+  if (n <= 4) return corners.slice(0, n)
+  const middle: [number, number][] = n % 2 ? [[m, m]] : []
+  return [...corners, ...sides.slice(0, n - 4 - middle.length), ...middle]
+}
+/** The most handicap stones a board takes. */
+export const mostHandicap = (size: GoSize) => (size === 9 ? 5 : 9)
+/** Komi in a handicap game: half a point against ties; under area counting White also gets a point for each stone. */
+export const handicapKomi = (scoring: Scoring, n: number) => (n >= 2 ? (scoring === 'area' ? n : 0) + 0.5 : KOMI[scoring])
+
 interface Ply {
   board: Int8Array
   /** stones each side has taken so far */
@@ -96,9 +128,15 @@ export class Go {
 
   constructor(readonly settings: GoSettings) {
     this.size = settings.size
-    const empty = new Int8Array(this.size * this.size)
-    this.plies = [{ board: empty, taken: { b: 0, w: 0 }, last: -1, captured: [] }]
-    this.remember(empty)
+    const start = new Int8Array(this.size * this.size)
+    for (const [colour, list] of [[1, settings.setup?.b ?? []], [2, settings.setup?.w ?? []]] as const)
+      for (const name of list) {
+        const p = this.parse(name)
+        if (p === null) throw new Error(`There is no point ${name} on a board of ${this.size} lines`)
+        start[p] = colour
+      }
+    this.plies = [{ board: start, taken: { b: 0, w: 0 }, last: -1, captured: [] }]
+    this.remember(start)
   }
 
   get board(): Int8Array {
@@ -115,9 +153,10 @@ export class Go {
   get captured(): number[] {
     return this.plies[this.plies.length - 1].captured
   }
-  /** Black moves first */
+  /** Black moves first, unless White begins, as after handicap stones */
   get turn(): Stone {
-    return this.moves.length % 2 === 0 ? 'b' : 'w'
+    const first = this.settings.first ?? 'b'
+    return this.moves.length % 2 === 0 ? first : otherStone(first)
   }
   get over(): boolean {
     return this.result !== null
@@ -392,7 +431,153 @@ export class Go {
     }
     const rules = this.settings.scoring === 'area' ? 'Chinese' : 'Japanese'
     const re = this.result ? `RE[${this.result.winner.toUpperCase()}+${this.result.reason === 'resignation' ? 'R' : this.result.margin}]` : ''
-    const moves = this.moves.map((m, i) => `;${i % 2 ? 'W' : 'B'}[${m === 'pass' ? '' : sgfPoint(m)}]`).join('')
-    return `(;GM[1]FF[4]CA[UTF-8]SZ[${this.size}]KM[${this.settings.komi}]RU[${rules}]${re}${moves})`
+    const first = this.settings.first ?? 'b'
+    const moves = this.moves.map((m, i) => `;${(i % 2 ? otherStone(first) : first).toUpperCase()}[${m === 'pass' ? '' : sgfPoint(m)}]`).join('')
+    const { setup, handicap, names } = this.settings
+    const list = (tag: string, points: string[] | undefined) => (points?.length ? tag + points.map((p) => `[${sgfPoint(p)}]`).join('') : '')
+    const text = (s: string) => s.replace(/[\\\]]/g, (c) => '\\' + c)
+    const head =
+      (handicap ? `HA[${handicap}]` : '') +
+      list('AB', setup?.b) +
+      list('AW', setup?.w) +
+      (first === 'w' ? 'PL[W]' : '') +
+      (names?.b ? `PB[${text(names.b)}]` : '') +
+      (names?.w ? `PW[${text(names.w)}]` : '')
+    return `(;GM[1]FF[4]CA[UTF-8]SZ[${this.size}]KM[${this.settings.komi}]RU[${rules}]${head}${re}${moves})`
   }
+}
+
+// ---- reading SGF ---------------------------------------------------------
+type SgfNode = Record<string, string[]>
+interface SgfTree {
+  nodes: SgfNode[]
+  children: SgfTree[]
+}
+/** Reads the trees of an SGF file; values keep their escapes undone. */
+function sgfTrees(text: string): SgfTree[] {
+  let i = 0
+  const space = () => {
+    while (i < text.length && /\s/.test(text[i])) i++
+  }
+  const tree = (): SgfTree => {
+    // at '('
+    i++
+    const t: SgfTree = { nodes: [], children: [] }
+    for (;;) {
+      space()
+      const c = text[i]
+      if (c === ';') {
+        i++
+        const node: SgfNode = {}
+        let key = ''
+        for (;;) {
+          space()
+          const d = text[i]
+          if (d !== undefined && /[A-Za-z]/.test(d)) {
+            key = ''
+            while (i < text.length && /[A-Za-z]/.test(text[i])) key += text[i++]
+            // old files write lower-case letters inside names: only the capitals count
+            key = key.replace(/[a-z]/g, '')
+          } else if (d === '[') {
+            i++
+            let value = ''
+            while (i < text.length && text[i] !== ']') {
+              if (text[i] === '\\') i++
+              value += text[i++]
+            }
+            i++
+            ;(node[key] ??= []).push(value)
+          } else break
+        }
+        t.nodes.push(node)
+      } else if (c === '(') t.children.push(tree())
+      else if (c === ')') {
+        i++
+        return t
+      } else if (c === undefined) return t
+      else throw new Error('This file is not a go record (SGF) that can be read.')
+    }
+  }
+  const all: SgfTree[] = []
+  for (;;) {
+    space()
+    if (i >= text.length) return all
+    if (text[i] !== '(') {
+      i++
+      continue
+    }
+    all.push(tree())
+  }
+}
+
+/**
+ * Reads a game of go from SGF: the board, rules, komi, setup and handicap stones, players and the moves of the main line.
+ * Explains, as an Error, what keeps it from being played here.
+ */
+export function readSgf(text: string): SavedGo {
+  const tree = sgfTrees(text)[0]
+  if (!tree?.nodes.length) throw new Error('This is not a go record (SGF).')
+  const nodes: SgfNode[] = []
+  for (let t: SgfTree | undefined = tree; t; t = t.children[0]) nodes.push(...t.nodes)
+  const root = nodes[0]
+  const one = (key: string) => root[key]?.[0]?.trim()
+  if (one('GM') && one('GM') !== '1') throw new Error('This record is of another game, not go.')
+  const size = Number((one('SZ') ?? '19').split(':')[0]) as GoSize
+  if (!SIZES.includes(size)) throw new Error(`This game is on a board of ${size} lines. Only 9×9, 13×13 and 19×19 can be played here.`)
+  const rules = (one('RU') ?? '').toLowerCase()
+  const komiText = one('KM')
+  const komi = komiText !== undefined && !Number.isNaN(Number(komiText)) ? Number(komiText) : undefined
+  const scoring: Scoring = /japan|korea/.test(rules) ? 'territory' : rules ? 'area' : komi !== undefined && komi % 1 === 0.5 && Math.floor(komi) === 6 ? 'territory' : 'area'
+  const point = (v: string) => {
+    if (v === '' || (v === 'tt' && size <= 19)) return 'pass'
+    const x = v.charCodeAt(0) - 97
+    const row = v.charCodeAt(1) - 97
+    if (!(x >= 0 && x < size && row >= 0 && row < size)) throw new Error(`The point [${v}] is not on the board.`)
+    return LETTERS[x] + (size - row)
+  }
+  const handicap = Number(one('HA') ?? 0) || 0
+  const setup = { b: (root.AB ?? []).flatMap(expand).map(point), w: (root.AW ?? []).flatMap(expand).map(point) }
+  const moves: string[] = []
+  let first: Stone | undefined = one('PL') === 'W' ? 'w' : one('PL') === 'B' ? 'b' : undefined
+  for (const node of nodes) {
+    if (node !== root && (node.AB || node.AW || node.AE)) throw new Error('Stones are added to the board in the middle of this game, which cannot be played here.')
+    const colour = node.B ? 'b' : node.W ? 'w' : null
+    if (!colour) continue
+    first ??= colour
+    const expected = moves.length % 2 === 0 ? first : otherStone(first)
+    // two moves in a row by one side: the other passed without it being written down
+    if (colour !== expected) moves.push('pass')
+    moves.push(point((node.B ?? node.W)![0].trim()))
+  }
+  first ??= setup.b.length && !setup.w.length ? 'w' : 'b'
+  const names = { b: one('PB'), w: one('PW') }
+  const settings: GoSettings = {
+    size,
+    scoring,
+    komi: komi ?? (handicap >= 2 ? handicapKomi(scoring, handicap) : KOMI[scoring]),
+    ...(setup.b.length || setup.w.length ? { setup } : {}),
+    ...(first === 'w' ? { first } : {}),
+    ...(handicap >= 2 ? { handicap } : {}),
+    ...(names.b || names.w ? { names } : {}),
+  }
+  const re = /^([BW])\+(R|Resign|[\d.]+)/i.exec(one('RE') ?? '')
+  const result: GoResult | null = re ? (/^r/i.test(re[2]) ? { winner: re[1].toLowerCase() as Stone, reason: 'resignation' } : { winner: re[1].toLowerCase() as Stone, reason: 'points', margin: Number(re[2]) }) : null
+  const saved: SavedGo = { settings, moves, dead: [], counting: false, result: null }
+  // play it through once, so that an illegal move is found now and named
+  const go = new Go(settings)
+  moves.forEach((m, i) => {
+    if (!go.play(m)) throw new Error(`Move ${i + 1}, ${m}, is not legal here.`)
+  })
+  // a result by resignation stands; a count needs the dead stones, which the file does not give, so it is shown as a note
+  if (result?.reason === 'resignation') saved.result = result
+  return { ...saved, recorded: result }
+}
+/** A rectangle of points written as [aa:cc] stands for all of them. */
+function expand(v: string): string[] {
+  const [a, b] = v.split(':')
+  if (!b) return [a]
+  const out: string[] = []
+  for (let x = Math.min(a.charCodeAt(0), b.charCodeAt(0)); x <= Math.max(a.charCodeAt(0), b.charCodeAt(0)); x++)
+    for (let y = Math.min(a.charCodeAt(1), b.charCodeAt(1)); y <= Math.max(a.charCodeAt(1), b.charCodeAt(1)); y++) out.push(String.fromCharCode(x, y))
+  return out
 }

@@ -855,3 +855,31 @@ body:not(.go) .go-only {
 #go-rules {
   margin-top: 0.7em;
 }
+#go-section .pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.8em;
+  color: var(--soft);
+}
+#go-file {
+  margin-top: 0.8em;
+}
+#go-file button {
+  font-size: 14px;
+  color: var(--ink);
+}
+#go-file p {
+  overflow-wrap: anywhere;
+}
+#go-file p:empty {
+  display: none;
+}
+#go-file .wrong {
+  color: #f0907a;
+}
+/* a game from a file brings its own board, rules and handicap */
+#go-section.from-file :is(#go-sizes, #go-rules, .pick) {
+  opacity: 0.45;
+  pointer-events: none;
+}
