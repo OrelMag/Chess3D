@@ -245,34 +245,45 @@
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog">
         <h1 id="settings-title">Settings</h1>
-        <fieldset id="designs">
+        <fieldset id="go-woods" class="go-only">
+          <legend>Go board</legend>
+        </fieldset>
+        <fieldset id="go-stones" class="go-only">
+          <legend>Go stones</legend>
+        </fieldset>
+        <fieldset id="go-wear" class="go-only">
+          <legend>Stones</legend>
+          <label><input type="radio" name="go-wear" value="new" /><span>New</span></label>
+          <label><input type="radio" name="go-wear" value="worn" /><span>Worn</span></label>
+        </fieldset>
+        <fieldset id="designs" class="chess">
           <legend>Set</legend>
         </fieldset>
-        <fieldset id="white-woods">
+        <fieldset id="white-woods" class="chess">
           <legend>White pieces</legend>
         </fieldset>
-        <fieldset id="black-woods">
+        <fieldset id="black-woods" class="chess">
           <legend>Black pieces</legend>
         </fieldset>
-        <fieldset id="boards">
+        <fieldset id="boards" class="chess">
           <legend>Board</legend>
         </fieldset>
-        <fieldset id="border-choice">
+        <fieldset id="border-choice" class="chess">
           <legend>Board border</legend>
           <label><input type="radio" name="border" value="inlaid" /><span>Inlaid</span></label>
           <label><input type="radio" name="border" value="plain" /><span>Plain</span></label>
         </fieldset>
-        <fieldset id="lacquer-choice">
+        <fieldset id="lacquer-choice" class="chess">
           <legend>Lacquer</legend>
           <label><input type="radio" name="lacquer" value="glossy" /><span>Glossy</span></label>
           <label><input type="radio" name="lacquer" value="matt" /><span>Matt</span></label>
         </fieldset>
-        <fieldset id="condition-choice">
+        <fieldset id="condition-choice" class="chess">
           <legend>Condition</legend>
           <label><input type="radio" name="condition" value="new" /><span>New</span></label>
           <label><input type="radio" name="condition" value="worn" /><span>Worn</span></label>
         </fieldset>
-        <fieldset id="knights-choice">
+        <fieldset id="knights-choice" class="chess">
           <legend>Knights face</legend>
           <label><input type="radio" name="knights" value="ahead" /><span>The opponent</span></label>
           <label><input type="radio" name="knights" value="king" /><span>Their king</span></label>
@@ -284,17 +295,17 @@
           <legend>Table</legend>
         </fieldset>
         <label class="check"><input id="soft" type="checkbox" /><span>Camera focus: near and far pieces go soft</span></label>
-        <label class="check"><input id="coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
+        <label class="check chess"><input id="coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
         <label class="check"><input id="last-move" type="checkbox" /><span>Outline the last move</span></label>
-        <label class="check"><input id="show-clock" type="checkbox" /><span>Chess clock beside the board in timed games</span></label>
-        <label class="check"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
+        <label class="check chess"><input id="show-clock" type="checkbox" /><span>Chess clock beside the board in timed games</span></label>
+        <label class="check chess"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
         <label class="check"><input id="sound" type="checkbox" checked /><span>Sound</span></label>
         <div class="tools">
           <button type="button" id="copy-pgn" class="chess">Copy game (PGN)</button>
           <button type="button" id="copy-fen" class="chess">Copy position (FEN)</button>
           <button type="button" id="copy-sgf" class="go-only">Copy game (SGF)</button>
-          <button type="button" id="export-stl">Pieces for 3D printing (STL)</button>
-          <button type="button" id="export-gltf">Pieces for Blender (glTF)</button>
+          <button type="button" id="export-stl" class="chess">Pieces for 3D printing (STL)</button>
+          <button type="button" id="export-gltf" class="chess">Pieces for Blender (glTF)</button>
         </div>
         <button type="button" id="install" hidden>Install as an app</button>
         <details>

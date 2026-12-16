@@ -28,7 +28,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/puzzles.ts` | Chooses a puzzle for a rating from `public/puzzles.tsv`, which `tools/puzzles/build.mjs` makes, and judges the moves made in it. No DOM |
 | `src/setup.ts` | Reads a pasted FEN or PGN, cleans it (chess.js trusts castling rights and kings in check) and explains what is wrong with it. No DOM |
 | `src/go.ts` | The rules of go: captures, ko (superko with area counting, simple ko with territory), passing, dead stones and counting, SGF. No DOM |
-| `src/scene/goban.ts` | The go board (kaya block, lines and star points painted into a canvas) and the stones (instanced lenses), with their contact shading and counting marks in the board's shader |
+| `src/scene/goban.ts` | The go board (a block of `GO_WOODS`, lines and star points painted into a canvas) and the stones (instanced lenses in the materials of `GO_STONES`, new or worn, their figure in the shader), with their contact shading and counting marks in the board's shader. Made the first time go is played |
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
 | `src/ui/analysis.ts` | The signs of the kinds of move, and the Analysis report: accuracy, graph, key moments, counts |
 | `src/engine/opponent.ts` | Chooses a move: samples Maia-3, reweighs with Stockfish from 1900 up, Stockfish alone at `ENGINE_LEVEL` |

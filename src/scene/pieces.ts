@@ -374,7 +374,8 @@ export class Pieces {
       if (n < occluders.list.value.length && contact > 0.02)
         occluders.list.value[n++].set(p.position.x, p.position.z, (onTable ? -1 : 1) * r * Math.sqrt(contact), h * contact)
     }
-    occluders.count.value = n
+    // put away while go is played, the men leave no shade on the go board
+    occluders.count.value = this.group.visible ? n : 0
     for (const mesh of this.meshes.values()) mesh.instanceMatrix.needsUpdate = true
   }
 }

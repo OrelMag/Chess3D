@@ -9,6 +9,7 @@ import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { Table, type Stones } from './scene/table'
+import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, KOMI, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -68,6 +69,10 @@ interface Preferences {
   /** lines on the go board, and how a go game is counted */
   goSize: number
   goRules: string
+  /** the go board's wood, the stones' material, and whether they are worn */
+  goWood: string
+  goStones: string
+  goWear: string
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -83,7 +88,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -194,6 +199,8 @@ function enterGo(g: Go, animate = true) {
   $('badge').hidden = true
   table.setClock(null, 'w')
   table.playGo(g.size, stones)
+  dressGo()
+  table.goban.onland = () => clack()
   side = 'w'
   say(null)
   if (animate) lookFrom(false)
@@ -203,6 +210,12 @@ function enterGo(g: Go, animate = true) {
     table.stage.view(side, 'seat', 0, false)
   }
   showGo(false)
+}
+/** The go board's wood and the stones' material, as chosen in Settings. */
+function dressGo() {
+  table.goban.setWood(isGoWood(prefs.goWood) ? prefs.goWood : 'kaya')
+  table.goban.setStones(isGoStones(prefs.goStones) ? prefs.goStones : 'shell', prefs.goWear === 'worn')
+  table.stage.disturb(false)
 }
 /** Takes the go board away for a game of chess. */
 function leaveGo() {
@@ -1253,6 +1266,24 @@ for (const [i, side, name] of [[0, 'w', 'white-wood'], [1, 'b', 'black-wood']] a
     savePrefs()
     table.setTimbers(...timbers())
   })
+offer('go-woods', 'go-wood', Object.entries(GO_WOODS).map(([value, w]) => [value, w.name]), prefs.goWood, (value) => {
+  prefs.goWood = value
+  savePrefs()
+  if (go) dressGo()
+})
+offer('go-stones', 'go-stone', Object.entries(GO_STONES).map(([value, w]) => [value, w.name]), prefs.goStones, (value) => {
+  prefs.goStones = value
+  savePrefs()
+  if (go) dressGo()
+})
+document.querySelectorAll<HTMLInputElement>('input[name="go-wear"]').forEach((i) => {
+  i.checked = i.value === prefs.goWear
+  i.onchange = () => {
+    prefs.goWear = i.value
+    savePrefs()
+    if (go) dressGo()
+  }
+})
 offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d.name]), design(), (value) => {
   prefs.design = value
   savePrefs()
@@ -1344,7 +1375,7 @@ function openPhoto(on: boolean) {
   $('photo').hidden = !on
   $('app').hidden = on
   openPanel(false)
-  table.goban.hover(null, 'b')
+  if (go) table.goban.hover(null, 'b')
   table.pose(on)
   if (!on) {
     turnBoard()
@@ -1526,7 +1557,6 @@ async function open() {
   side = seat()
   table.stage.view(side, 'seat', 0, false)
   sync()
-  table.goban.onland = () => clack()
   if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go } })
   loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,

@@ -35,11 +35,123 @@ import { starPoints, type GoSize } from '../go'
 
 export const ACROSS = 22 * MM
 export const ALONG = 23.7 * MM
-/** wood beyond the outer lines */
-const MARGIN = 15 * MM
+/** wood beyond the outer lines: wide enough that a stone on the edge sits well inside the board */
+const MARGIN = 25 * MM
 /** a table board: two sun thick for 19 lines, thinner for the small boards, as they are made */
 export const gobanHeight = (n: GoSize) => ({ 9: 36, 13: 45, 19: 60 })[n] * MM
-const STONE = { b: { d: 22.2 * MM, h: 9.4 * MM }, w: { d: 21.9 * MM, h: 9.0 * MM } }
+/**
+ * Stones a little narrower than the lines are apart across, so that neighbours in a row just clear each other.
+ * White is made a shade smaller, because a white stone looks larger than a black one of the same size.
+ */
+const STONE = { b: { d: 21.2 * MM, h: 9.0 * MM }, w: { d: 20.9 * MM, h: 8.7 * MM } }
+
+/** The woods a go board can be made of. Settings are built from this list. */
+export const GO_WOODS = {
+  kaya: { name: 'Kaya', colour: [240, 196, 116], contrast: 1.6, bands: '235, 190, 140', grain: '196, 118, 46', ink: 'rgba(18, 12, 8, 0.9)' },
+  red: { name: 'Deep red', colour: [122, 42, 30], contrast: 2.0, bands: '190, 120, 110', grain: '80, 20, 14', ink: 'rgba(10, 4, 2, 0.94)' },
+} satisfies Record<string, { name: string; colour: number[]; contrast: number; bands: string; grain: string; ink: string }>
+export type GoWood = keyof typeof GO_WOODS
+export const isGoWood = (s: string): s is GoWood => Object.hasOwn(GO_WOODS, s)
+
+/** What the stones are made of: black and white. Settings are built from this list. */
+export const GO_STONES = {
+  shell: { name: 'Slate and shell', look: 0 },
+  marble: { name: 'Black and white marble', look: 1 },
+  ivory: { name: 'Ebony and ivory', look: 2 },
+} satisfies Record<string, { name: string; look: number }>
+export type GoStones = keyof typeof GO_STONES
+export const isGoStones = (s: string): s is GoStones => Object.hasOwn(GO_STONES, s)
+
+/** Each material's colour and finish, new: black first, then white. */
+const FINISH: Record<GoStones, [Finish, Finish]> = {
+  shell: [
+    { colour: [0.018, 0.018, 0.02], roughness: 0.42, clearcoat: 0 },
+    { colour: [0.97, 0.96, 0.92], roughness: 0.22, clearcoat: 0.35 },
+  ],
+  marble: [
+    { colour: [0.03, 0.03, 0.033], roughness: 0.16, clearcoat: 0.7 },
+    { colour: [0.9, 0.9, 0.885], roughness: 0.14, clearcoat: 0.7 },
+  ],
+  ivory: [
+    { colour: [0.05, 0.034, 0.026], roughness: 0.3, clearcoat: 0.35 },
+    { colour: [0.93, 0.85, 0.7], roughness: 0.3, clearcoat: 0.2 },
+  ],
+}
+interface Finish {
+  colour: number[]
+  roughness: number
+  clearcoat: number
+}
+
+/** Value noise and its sum over octaves, for the figure of stone, shell and ivory. */
+const NOISE = /* glsl */ `
+float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise3(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise3(p); p *= 2.03; a *= 0.5; } return s; }
+/** a scratch: a long thin line along dir, here and there */
+float scratch(vec2 q, vec2 dir, float seed) {
+  vec2 n = vec2(-dir.y, dir.x);
+  float line = noise3(vec3(dot(q, dir) * 0.12, dot(q, n) * 2.2, seed));
+  float some = smoothstep(0.55, 0.75, noise3(vec3(q * 0.35, seed + 7.0)));
+  return (1.0 - smoothstep(0.0, 0.035, abs(line - 0.5))) * some;
+}
+`
+/** The figure of each kind of stone, worked out in millimetres across the stone. */
+const FIGURE = /* glsl */ `
+vec3 q = vLocal * ${(1 / MM).toFixed(3)} + vSeed;
+float stoneRough = 0.0;
+if (stoneLook < 0.5) {
+  if (stoneWhite > 0.5) {
+    // the shell's growth lines run straight across each stone, with clouds of denser shell between
+    float band = vLocal.x * 210.0 + sin(vLocal.z * 40.0) * 0.6 + fbm(q * 0.2) * 1.5;
+    float rings = 0.5 + 0.5 * sin(band) * sin(band * 0.37 + 1.3);
+    diffuseColor.rgb *= (1.0 - 0.05 * smoothstep(0.55, 1.0, rings)) * (0.97 + 0.03 * fbm(q * 0.15));
+  } else {
+    // slate is a fine even grain
+    diffuseColor.rgb *= 0.8 + 0.4 * noise3(q * 4.0);
+    stoneRough += 0.08 * (noise3(q * 1.5) - 0.5);
+  }
+} else if (stoneLook < 1.5) {
+  // veins that wander through the block, a broad one and fine ones, and cloudy figure between them
+  float warp = fbm(q * 0.16 + 3.0);
+  float vein = 1.0 - smoothstep(0.0, 0.09, abs(sin(q.x * 0.21 + q.z * 0.13 + q.y * 0.3 + warp * 7.0)));
+  float fine = 1.0 - smoothstep(0.0, 0.05, abs(sin(q.z * 0.5 - q.x * 0.17 + fbm(q * 0.3) * 9.0)));
+  float cloud = fbm(q * 0.08);
+  if (stoneWhite > 0.5) {
+    diffuseColor.rgb *= 0.94 + 0.08 * cloud;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.44), vein * 0.65 + fine * 0.3);
+  } else {
+    diffuseColor.rgb *= 0.7 + 0.6 * cloud;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.7, 0.69, 0.66), vein * 0.5 + fine * 0.22);
+  }
+} else {
+  if (stoneWhite > 0.5) {
+    // ivory: a fine grain along the tusk, and a creamier tone in places
+    float grain = sin(q.x * 2.6 + fbm(q * 0.35) * 5.0);
+    diffuseColor.rgb *= 1.0 - 0.07 * smoothstep(0.2, 1.0, grain);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.78, 0.58), 0.35 * smoothstep(0.4, 0.8, fbm(q * 0.12)));
+  } else {
+    // ebony: streaks of brown in the black
+    float streak = smoothstep(0.55, 0.9, fbm(vec3(q.x * 0.8, q.y * 0.8, q.z * 0.07)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.1, 0.06), streak * 0.8);
+  }
+}
+if (stoneWear > 0.5) {
+  // years of play: fine scratches, a dulled polish, and white stones gone towards yellow
+  float marks = max(max(scratch(q.xz, vec2(0.8, 0.6), 1.0), scratch(q.xz, vec2(-0.3, 0.95), 2.0)), scratch(q.xz, vec2(0.99, -0.1), 3.0));
+  float dull = fbm(q * 0.3);
+  stoneRough += 0.12 + 0.15 * dull + 0.3 * marks;
+  if (stoneWhite > 0.5) {
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.97, 0.9, 0.74), 0.35 + 0.4 * fbm(q * 0.1));
+    diffuseColor.rgb *= 1.0 - 0.12 * marks;
+  } else diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.2, 0.21), marks * 0.45);
+}
+`
 const CAP = 361
 
 /** how wide and deep a board of this many lines is */
@@ -58,35 +170,27 @@ export interface GoView {
   owner: ArrayLike<number> | null
 }
 
-/** A lens with a softly rounded edge, standing on its lower face. */
+/**
+ * A go stone, standing on its lower face: two shallow spherical faces meeting in an edge rounded over 2 mm,
+ * as a stone is ground. It is a sharp-edged lens 2 mm smaller all round, swollen by 2 mm, so the curve has no seam.
+ */
 function lens(d: number, h: number) {
-  const R = d / 2
-  const half = h / 2
-  const Rs = (R * R + half * half) / (2 * half)
-  const cap = (r: number) => half - (Rs - Math.sqrt(Rs * Rs - r * r))
-  const e = 1.4 * MM
+  const e = 2 * MM
+  const ri = d / 2 - e
+  const hi = h / 2 - e
+  const rs = (ri * ri + hi * hi) / (2 * hi)
+  const top = Math.asin(ri / rs)
   const points: Vector2[] = []
-  const steps = 22
-  // over the top, out to where the edge begins to round
-  for (let i = 0; i <= steps; i++) {
-    const r = (R - e) * (i / steps) ** 0.8
-    points.push(new Vector2(r, cap(r)))
+  // the outline from the bottom up, so that the lathe faces outwards
+  const face = (phi: number, up: number) => new Vector2((rs + e) * Math.sin(phi), h / 2 + up * ((hi - rs) + (rs + e) * Math.cos(phi)))
+  for (let i = 0; i <= 24; i++) points.push(face(top * (i / 24) ** 0.7, -1))
+  points.reverse()
+  for (let i = 1; i < 16; i++) {
+    const a = top + (Math.PI - 2 * top) * (i / 16)
+    points.push(new Vector2(ri + e * Math.sin(a), h / 2 - e * Math.cos(a)))
   }
-  // round the edge down to the middle and up again on the other side
-  const y0 = cap(R - e)
-  for (let i = 1; i < 12; i++) {
-    const a = (i / 12) * Math.PI
-    points.push(new Vector2(R - e + e * Math.sin(a), y0 * Math.cos(a)))
-  }
-  for (let i = steps; i >= 0; i--) {
-    const r = (R - e) * (i / steps) ** 0.8
-    points.push(new Vector2(r, -cap(r)))
-  }
-  // a lathe faces outwards when its outline climbs from the bottom
-  const g = new LatheGeometry(
-    points.map((p) => new Vector2(Math.max(p.x, 0), p.y + half)).reverse(),
-    56,
-  )
+  for (let i = 24; i >= 0; i--) points.push(face(top * (i / 24) ** 0.7, 1))
+  const g = new LatheGeometry(points, 64)
   g.computeVertexNormals()
   return g
 }
@@ -97,8 +201,8 @@ const randoms = (seed: number) => () => {
   return seed / 2147483647
 }
 
-/** The kaya: the maple veneer re-dyed golden, its figure softened, and turned so the grain runs from player to player. */
-function kaya(maple: CanvasImageSource & { width: number; height: number }, w: number, h: number): HTMLCanvasElement {
+/** The board's wood: the maple veneer re-dyed, its figure deepened, and turned so the grain runs from player to player. */
+function timber(maple: CanvasImageSource & { width: number; height: number }, w: number, h: number, wood: (typeof GO_WOODS)[GoWood]): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
@@ -113,9 +217,9 @@ function kaya(maple: CanvasImageSource & { width: number; height: number }, w: n
   let mean = 0
   for (let i = 0; i < d.length; i += 4) mean += d[i] + d[i + 1] + d[i + 2]
   mean /= (d.length / 4) * 3
-  const [R, G, B] = [240, 196, 116]
+  const [R, G, B] = wood.colour
   for (let i = 0; i < d.length; i += 4) {
-    const v = Math.max(0.5, 1 + 1.6 * ((d[i] + d[i + 1] + d[i + 2]) / 3 / mean - 1))
+    const v = Math.max(0.5, 1 + wood.contrast * ((d[i] + d[i + 1] + d[i + 2]) / 3 / mean - 1))
     d[i] = R * v ** 0.8
     d[i + 1] = G * v
     d[i + 2] = B * v ** 1.25
@@ -127,13 +231,13 @@ function kaya(maple: CanvasImageSource & { width: number; height: number }, w: n
   g.globalCompositeOperation = 'multiply'
   for (let x = 0, band = 0; x < w; x += band) {
     band = 30 + rnd() * 120
-    g.fillStyle = `rgba(235, 190, 140, ${rnd() * 0.35})`
+    g.fillStyle = `rgba(${wood.bands}, ${rnd() * 0.35})`
     g.fillRect(x, 0, band, h)
   }
   for (let x = 0, year = 8; x < w; x += year) {
     if (rnd() < 0.08) year = 4 + rnd() * 12
     const wide = 0.8 + rnd() * 2.2
-    g.fillStyle = `rgba(196, 118, 46, ${0.1 + rnd() * 0.16})`
+    g.fillStyle = `rgba(${wood.grain}, ${0.1 + rnd() * 0.16})`
     // a line drifts a little along its length, as grain does
     g.beginPath()
     const drift = (rnd() - 0.5) * 6
@@ -148,7 +252,7 @@ function kaya(maple: CanvasImageSource & { width: number; height: number }, w: n
 }
 
 /** The top of the board: wood, lines and star points, drawn from above with Black's edge at the bottom. */
-function face(wood: HTMLCanvasElement, n: GoSize, px: number): HTMLCanvasElement {
+function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string): HTMLCanvasElement {
   const { w, d } = gobanSize(n)
   const c = document.createElement('canvas')
   c.width = Math.round(w * px)
@@ -158,7 +262,7 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number): HTMLCanvasElement
   const x = (i: number) => (MARGIN + i * ACROSS) * px
   const y = (j: number) => c.height - (MARGIN + j * ALONG) * px
   // lacquer lines about a millimetre wide, the outer ones a little heavier
-  g.strokeStyle = 'rgba(18, 12, 8, 0.9)'
+  g.strokeStyle = ink
   g.lineCap = 'square'
   for (let i = 0; i < n; i++) {
     g.lineWidth = (i === 0 || i === n - 1 ? 1.3 : 0.75) * MM * px
@@ -169,7 +273,7 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number): HTMLCanvasElement
     g.lineTo(x(n - 1), y(i))
     g.stroke()
   }
-  g.fillStyle = 'rgba(18, 12, 8, 0.92)'
+  g.fillStyle = ink
   for (const [i, j] of starPoints(n)) {
     g.beginPath()
     g.arc(x(i), y(j), 2.1 * MM * px, 0, Math.PI * 2)
@@ -209,6 +313,14 @@ export class Goban {
   /** per point: R black stone, G white stone, B what it counts for (64 Black, 192 White) */
   private points = new Uint8Array(CAP * 4)
   private pointsTexture = new DataTexture(this.points, 19, 19)
+  /** the shader's hold on the points, which a new size replaces */
+  private stoneMap = { value: this.pointsTexture }
+  private woodName: GoWood = 'kaya'
+  private sideMap: CanvasTexture
+  /** shared by the stones' shaders: which kind of stone, and whether worn */
+  private look = { value: 0 }
+  private wear = { value: 0 }
+  private materials: { b: MeshPhysicalMaterial[]; w: MeshPhysicalMaterial[] } = { b: [], w: [] }
   private lines = { value: new Vector2(19, 19) }
   private spacing = { value: new Vector2(ACROSS, ALONG) }
   private placed = new Map<number, Placed>()
@@ -219,9 +331,9 @@ export class Goban {
   /** a stone has just come down */
   onland: () => void = () => {}
 
-  constructor(maple: Texture, private px: number, anisotropy: number) {
-    this.wood = kaya(maple.image as HTMLCanvasElement, 2048, 2048)
-    const side = new CanvasTexture(this.wood)
+  constructor(private maple: Texture, private px: number, anisotropy: number) {
+    this.wood = timber(maple.image as HTMLCanvasElement, 2048, 2048, GO_WOODS.kaya)
+    const side = (this.sideMap = new CanvasTexture(this.wood))
     side.colorSpace = SRGBColorSpace
     side.wrapS = side.wrapT = RepeatWrapping
     side.anisotropy = anisotropy
@@ -229,7 +341,7 @@ export class Goban {
     this.top = new MeshPhysicalMaterial({ roughness: 0.38, specularIntensity: 0.55 })
     this.pointsTexture.magFilter = this.pointsTexture.minFilter = NearestFilter
     this.top.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { stoneMap: { value: this.pointsTexture }, lines: this.lines, spacing: this.spacing, occluderList: occluders.list, occluderCount: occluders.count })
+      Object.assign(s.uniforms, { stoneMap: this.stoneMap, lines: this.lines, spacing: this.spacing, occluderList: occluders.list, occluderCount: occluders.count })
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.0)).xyz;')
@@ -273,28 +385,28 @@ export class Goban {
     this.block.castShadow = this.block.receiveShadow = true
     this.group.add(this.block)
 
-    const slate = new MeshPhysicalMaterial({ color: new Color(0.018, 0.018, 0.02), roughness: 0.42, specularIntensity: 0.7 })
-    const shell = new MeshPhysicalMaterial({ color: new Color(0.97, 0.96, 0.92), roughness: 0.22, clearcoat: 0.35, clearcoatRoughness: 0.25, sheen: 0.4, sheenColor: new Color(1, 0.98, 0.94) })
-    shell.onBeforeCompile = (s) => {
-      // the shell's growth lines run straight across each stone
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vShell;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShell = position;')
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vShell;')
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
-          float band = vShell.x * 210.0 + sin(vShell.z * 40.0) * 0.6;
-          float rings = 0.5 + 0.5 * sin(band) * sin(band * 0.37 + 1.3);
-          diffuseColor.rgb *= 1.0 - 0.05 * smoothstep(0.55, 1.0, rings);`,
-        )
-    }
-    const faint = (m: MeshPhysicalMaterial) => {
-      const c = m.clone()
-      c.transparent = true
-      c.opacity = 0.45
-      c.depthWrite = false
-      c.onBeforeCompile = m.onBeforeCompile
-      return c
+    const stone = (white: boolean, faint: boolean) => {
+      const m = new MeshPhysicalMaterial({ sheen: white ? 0.4 : 0, sheenColor: new Color(1, 0.98, 0.94), clearcoatRoughness: 0.2 })
+      const isWhite = { value: white ? 1 : 0 }
+      m.onBeforeCompile = (s) => {
+        Object.assign(s.uniforms, { stoneLook: this.look, stoneWear: this.wear, stoneWhite: isWhite })
+        s.vertexShader = s.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLocal, vSeed;')
+          // each stone is its own piece of shell or marble: where it lies picks the part of the block it was cut from
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;\nvSeed = vec3(instanceMatrix[3].x, 0.0, instanceMatrix[3].z) * 400.0;')
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLocal, vSeed;\nuniform float stoneLook, stoneWear, stoneWhite;\n' + NOISE)
+          .replace('#include <map_fragment>', '#include <map_fragment>\n' + FIGURE)
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + stoneRough, 0.04, 1.0);')
+      }
+      if (faint) {
+        // a stone marked dead shows faintly, so the point beneath it can be seen
+        m.transparent = true
+        m.opacity = 0.45
+        m.depthWrite = false
+      }
+      this.materials[white ? 'w' : 'b'].push(m)
+      return m
     }
     const mesh = (c: 'b' | 'w', m: MeshPhysicalMaterial, shadow: boolean) => {
       const i = new InstancedMesh(lens(STONE[c].d, STONE[c].h), m, CAP)
@@ -305,7 +417,8 @@ export class Goban {
       this.group.add(i)
       return i
     }
-    this.stones = { b: mesh('b', slate, true), w: mesh('w', shell, true), bd: mesh('b', faint(slate), false), wd: mesh('w', faint(shell), false) }
+    this.stones = { b: mesh('b', stone(false, false), true), w: mesh('w', stone(true, false), true), bd: mesh('b', stone(false, true), false), wd: mesh('w', stone(true, true), false) }
+    this.setStones('shell', false)
 
     this.ghost = new Mesh(lens(STONE.b.d, STONE.b.h), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }))
     this.ghost.visible = false
@@ -315,6 +428,42 @@ export class Goban {
     this.ring.visible = false
     this.group.add(this.ring)
     this.setSize(19)
+  }
+
+  /** Makes the board of another wood; the stones stay. */
+  setWood(name: GoWood) {
+    if (name === this.woodName) return
+    this.woodName = name
+    this.wood = timber(this.maple.image as HTMLCanvasElement, 2048, 2048, GO_WOODS[name])
+    this.sideMap.image = this.wood
+    this.sideMap.needsUpdate = true
+    this.paint()
+  }
+  /** Gives the stones another material, new or worn. */
+  setStones(name: GoStones, worn: boolean) {
+    this.look.value = GO_STONES[name].look
+    this.wear.value = worn ? 1 : 0
+    FINISH[name].forEach((f, i) => {
+      for (const m of this.materials[i ? 'w' : 'b']) {
+        m.color.setRGB(f.colour[0], f.colour[1], f.colour[2])
+        m.roughness = f.roughness
+        // three compiles a shader with a clearcoat only for a material that has one
+        if (!!m.clearcoat !== !!f.clearcoat) m.needsUpdate = true
+        m.clearcoat = f.clearcoat
+      }
+    })
+  }
+  /** Draws the top again: the lines on the wood. */
+  private paint() {
+    const { w, d } = gobanSize(this.size)
+    this.top.map?.dispose()
+    // no larger than any screen can take as one picture
+    const picture = new CanvasTexture(face(this.wood, this.size, Math.min(this.px, 4096 / Math.max(w, d)), GO_WOODS[this.woodName].ink))
+    picture.colorSpace = SRGBColorSpace
+    picture.anisotropy = 16
+    picture.flipY = false
+    this.top.map = picture
+    this.top.needsUpdate = true
   }
 
   /** Makes a new board of `n` lines; the stones on it go. */
@@ -337,21 +486,14 @@ export class Goban {
     }
     this.block.geometry = box
     this.block.position.y = -h / 2
-    this.top.map?.dispose()
-    // no larger than any screen can take as one picture
-    const picture = new CanvasTexture(face(this.wood, n, Math.min(this.px, 4096 / Math.max(w, d))))
-    picture.colorSpace = SRGBColorSpace
-    picture.anisotropy = 16
-    picture.flipY = false
-    this.top.map = picture
-    this.top.needsUpdate = true
+    this.paint()
     this.lines.value.set(n, n)
     this.points.fill(0)
     this.pointsTexture.dispose()
     this.pointsTexture = new DataTexture(this.points, n, n)
     this.pointsTexture.magFilter = this.pointsTexture.minFilter = NearestFilter
     this.pointsTexture.needsUpdate = true
-    this.top.needsUpdate = true
+    this.stoneMap.value = this.pointsTexture
     this.placed.clear()
     this.motions = []
     this.dirty = true

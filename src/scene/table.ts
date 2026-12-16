@@ -61,7 +61,8 @@ export class Table {
     readonly pieces: Pieces,
     private hand: Hand,
     readonly clock: Clock,
-    readonly goban: Goban,
+    /** the maple veneer, which the go board's wood is dyed from */
+    private maple: Texture,
   ) {
     this.stage = stage
     this.listen()
@@ -73,7 +74,7 @@ export class Table {
       const pressing = clock.update(now - then)
       then = now
       const moving = pieces.update(now)
-      const stones = goban.update(now)
+      const stones = this.made?.update(now) ?? false
       const busy = moving || stones || this.drag !== null || pressing
       stage.tick(now, busy)
       this.onframe(busy)
@@ -123,13 +124,21 @@ export class Table {
     stage.scene.add(pieces.group)
     const clock = new Clock(dark, board.plain)
     stage.scene.add(clock.group)
-    const goban = new Goban(light, stage.modest ? 300 : 520, stage.renderer.capabilities.getMaxAnisotropy())
-    goban.group.visible = false
-    stage.scene.add(goban.group)
-    return new Table(canvas, stage, board, pieces, hand, clock, goban)
+    return new Table(canvas, stage, board, pieces, hand, clock, light)
   }
 
   // ---- go --------------------------------------------------------------------
+  private made?: Goban
+  /** The go board, made the first time it is asked for: a chess player never pays for its pictures. */
+  get goban(): Goban {
+    if (!this.made) {
+      const { stage } = this
+      this.made = new Goban(this.maple, stage.modest ? 300 : 520, stage.renderer.capabilities.getMaxAnisotropy())
+      this.made.group.visible = false
+      stage.scene.add(this.made.group)
+    }
+    return this.made
+  }
   /** set while the go board is on the table */
   private stones: Stones | null = null
   get playingGo(): boolean {
@@ -142,6 +151,7 @@ export class Table {
   playGo(size: GoSize | null, stones: Stones | null = null) {
     const on = size !== null
     this.stones = on ? stones : null
+    if (!on && !this.made) return
     if (on) this.goban.setSize(size)
     this.goban.group.visible = on
     this.goban.hover(null, 'b')
