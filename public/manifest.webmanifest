@@ -1,7 +1,7 @@
 {
-  "name": "Staunton",
-  "short_name": "Staunton",
-  "description": "A classic Staunton chess set in 3D, with an opponent that plays like a person of the rating you choose.",
+  "name": "Grand Strategy",
+  "short_name": "Grand Strategy",
+  "description": "Chess on a classic Staunton set in 3D, and Go, with an opponent that plays like a person of the rating you choose.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

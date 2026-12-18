@@ -1,4 +1,4 @@
-# Staunton (Chess3D)
+# Grand Strategy (Chess3D)
 
 A photorealistic Staunton chess set in the browser with a human-like opponent. Static site, no server.
 Live: https://orelmag.github.io/Chess3D/. **Every push to `main` tests, builds and publishes it.**

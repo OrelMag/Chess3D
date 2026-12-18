@@ -1,6 +1,6 @@
-# Staunton
+# Grand Strategy
 
-A classic Staunton chess set in the browser, with an opponent that plays like a person of the rating you choose.
+The site is called Grand Strategy: a classic Staunton chess set in the browser (and Go), with an opponent that plays like a person of the rating you choose.
 
 **Play it: https://orelmag.github.io/Chess3D/**
 

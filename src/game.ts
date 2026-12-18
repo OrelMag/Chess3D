@@ -225,7 +225,7 @@ export class Game {
     const d = new Date()
     const pad = (n: number) => String(n).padStart(2, '0')
     c.setHeader('Event', 'Casual game')
-    c.setHeader('Site', 'Staunton')
+    c.setHeader('Site', 'Grand Strategy')
     c.setHeader('Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`)
     c.setHeader('White', this.nameOf('w'))
     c.setHeader('Black', this.nameOf('b'))
