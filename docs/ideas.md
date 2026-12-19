@@ -84,7 +84,7 @@ Nothing is in progress. Suggested order:
 - [x] Go as chess has it, the small things: type a move, Either colour, Faster for a watched game, the board turning for two players (`95139e1`)
 - [x] Thinking time for the go computer, for stronger moves: 5 to 30 seconds a move (`01d1080`)
 - [x] How to play Go: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`d42e908`)
-- [ ] How to play chess: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules
+- [x] How to play chess: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`9a4da2e`)
 
 ## Upkeep
 
