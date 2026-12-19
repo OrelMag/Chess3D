@@ -1,0 +1,4 @@
+Governor, a chess piece set from Lichess (https://github.com/lichess-org/lila, public/piece/governor).
+Part of lila, copyright the lila authors, under the GNU Affero General Public License, version 3 or later:
+https://www.gnu.org/licenses/agpl-3.0.html
+The files here are unchanged.

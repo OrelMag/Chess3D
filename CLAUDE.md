@@ -34,7 +34,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/goreview.ts` | Goes over a finished game of go with KataGo's network at 9 dan: points lost, the better move, and a sentence on why from captures, atari and ownership; `explainLast` does one move during play, `suggestMove` the move to play and why. No DOM |
 | `src/gosearch.ts` | Reads one move ahead at go: tries the network's likely moves on copies of the game and keeps the one that leaves the mover best placed, for Suggest a move and for a computer given time to think. No DOM |
 | `public/go.html` | How to play Go: rules, tactics, strategy. Its diagrams are text grids drawn by the page's script; `test/guide.test.ts` plays each one's `data-check` through `go.ts` |
-| `public/chess.html` | How to play chess, built the same way; `test/chessguide.test.ts` plays its diagrams through chess.js |
+| `public/chess.html` | How to play chess, built the same way; `test/chessguide.test.ts` plays its diagrams through chess.js. Its men are `public/pieces/staunty` (CC BY-NC-SA 4.0) and `public/pieces/governor` (AGPL-3.0+), Lichess's files unchanged, credited in `credits.html` |
 | `src/ui/goanalysis.ts` | The go Analysis report, in the same dialog as the chess one |
 | `src/engine/opponent.ts` | Chooses a move: samples Maia-3, reweighs with Stockfish from 1900 up, Stockfish alone at `ENGINE_LEVEL` |
 | `src/engine/levels.ts` | The range of levels, `ENGINE_LEVEL` and the name and description of each band |
