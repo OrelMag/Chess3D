@@ -16,13 +16,24 @@ export class Peer {
   onmessage: (text: string) => void = () => undefined
   /** the connection was lost, or could not be made */
   onclose: (failed: boolean) => void = () => undefined
+  /** the friend stopped answering, or answers again: see `reachable` */
+  onreach: () => void = () => undefined
   private opened = false
   private closed = false
+  /**
+   * The other browser stopped answering while the channel still reads open: a phone gone to sleep or changing
+   * networks, or a browser killed. Chrome notices in about five seconds, and gives up about ten seconds after that.
+   */
+  private interrupted = false
 
   private constructor() {
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState
-      if (s === 'failed' || s === 'closed') this.end(!this.opened)
+      if (s === 'failed' || s === 'closed') return this.end(!this.opened)
+      const interrupted = s === 'disconnected'
+      if (interrupted === this.interrupted || (s !== 'connected' && !interrupted)) return
+      this.interrupted = interrupted
+      if (this.opened) this.onreach()
     }
   }
 
@@ -50,6 +61,10 @@ export class Peer {
 
   get open(): boolean {
     return this.channel?.readyState === 'open'
+  }
+  /** open, and the friend's browser answering */
+  get reachable(): boolean {
+    return this.open && !this.interrupted
   }
   send(message: object) {
     if (this.open) this.channel!.send(JSON.stringify(message))

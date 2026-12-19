@@ -73,7 +73,7 @@ A game need not begin at the usual position: use `game.opening()`, never `new Ch
 
 Go (`go` in `main.ts`, not null) takes the table: `Table.playGo` hides the chess board, men and clock and puts the goban there, and `body.go` swaps the panel's `.chess` controls for the `.go-only` ones. Chess code must not run meanwhile: `sync`, `showRival`, `showClocks` and `reply` return early. A go game is kept in `staunton.go`, never in `staunton.game`. `settings.computer` gives the rank the computer plays each side at (`{ b?, w? }`); both set means the player watches, and nobody is "you". The table, its shading and the camera follow whichever board stands there (`Board.makeWay`, `Stage.frameBoard`).
 
-Online (`settings.online` at chess, with `player` the side played here; `settings.online.me` at go) a friend plays the other side from their own page. `reply()` and the go computer do nothing; moves go to the friend in `perform`, `playStone` and Pass, and arrive in `hearChess` and `hearGo`. While the friend is not connected, `game.away` stops play and the clocks. Whatever the friend sends is checked before it is used.
+Online (`settings.online` at chess, with `player` the side played here; `settings.online.me` at go) a friend plays the other side from their own page. `reply()` and the go computer do nothing; moves go to the friend in `perform`, `playStone` and Pass, and arrive in `hearChess` and `hearGo`. While the friend is not connected, or connected but silent (`peer.reachable` false: WebRTC's `disconnected`), `game.away` stops play and the clocks. Whatever the friend sends is checked before it is used.
 
 While a reviewed game of go is gone over, `goViewed` is the number of moves on the board and `showGo` draws `positionAt(goViewed)`.
 

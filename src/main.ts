@@ -2353,8 +2353,12 @@ const NO_ROUTE =
 
 /** the online game on the table, chess or go, if it is one */
 const onlineId = (): string | null => (go ? go.settings.online?.id : started ? game.settings.online?.id : undefined) ?? null
-const connected = () => !!peer?.open && peerFor === onlineId()
-const sendOnline = (m: Message) => connected() && peer!.send(m)
+/** the friend is there to play: connected, and answering */
+const connected = () => !!peer?.reachable && peerFor === onlineId()
+/** said while the line is open, even when the friend is not answering: the channel delivers it once they are */
+const sendOnline = (m: Message) => !!peer?.open && peerFor === onlineId() && peer.send(m)
+/** the channel is open, but the friend's browser has stopped answering for now */
+const interrupted = () => !!peer?.open && !peer.reachable && peerFor === onlineId()
 const refresh = () => (go ? showGo(false) : sync())
 function onlineStatus(text: string, wrong = false) {
   $('online-status').textContent = text
@@ -2385,7 +2389,14 @@ function showOnline() {
   if (!id) return
   const over = go ? !!go.result : !!game.result
   const calling = !!peer && peerFor === id && !peer.open
-  $('online-state').textContent = connected() ? 'Connected to your friend.' : calling ? 'Waiting for your friend to connect…' : 'Not connected to your friend.'
+  $('online-state').textContent = connected()
+    ? 'Connected to your friend.'
+    : interrupted()
+      ? 'Your friend’s connection is interrupted. The game waits, its clocks stopped, until it comes back.'
+      : calling
+        ? 'Waiting for your friend to connect…'
+        : 'Not connected to your friend.'
+  // an interruption that will not end can be cut short with a new invitation
   button('online-reconnect').hidden = connected() || calling
   button('rematch').hidden = !over || !connected()
   button('rematch').textContent = rematchOffered === 'mine' ? 'Rematch offered' : rematchOffered === 'theirs' ? 'Accept rematch' : 'Rematch'
@@ -2539,6 +2550,12 @@ function listen(p: Peer, id: string) {
     refresh()
   }
   p.onmessage = (text) => peer === p && hear(readMessage(text))
+  p.onreach = () => {
+    if (peer !== p) return
+    // back again: the two copies are compared, in case a move crossed the gap
+    if (p.reachable) sendState()
+    refresh()
+  }
   p.onclose = (failed) => {
     if (peer !== p) return
     peer = null

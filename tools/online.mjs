@@ -1,13 +1,13 @@
 // node tools/online.mjs [url] [folder for screenshots]: two players in two separate browser contexts (so they keep separate games)
 // play chess and go online through the real dialogs: invitation, reply, moves, clocks, a draw offer, a reload and
-// reconnection, resignation, rematch, and at go passes, dead stones and the count both agree to.
+// reconnection, resignation, rematch, at go passes, dead stones and the count both agree to, and a friend whose browser is killed.
 import { chromium } from 'playwright-core'
 import { inflateRawSync } from 'node:zlib'
 const url = process.argv[2] ?? 'http://localhost:5199/'
 const shots = process.argv[3]
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })
-const open = async (name) => {
-  const ctx = await b.newContext({ viewport: { width: 1200, height: 800 } })
+const open = async (name, browser = b) => {
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } })
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin })
   const p = await ctx.newPage()
   p.on('pageerror', (e) => console.log(name, 'PAGEERROR', e.message))
@@ -164,5 +164,35 @@ await B.waitForFunction(() => staunton.go().result?.reason === 'points')
 const results = await Promise.all([A, B].map((p) => p.evaluate(() => JSON.stringify(staunton.go().result))))
 ok(results[0] === results[1], 'both count the same result ' + results[0])
 if (shots) await B.screenshot({ path: shots + '/guest-go.png' })
+
+// ---- a friend who vanishes without a word: their browser is killed, as a phone that sleeps goes silent ----
+// a browser of its own, whose process can be killed
+const server = await chromium.launchServer({ channel: 'chrome', args: ['--mute-audio'] })
+const other = await chromium.connect(server.wsEndpoint())
+const C = await open('C', other)
+await A.click('#new')
+await A.click('label:has(> input[name="game"][value="chess"])')
+await A.click('label:has(> input[name="mode"][value="online"])')
+await A.click('label:has(> input[name="side"][value="w"])')
+await A.click('label:has(> input[name="time"][value="10+5"])')
+await A.click('#new-start')
+await connect(A, C)
+await type(A, 'e4')
+await plyIs(C, 1)
+await type(C, 'e5')
+await plyIs(A, 2)
+server.process().kill('SIGKILL')
+const killed = Date.now()
+await A.waitForFunction(() => document.querySelector('#online-state').textContent.includes('interrupted'), null, { timeout: 20000 })
+console.log(`interruption noticed after ${((Date.now() - killed) / 1000).toFixed(1)} s`)
+ok(await A.isDisabled('#typed-move'), 'no move while the friend is silent')
+const before = await A.evaluate(() => staunton.game().clock.w)
+await A.waitForTimeout(3000)
+ok((await A.evaluate(() => staunton.game().clock.w)) === before, 'the clocks wait')
+await A.waitForFunction(() => document.querySelector('#online-state').textContent === 'Not connected to your friend.', null, { timeout: 60000 })
+console.log(`given up after ${((Date.now() - killed) / 1000).toFixed(1)} s`)
+ok(!(await A.isHidden('#online-reconnect')), 'Reconnect is offered once the connection is given up')
+ok((await A.evaluate(() => staunton.game().result)) === null, 'the game is still on')
+
 console.log('ALL PASSED')
 await b.close()
