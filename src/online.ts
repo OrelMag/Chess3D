@@ -129,7 +129,12 @@ async function decode(text: string): Promise<Record<string, unknown>> {
   }
   if (!isObject(value) || typeof value.sdp !== 'string') throw new Error('That is not a code from this site.')
   if (value.v !== ONLINE_VERSION)
-    throw new Error((value.v as number) > ONLINE_VERSION ? 'Your friend has a newer version of this site. Reload this page to update it, then try again.' : 'Your friend has an older version of this site, and needs to reload their page to update it.')
+    // a reload keeps the old version: the new one arrives only once every tab of the site is closed
+    throw new Error(
+      (value.v as number) > ONLINE_VERSION
+        ? 'Your friend has a newer version of this site. Close every tab of the site to update it, then open the invitation again.'
+        : 'Your friend has an older version of this site. They need to close every tab of the site to update it, and send a new invitation, or ask for yours.',
+    )
   return value
 }
 

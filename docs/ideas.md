@@ -61,6 +61,7 @@ Nothing is in progress. Suggested order:
 - [x] Install as an app and play offline (`ede43b5`)
 - [x] Slide the view along the table, and back to the middle with the view buttons (`ca49873`)
 - [x] Play a friend online, at chess and go: WebRTC from browser to browser, connected by an invitation link and a reply code, with no server (COMMIT)
+- [ ] Online: notice a connection that drops without closing (S): a phone asleep or changing networks leaves it `disconnected` while the channel still reads open, so the game should wait, clocks stopped, until it is `connected` again
 
 ## Go
 

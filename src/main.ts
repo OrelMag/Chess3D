@@ -1540,7 +1540,7 @@ function showGame() {
   $('go-section').classList.toggle('computer', chosen('go-who') === 'computer')
   const online = chosen('go-who') === 'online'
   $('go-section').classList.toggle('online', online)
-  dialog('new-game').classList.toggle('online', online ? isGo : chosen('mode') === 'online' && !isGo)
+  dialog('new-game').classList.toggle('online', isGo ? online : chosen('mode') === 'online')
   // a friend cannot be watched
   if (online && chosen('go-colour') === 'none') document.querySelector<HTMLInputElement>('input[name="go-colour"][value="b"]')!.checked = true
   const watch = chosen('go-colour') === 'none'

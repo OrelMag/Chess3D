@@ -2,6 +2,7 @@
 // play chess and go online through the real dialogs: invitation, reply, moves, clocks, a draw offer, a reload and
 // reconnection, resignation, rematch, and at go passes, dead stones and the count both agree to.
 import { chromium } from 'playwright-core'
+import { inflateRawSync } from 'node:zlib'
 const url = process.argv[2] ?? 'http://localhost:5199/'
 const shots = process.argv[3]
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })
@@ -29,6 +30,10 @@ async function connect(host, guest) {
   await host.waitForFunction(() => document.querySelector('#online-link').value.includes('#join='), null, { timeout: 15000 })
   const link = await host.inputValue('#online-link')
   console.log('invitation length', link.length)
+  // two pages on one machine connect without STUN: the invitation shows whether its servers answered
+  const code = link.split('#join=')[1].replace(/-/g, '+').replace(/_/g, '/')
+  const sdp = JSON.parse(inflateRawSync(Buffer.from(code, 'base64')).toString()).sdp
+  ok(/typ srflx/.test(sdp), 'the invitation holds an address from the STUN servers')
   await guest.goto(`${link}&debug`)
   await guest.waitForFunction(() => window.staunton)
   await guest.locator('#online[open]').waitFor()
