@@ -32,7 +32,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { MM } from './layout'
 import { occlusionGLSL, occluders } from './occlusion'
-import { starPoints, type GoSize } from '../go'
+import { LETTERS, starPoints, type GoSize } from '../go'
 import { BOWL_H, BOWL_MOST, BOWL_OUTLINE, BOWL_R, bowlScale, inBowl, inLid, LID_R, lidOutline, lidScale, STONE, stonesInSet, TAKEN_SHOWN } from './pile'
 
 export const ACROSS = 22 * MM
@@ -250,8 +250,11 @@ function timber(maple: CanvasImageSource & { width: number; height: number }, w:
   return c
 }
 
-/** The top of the board: wood, lines and star points, drawn from above with Black's edge at the bottom. */
-function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string): HTMLCanvasElement {
+/**
+ * The top of the board: wood, lines and star points, drawn from above with Black's edge at the bottom, and with
+ * `labels` the letters and numbers of the points in the margin, each pair of sides turned to the player who sits there.
+ */
+function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, labels: boolean): HTMLCanvasElement {
   const { w, d } = gobanSize(n)
   const c = document.createElement('canvas')
   c.width = Math.round(w * px)
@@ -277,6 +280,29 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string): HTML
     g.beginPath()
     g.arc(x(i), y(j), 2.1 * MM * px, 0, Math.PI * 2)
     g.fill()
+  }
+  if (labels) {
+    // in the outer part of the margin, clear of a stone on the edge, which reaches 11 mm beyond the line
+    const edge = 8 * MM * px
+    g.font = `600 ${(7.6 * MM * px).toFixed(1)}px Georgia, 'Times New Roman', serif`
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.globalAlpha = 0.92
+    const label = (text: string, cx: number, cy: number, turned: boolean) => {
+      g.save()
+      g.translate(cx, cy)
+      if (turned) g.rotate(Math.PI)
+      g.fillText(text, 0, 0)
+      g.restore()
+    }
+    for (let i = 0; i < n; i++) {
+      // Black reads the near side and the left, White the far side and the right
+      label(LETTERS[i], x(i), c.height - edge, false)
+      label(LETTERS[i], x(i), edge, true)
+      label(String(i + 1), edge, y(i), false)
+      label(String(i + 1), c.width - edge, y(i), true)
+    }
+    g.globalAlpha = 1
   }
   return c
 }
@@ -327,6 +353,8 @@ export class Goban {
   /** the shader's hold on the points, which a new size replaces */
   private stoneMap = { value: this.pointsTexture }
   private woodName: GoWood = 'kaya'
+  /** letters and numbers in the margin */
+  private labels = false
   private sideMap: CanvasTexture
   /** shared by the stones' shaders: which kind of stone, and whether worn */
   private look = { value: 0 }
@@ -548,6 +576,12 @@ export class Goban {
     this.sideMap.needsUpdate = true
     this.paint()
   }
+  /** Letters and numbers around the board, or none. */
+  setLabels(on: boolean) {
+    if (on === this.labels) return
+    this.labels = on
+    this.paint()
+  }
   /** Gives the stones another material, new or worn. */
   setStones(name: GoStones, worn: boolean) {
     this.look.value = GO_STONES[name].look
@@ -567,7 +601,7 @@ export class Goban {
     const { w, d } = gobanSize(this.size)
     this.top.map?.dispose()
     // no larger than any screen can take as one picture
-    const picture = new CanvasTexture(face(this.wood, this.size, Math.min(this.px, 4096 / Math.max(w, d)), GO_WOODS[this.woodName].ink))
+    const picture = new CanvasTexture(face(this.wood, this.size, Math.min(this.px, 4096 / Math.max(w, d)), GO_WOODS[this.woodName].ink, this.labels))
     picture.colorSpace = SRGBColorSpace
     picture.anisotropy = 16
     picture.flipY = false

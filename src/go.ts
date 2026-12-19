@@ -60,7 +60,8 @@ export interface SavedGo {
 export const otherStone = (s: Stone): Stone => (s === 'b' ? 'w' : 'b')
 const code = (s: Stone) => (s === 'b' ? 1 : 2)
 /** The columns are lettered A to T without I, as on every go board, and the rows numbered from Black's side. */
-const LETTERS = 'ABCDEFGHJKLMNOPQRST'
+/** the letters of the columns, from Black's left: I is left out, so that it is not taken for J or 1 */
+export const LETTERS = 'ABCDEFGHJKLMNOPQRST'
 
 /** Star points: the corners' 3-3 on 9×9, 4-4 otherwise, with the sides and middle on 19 and the middle on 9 and 13. */
 export function starPoints(size: GoSize): [number, number][] {

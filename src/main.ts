@@ -85,6 +85,8 @@ interface Preferences {
   goRank: string
   /** White's rank when the computer plays both sides */
   goRankW: string
+  /** letters and numbers around the go board, such as C12 */
+  goCoordinates: boolean
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -100,7 +102,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -381,6 +383,7 @@ function enterGo(g: Go, animate = true) {
 function dressGo() {
   table.goban.setWood(isGoWood(prefs.goWood) ? prefs.goWood : 'kaya')
   table.goban.setStones(isGoStones(prefs.goStones) ? prefs.goStones : 'shell', prefs.goWear === 'worn')
+  table.goban.setLabels(prefs.goCoordinates)
   table.stage.disturb(false)
 }
 /** Takes the go board away for a game of chess. */
@@ -1640,6 +1643,13 @@ coordinates.onchange = () => {
   prefs.coordinates = coordinates.checked
   savePrefs()
   table.setBoard(boardLook())
+}
+const goCoordinates = $<HTMLInputElement>('go-coordinates')
+goCoordinates.checked = prefs.goCoordinates
+goCoordinates.onchange = () => {
+  prefs.goCoordinates = goCoordinates.checked
+  savePrefs()
+  if (go) dressGo()
 }
 /** Two-way choices about the pieces and the board. */
 const looks = {
