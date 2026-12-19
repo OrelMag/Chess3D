@@ -35,7 +35,7 @@ Nothing is in progress. Suggested order:
 - [ ] English St George set (L): mostly turned, so the easiest of the three
 - [x] Lewis chessmen: figures carved all over, seated kings, queens and bishops, warders for rooks (`fb46b80`); since remade from the British Museum's scans, each wearing the photograph of its original, CC BY-NC-SA 4.0 (`2b1f5af`)
 - [x] Pieces to take away: STL for 3D printing, glTF for Blender (`5828da5`)
-- [ ] Lewis men for Blender with their photographs (S): the glTF download colours them in the woods, which do not apply to them
+- [x] Lewis men for Blender with their photographs: each man in the photograph of his original, the other side stained red (COMMIT)
 
 ## Backgrounds
 

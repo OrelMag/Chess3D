@@ -1,7 +1,8 @@
-/** The pieces as files to take away: closed STL solids for a 3D printer, and a glTF scene for Blender. No DOM. */
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshStandardMaterial, type Object3D } from 'three'
+/** The pieces as files to take away: closed STL solids for a 3D printer, and a glTF scene for Blender. No DOM, but for the canvas that paints a scanned set's photographs into the glTF. */
+import { BufferAttribute, BufferGeometry, CanvasTexture, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, SRGBColorSpace, type Object3D, type Texture } from 'three'
 import type { PieceSymbol } from 'chess.js'
 import type { Design } from './layout'
+import { IVORY, ivoryPixels } from './ivory'
 import { TIMBERS, type TimberName } from './wood'
 
 const NAMES: Record<PieceSymbol, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' }
@@ -15,6 +16,9 @@ export interface Solid {
   position: Float32Array
   normal: Float32Array
   index: Uint32Array
+  /** a scanned man's place on his photograph, and the photograph */
+  uv?: Float32Array
+  photo?: Texture
 }
 
 /** Reads the six pieces out of a loaded set, undoing the download's quantisation. */
@@ -32,8 +36,14 @@ export function solids(model: Object3D): Solid[] {
     // the millimetres live in the node's scale
     g.applyMatrix4(source.matrixWorld)
     const index = source.geometry.index
+    const photo = (source.material as MeshStandardMaterial).map ?? undefined
+    const texcoord = source.geometry.getAttribute('uv')
+    // the download stores them as fractions in whole numbers, which getComponent undoes
+    const uv = photo && texcoord ? Float32Array.from({ length: texcoord.count * 2 }, (_, i) => texcoord.getComponent(i >> 1, i & 1)) : undefined
     return {
       type,
+      uv,
+      photo,
       position: g.getAttribute('position').array as Float32Array,
       normal: g.getAttribute('normal').array as Float32Array,
       index: index ? Uint32Array.from(index.array) : Uint32Array.from({ length: g.getAttribute('position').count }, (_, i) => i),
@@ -250,7 +260,30 @@ export function printable(pieces: Solid[], design: Pick<Design, 'name' | 'licenc
   return zip(files)
 }
 
-/** Both sides in a row each, in metres as glTF wants, with each side's wood as a plain colour. */
+/** A man's photograph as the site shows it, light or stained red, since Blender cannot run the site's shader. */
+function photograph(photo: Texture, stained: boolean): Texture {
+  const image = photo.image as CanvasImageSource & { width: number; height: number }
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
+  context.drawImage(image, 0, 0)
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
+  ivoryPixels(pixels.data, stained)
+  context.putImageData(pixels, 0, 0)
+  const texture = new CanvasTexture(canvas)
+  texture.colorSpace = SRGBColorSpace
+  // glTF's pictures are the right way up already, as the download's were
+  texture.flipY = photo.flipY
+  // a photograph keeps small as a JPEG, where PNG would make the file several times larger
+  texture.userData.mimeType = 'image/jpeg'
+  return texture
+}
+
+/**
+ * Both sides in a row each, in metres as glTF wants: each side's wood as a plain colour, or for a scanned
+ * set each man in the photograph of his original, the other side stained red.
+ */
 export async function blender(pieces: Solid[], design: Pick<Design, 'name' | 'licence'>, timbers: [TimberName, TimberName]): Promise<ArrayBuffer> {
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
   const scene = new Group()
@@ -269,8 +302,12 @@ export async function blender(pieces: Solid[], design: Pick<Design, 'name' | 'li
       const g = new BufferGeometry()
       g.setAttribute('position', new BufferAttribute(p.position.map((x) => x / 1000), 3))
       g.setAttribute('normal', new BufferAttribute(p.normal, 3))
+      if (p.uv) g.setAttribute('uv', new BufferAttribute(p.uv, 2))
       g.setIndex(new BufferAttribute(p.index, 1))
-      const mesh = new Mesh(g, material)
+      const ivory = p.photo && p.uv
+        ? new MeshPhysicalMaterial({ name: `${side} ${NAMES[p.type]}, ivory`, map: photograph(p.photo, z < 0), ...IVORY })
+        : undefined
+      const mesh = new Mesh(g, ivory ?? material)
       mesh.name = `${side} ${NAMES[p.type]}`
       // a row of men 6 cm apart, the sides facing each other, knights looking across
       mesh.position.set((i - 2.5) * 0.06, 0, z * 0.06)
