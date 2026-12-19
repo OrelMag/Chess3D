@@ -350,13 +350,17 @@ export function read(go: Go, policy: Float32Array, value: Float32Array, lead: nu
   return { moves, win: v[0] / (v[0] + v[1] + v[2]), lead, ownership: own }
 }
 
+/** Whether a person of the rank would pass: when passing is the likeliest move, or the other side passed and many would */
+export const passes = (go: Go, r: Reading) =>
+  r.moves[0]?.move === 'pass' || (go.moves.at(-1) === 'pass' && r.moves.some((m) => m.move === 'pass' && m.p > 0.25))
+
 /**
  * A move as a person of the rank would choose it: drawn from the network's chances, leaving out the long tail of
  * moves nobody would play. Once the other side has passed, it passes too when passing is what most would do.
  */
 export function choose(go: Go, r: Reading, random = Math.random): number | 'pass' {
   const best = r.moves[0]
-  if (best.move === 'pass' || (go.moves.at(-1) === 'pass' && r.moves.some((m) => m.move === 'pass' && m.p > 0.25))) return 'pass'
+  if (passes(go, r)) return 'pass'
   const pool = r.moves.filter((m) => m.p >= best.p * 0.05 && m.move !== 'pass')
   const total = pool.reduce((s, m) => s + m.p, 0)
   let x = random() * total

@@ -346,6 +346,7 @@ export class Goban {
   private wood: HTMLCanvasElement
   private stones: Record<'b' | 'w' | 'bd' | 'wd', InstancedMesh>
   private ghost: Mesh
+  private advice: Mesh
   private ring: Mesh
   /** per point: R black stone, G white stone, B what it counts for (64 Black, 192 White) */
   private points = new Uint8Array(CAP * 4)
@@ -496,6 +497,14 @@ export class Goban {
     this.ghost = new Mesh(lens(STONE.b.d, STONE.b.h), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }))
     this.ghost.visible = false
     this.group.add(this.ghost)
+    // a move suggested: a faint stone in a brass ring on the wood, wide enough to be seen around the stone from the seat
+    this.advice = new Mesh(lens(STONE.b.d, STONE.b.h), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }))
+    const halo = new Mesh(new RingGeometry(12 * MM, 15 * MM, 48), new MeshBasicMaterial({ color: 0xc98a1e, side: DoubleSide }))
+    halo.rotation.x = -Math.PI / 2
+    halo.position.y = 0.3 * MM
+    this.advice.add(halo)
+    this.advice.visible = false
+    this.group.add(this.advice)
     this.ring = new Mesh(new RingGeometry(3.2 * MM, 4.4 * MM, 40), new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide }))
     this.ring.rotation.x = -Math.PI / 2
     this.ring.visible = false
@@ -690,6 +699,16 @@ export class Goban {
       ;(this.ghost.material as MeshBasicMaterial).opacity = colour === 'b' ? 0.45 : 0.6
     }
     return true
+  }
+  /** Marks the move suggested to `colour`, or nothing. */
+  suggest(p: number | null, colour: 'b' | 'w' = 'b') {
+    this.advice.visible = p !== null
+    if (p === null) return
+    const [x, z] = this.centre(p)
+    this.advice.position.set(x, 0, z)
+    const m = this.advice.material as MeshBasicMaterial
+    m.color.set(colour === 'b' ? 0x000000 : 0xffffff)
+    m.opacity = colour === 'b' ? 0.5 : 0.65
   }
   private ghostAt: number | null = null
   private ghostColour: 'b' | 'w' = 'b'

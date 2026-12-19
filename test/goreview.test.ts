@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Go, KOMI, type GoSettings } from '../src/go'
 import type { Reading } from '../src/engine/kata'
-import { cost, explain, explainLast, goCounts, goMoments, judgeGo, pointsLost, reviewGo, swing, type Facts } from '../src/goreview'
+import { advise, cost, explain, explainLast, goCounts, goMoments, judgeGo, pointsLost, reviewGo, suggestMove, swing, type AdviceFacts, type Facts } from '../src/goreview'
 
 const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
 const reading = (win: number, lead: number, top: number | 'pass' = 'pass', own?: Float32Array): Reading => ({
@@ -126,5 +126,30 @@ describe('a review of a whole game', () => {
     const control = new AbortController()
     control.abort()
     await expect(reviewGo(settings, ['E5'], async () => reading(0.5, 0), () => {}, control.signal)).rejects.toThrow()
+  })
+})
+
+describe('a move suggested', () => {
+  const plain: AdviceFacts = { colour: 'b', move: 'D4', takes: 0, saves: 0, atari: 0, gain: null, lead: 3.4 }
+  it('says what the move does, and where the game stands after it', () => {
+    expect(advise(plain)).toBe('It is the move strong players choose here. After it, Black leads by about 3 points, komi counted.')
+    expect(advise({ ...plain, takes: 2, gain: { kind: 'their stones', at: 'C3', size: 4, stones: 2 } })).toMatch(/^It takes 2 stones\. After it/)
+    expect(advise({ ...plain, takes: 1 })).toMatch(/^It takes a stone\./)
+    expect(advise({ ...plain, colour: 'w', saves: 3, lead: -6 })).toBe("It saves White's 3 stones in atari. After it, White trails by about 6 points, komi counted.")
+    expect(advise({ ...plain, atari: 1 })).toMatch(/^It puts White's stone in atari\./)
+    expect(advise({ ...plain, gain: { kind: 'area', at: 'Q16', size: 12, stones: 0 } })).toMatch(/^It claims the area around Q16, some 12 points\./)
+    expect(advise({ ...plain, gain: { kind: 'own stones', at: 'F5', size: 6, stones: 4 } })).toMatch(/^It makes Black's 4 stones around F5 safe\./)
+    expect(advise({ ...plain, move: 'pass', lead: 0.2 })).toBe('Nothing left on the board is worth a move. After it, the game is even, komi counted.')
+  })
+  it('finds the stones a move saves from atari, on a copy of the game', async () => {
+    // White's C3 stands in atari against Black's B3, C4 and D3; C2 gives it liberties
+    const go = new Go(settings)
+    for (const m of ['B3', 'C3', 'C4', 'A1', 'D3', 'J9', 'B2']) go.play(m)
+    const c2 = go.parse('C2')!
+    const think = async (): Promise<Reading> => ({ ...reading(0.5, 0), moves: [{ move: c2, p: 0.9 }, { move: 'pass', p: 0.01 }] })
+    const advice = await suggestMove(go, think, () => false)
+    expect(advice).toMatchObject({ colour: 'w', move: 'C2', point: c2 })
+    expect(advice.why).toContain("It saves White's stone in atari.")
+    expect(go.moves).toHaveLength(7)
   })
 })

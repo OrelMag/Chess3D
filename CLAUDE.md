@@ -31,7 +31,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/goban.ts` | The go board (a block of `GO_WOODS`, lines and star points painted into a canvas) and the stones (instanced lenses in the materials of `GO_STONES`, new or worn, their figure in the shader), with their contact shading and counting marks in the board's shader. Made the first time go is played |
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
 | `src/ui/analysis.ts` | The signs of the kinds of move, and the Analysis report: accuracy, graph, key moments, counts. `drawGraph` serves go too |
-| `src/goreview.ts` | Goes over a finished game of go with KataGo's network at 9 dan: points lost, the better move, and a sentence on why from captures, atari and ownership; `explainLast` does one move during play. No DOM |
+| `src/goreview.ts` | Goes over a finished game of go with KataGo's network at 9 dan: points lost, the better move, and a sentence on why from captures, atari and ownership; `explainLast` does one move during play, `suggestMove` the move to play and why. No DOM |
+| `src/gosearch.ts` | Reads one move ahead at go: tries the network's likely moves on copies of the game and keeps the one that leaves the mover best placed, for Suggest a move and for a computer given time to think. No DOM |
 | `src/ui/goanalysis.ts` | The go Analysis report, in the same dialog as the chess one |
 | `src/engine/opponent.ts` | Chooses a move: samples Maia-3, reweighs with Stockfish from 1900 up, Stockfish alone at `ENGINE_LEVEL` |
 | `src/engine/levels.ts` | The range of levels, `ENGINE_LEVEL` and the name and description of each band |

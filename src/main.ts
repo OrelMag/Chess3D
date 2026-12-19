@@ -18,7 +18,7 @@ import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
-import { explainLast, REVIEW_RANK, reviewGo, type GoMoveReview, type GoReview } from './goreview'
+import { explainLast, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, wakeSound } from './sound'
@@ -235,6 +235,7 @@ goPlayer.onchange = () => {
     say(`Fetching the computer’s network… ${Math.round(goPlayer.progress * 100)}%`)
   if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
   if (goPlayer.state === 'loading' && goExplaining) button('go-explain').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
+  if (goPlayer.state === 'loading' && goAdvising) button('go-suggest').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
   if (goPlayer.state === 'loading' && goEstimating) button('go-estimate').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
 }
 /** the moves of a game so far, to know whether an explanation is still about its last move */
@@ -256,6 +257,26 @@ async function explainGo() {
     if (go === g) say(`The move could not be explained (${e instanceof Error ? e.message : e}). Try again.`)
   } finally {
     if (goExplaining === mark) goExplaining = null
+    if (go === g) showGo(false)
+  }
+}
+/** the move suggested to the player whose turn it is, with the game and moves it is for */
+let goAdvice: { g: Go; key: string; a: GoAdvice } | null = null
+let goAdvising: { g: Go; key: string } | null = null
+/** Suggests a move to the player whose turn it is, as strong players would play it, and says why. */
+async function suggestGo() {
+  const g = go
+  if (!g || goAdvising || g.counting || g.result) return
+  const key = movesKey(g)
+  const mark = (goAdvising = { g, key })
+  showGo(false)
+  try {
+    const a = await suggestMove(g, (position) => goPlayer.think(position, REVIEW_RANK), () => false)
+    if (go === g && movesKey(g) === key) goAdvice = { g, key, a }
+  } catch (e) {
+    if (go === g) say(`No move could be suggested (${e instanceof Error ? e.message : e}). Try again.`)
+  } finally {
+    if (goAdvising === mark) goAdvising = null
     if (go === g) showGo(false)
   }
 }
@@ -442,6 +463,9 @@ function showGo(animate: boolean) {
   const estimate = estimable && goEstimate?.g === g && goEstimate.key === key ? goEstimate : null
   if (estimable && !estimate) void estimateGo()
   const guess = estimate ? guessCount(g, estimate) : null
+  // a suggestion stands until a move is played or taken back
+  const advice = !past && !g.counting && !g.result && goAdvice?.g === g && goAdvice.key === key ? goAdvice.a : null
+  table.goban.suggest(advice && advice.point >= 0 ? advice.point : null, advice?.colour)
   table.goban.show(
     past
       ? { size: g.size, board: past.board, last: past.last, dead: new Set(), owner: null, taken: past.taken }
@@ -524,11 +548,22 @@ function showGo(animate: boolean) {
       ` ${NAME[explained.label]}. ${explained.why}`,
     )
   // a finished game can be reviewed once it has moves enough, and saved at once
+  const advising = goAdvising?.g === g && goAdvising.key === key
+  // a suggestion is for a person whose turn it is
+  button('go-suggest').hidden = g.counting || !!r || computerToPlay(g)
+  button('go-suggest').disabled = advising || !!advice
+  if (!advising || goPlayer.state !== 'loading') button('go-suggest').textContent = advising ? 'Thinking…' : 'Suggest a move'
+  $('go-suggested').hidden = !advice
+  if (advice)
+    $('go-suggested').replaceChildren(
+      Object.assign(document.createElement('strong'), { textContent: advice.move === 'pass' ? `${STONE_NAME[advice.colour]} should pass.` : `${STONE_NAME[advice.colour]} could play ${advice.move}.` }),
+      ` ${advice.why}`,
+    )
   button('go-estimate').hidden = g.counting || !!r
   button('go-estimate').setAttribute('aria-pressed', String(goEstimateOn))
   if (!goEstimating || goPlayer.state !== 'loading') button('go-estimate').textContent = goEstimateOn && !estimate ? 'Looking…' : 'Who is ahead'
   $('go-estimated').hidden = !estimate
-  if (estimate) $('go-estimated').textContent = aheadSentence(g, estimate)
+  if (estimate) $('go-estimated').textContent = aheadSentence(estimate)
   $('go-reviewing').hidden = !r
   button('go-review-start').hidden = !!review || g.moves.length < 2
   button('go-review-start').disabled = !!goReviewing
@@ -554,18 +589,15 @@ function guessCount(g: Go, e: { r: Reading; turn: Stone }) {
   return { owner, dead: new Set(deadStones(g, e.r)) }
 }
 /**
- * Who leads and by how much: the board counted as the squares show it, each point by how surely it is either side's,
- * with komi. The network's own lead and chances come from people's games, and on a close board they disagree with
- * each other and with the squares; the count does not.
+ * Who leads and by how much, by the network's reckoning of the final score with komi. A count of the squares would
+ * agree late in a game, but early on it swings by ten points a move over the open spaces; the reckoning moves by one
+ * or two. Its winning chances are left out: learnt from people's games, they give a side fifty points behind one in five.
  */
-function aheadSentence(g: Go, e: { r: Reading; turn: Stone }) {
-  let black = 0
-  for (const o of e.r.ownership) black += (1 + (e.turn === 'b' ? o : -o)) / 2
-  const white = e.r.ownership.length - black + g.settings.komi
-  const lead = black - white
+function aheadSentence(e: { r: Reading; turn: Stone }) {
+  const lead = e.turn === 'b' ? e.r.lead : -e.r.lead
   const n = Math.round(Math.abs(lead))
-  const who = n < 1 ? 'The game is even' : `${STONE_NAME[lead > 0 ? 'b' : 'w']} is ahead by about ${points(n)}`
-  return `${who}, komi counted: about ${Math.round(black)} points look like Black's and ${Math.round(white - g.settings.komi)} like White's. The squares show whose each point is likely to be; faint stones are likely to be taken.`
+  const who = n < 1 ? 'The game is even' : `${STONE_NAME[lead > 0 ? 'b' : 'w']} is ahead by about ${points(n)}, komi counted`
+  return `${who}. The squares show whose each point is likely to be; faint stones are likely to be taken.`
 }
 
 /** The moves of the go game, two to a line and numbered as go numbers them; a reviewed game's can be stepped to. */
@@ -1899,6 +1931,7 @@ button('go-save').onclick = saveSgf
 
 button('go-review-start').onclick = () => void startGoReview()
 button('go-explain').onclick = () => void explainGo()
+button('go-suggest').onclick = () => void suggestGo()
 button('go-estimate').onclick = () => {
   goEstimateOn = !goEstimateOn
   showGo(false)

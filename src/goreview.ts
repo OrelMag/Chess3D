@@ -7,6 +7,7 @@
  */
 import { Go, otherStone, type GoSettings, type Stone } from './go'
 import type { Reading } from './engine/kata'
+import { copyGame, lookAhead } from './gosearch'
 
 /** What a move is called, from the best kind to the worst: the same signs as in the chess review */
 export type GoLabel = 'best' | 'good' | 'inaccuracy' | 'mistake' | 'blunder'
@@ -265,4 +266,91 @@ export function goMoments(review: GoReview, most = 6): number[] {
     .slice(0, most)
     .map(({ i }) => i)
     .sort((a, b) => a - b)
+}
+
+// ---- a move suggested ------------------------------------------------------------
+/** A move suggested to the side to move, and why. */
+export interface GoAdvice {
+  colour: Stone
+  /** the point's name, or 'pass' */
+  move: string
+  /** the point, or -1 for a pass */
+  point: number
+  why: string
+}
+export interface AdviceFacts {
+  colour: Stone
+  move: string
+  /** stones it takes at once */
+  takes: number
+  /** the mover's stones in atari that it gives liberties enough */
+  saves: number
+  /** the other side's stones it leaves with one liberty */
+  atari: number
+  /** the largest part of the board that came the mover's way */
+  gain: Swing | null
+  /** points the mover is ahead once it is played, komi counted */
+  lead: number
+}
+
+/** The sentences on a suggested move: what it does, and where the game stands after it. */
+export function advise(f: AdviceFacts): string {
+  const me = NAME[f.colour]
+  const them = NAME[otherStone(f.colour)]
+  const lead = Math.abs(f.lead) < 0.5 ? 'the game is even' : `${me} ${f.lead > 0 ? 'leads' : 'trails'} by ${about(Math.abs(f.lead))}`
+  const standing = `After it, ${lead}, komi counted.`
+  if (f.move === 'pass') return `Nothing left on the board is worth a move. ${standing}`
+  const out: string[] = []
+  const few = (n: number) => (n === 1 ? 'stone' : `${n} stones`)
+  if (f.takes) out.push(f.takes === 1 ? 'It takes a stone.' : `It takes ${f.takes} stones.`)
+  if (f.saves) out.push(`It saves ${me}'s ${few(f.saves)} in atari.`)
+  if (f.atari) out.push(`It puts ${them}'s ${few(f.atari)} in atari.`)
+  const g = f.gain
+  // what the network sees changing hands, unless it only says again what the stones already said
+  if (g?.kind === 'own stones' && !f.saves) out.push(`It makes ${me}'s ${stones(g.stones)} around ${g.at} safe.`)
+  else if (g?.kind === 'their stones' && !f.takes && !f.atari) out.push(`It leaves ${them}'s ${stones(g.stones)} around ${g.at} likely to be taken.`)
+  else if (g?.kind === 'area') out.push(`It claims the area around ${g.at}, some ${g.size} points.`)
+  if (!out.length) out.push('It is the move strong players choose here.')
+  out.push(standing)
+  return out.join(' ')
+}
+
+/** What a stone of the side to move at `p` does to the stones around it: those it saves from atari, and those it puts in atari. */
+function contact(before: Go, after: Go, p: number): { saves: number; atari: number } {
+  const me = before.turn === 'b' ? 1 : 2
+  const seen = new Set<number>()
+  let saves = 0
+  let atari = 0
+  for (const q of before.around(p)) {
+    if (!before.board[q] || seen.has(q)) continue
+    const was = before.chainAt(before.board, q)
+    for (const s of was.stones) seen.add(s)
+    if (before.board[q] === me) {
+      if (was.liberties === 1 && after.chainAt(after.board, p).liberties >= 2) saves += was.stones.length
+    } else if (after.board[q] && was.liberties >= 2 && after.chainAt(after.board, q).liberties === 1) atari += was.stones.length
+  }
+  return { saves, atari }
+}
+
+/**
+ * The move strong players would play in `g` and why: the network's likely moves looked at one step ahead, for as
+ * long as `more` allows, through the eyes of `think`. The game on the table is left alone.
+ */
+export async function suggestMove(g: Go, think: (go: Go) => Promise<Reading>, more: (tried: number) => boolean): Promise<GoAdvice> {
+  const go = copyGame(g)
+  const colour = go.turn
+  const root = await think(go)
+  const { move, tried } = await lookAhead(go, root, think, more)
+  if (move === 'pass') {
+    const why = advise({ colour, move: 'pass', takes: 0, saves: 0, atari: 0, gain: null, lead: root.lead })
+    return { colour, move: 'pass', point: -1, why }
+  }
+  const next = copyGame(go)
+  next.play(move)
+  const after = tried.find((t) => t.move === move)?.after ?? (await think(next))
+  const negate = (a: Float32Array) => a.map((x) => -x)
+  // a gain is a loss turned round: the mover's share of each point, before and after, with the signs reversed
+  const gain = swing(next, next.board, colour, negate(root.ownership), negate(after.ownership))
+  const facts: AdviceFacts = { colour, move: go.name(move), takes: next.captured.length, ...contact(go, next, move), gain, lead: -after.lead }
+  return { colour, move: facts.move, point: move, why: advise(facts) }
 }
