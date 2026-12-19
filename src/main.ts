@@ -18,6 +18,7 @@ import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
+import { copyGame, isThinking, lookAhead, THINKING } from './gosearch'
 import { explainLast, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
@@ -89,6 +90,8 @@ interface Preferences {
   goCoordinates: boolean
   /** the list of a go game's moves in the menu */
   goMoves: boolean
+  /** how long the computer was last given to think over a go move */
+  goThink: string
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -104,7 +107,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -271,7 +274,9 @@ async function suggestGo() {
   const mark = (goAdvising = { g, key })
   showGo(false)
   try {
-    const a = await suggestMove(g, (position) => goPlayer.think(position, REVIEW_RANK), () => false)
+    // a few seconds' reading: enough to weigh the likely moves, short enough to wait for
+    const until = performance.now() + 4000
+    const a = await suggestMove(g, (position) => goPlayer.think(position, REVIEW_RANK), () => performance.now() < until)
     if (go === g && movesKey(g) === key) goAdvice = { g, key, a }
   } catch (e) {
     if (go === g) say(`No move could be suggested (${e instanceof Error ? e.message : e}). Try again.`)
@@ -350,6 +355,8 @@ async function goReply() {
   const mark = (goThinking = { g, at })
   const still = () => go === g && g.moves.length === at && goThinking === mark && computerToPlay(g) && !(goPaused && watching(g))
   const began = performance.now()
+  const think = g.settings.think
+  const seconds = think && isThinking(think) ? THINKING[think].seconds : 0
   goFailed = null
   try {
     const r = await goPlayer.think(g, rank)
@@ -365,7 +372,8 @@ async function goReply() {
       showGo(false)
       return openPanel(true)
     }
-    const move = chooseStone(g, r)
+    const move = seconds ? await readAhead(g, r, began + seconds * 1000, still) : chooseStone(g, r)
+    if (!still()) return
     g.play(move)
     if (move !== 'pass') {
       showGo(true)
@@ -384,6 +392,20 @@ async function goReply() {
   } finally {
     if (goThinking === mark) goThinking = null
   }
+}
+/**
+ * The computer's move when it has time to think: the moves people of its rank would play, each looked at one step
+ * ahead through a strong player's eyes until the time is up, and the one that leaves it best placed.
+ */
+async function readAhead(g: Go, r: Reading, until: number, still: () => boolean): Promise<number | 'pass'> {
+  // tried on a copy, so that a move taken back meanwhile changes nothing it reads
+  const { move } = await lookAhead(copyGame(g), r, (position) => goPlayer.think(position, REVIEW_RANK), (tried) => {
+    if (still()) say(`${STONE_NAME[g.turn]} is reading ahead: ${tried} moves weighed…`)
+    // a look takes about half a second; another is begun only if it should end in time
+    return still() && performance.now() < until - 600
+  })
+  if (still()) say(null)
+  return move
 }
 /** When play stops in a game with the computer, it marks the stones it thinks dead, for the player to look over. */
 async function markDead(g: Go) {
@@ -1342,10 +1364,15 @@ function showGame() {
   const watch = chosen('go-colour') === 'none'
   $('go-rank-white').hidden = !watch
   $('go-rank-label').textContent = watch ? 'Black’s rank' : 'Opponent’s rank'
+  const think = chosen('go-think')
+  $('go-think-note').textContent =
+    think === 'instinct'
+      ? 'It plays at once, as people of its rank play by feel.'
+      : `It reads each likely move one step ahead, for up to ${THINKING[think as keyof typeof THINKING].seconds} seconds a move, and so plays above its rank: the same kind of moves, fewer of them blunders.`
   showGoFile()
   showSetup()
 }
-document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"]').forEach((i) => (i.onchange = showGame))
+document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"], input[name="go-think"]').forEach((i) => (i.onchange = showGame))
 /** A rank slider, from 20 kyu at the left to 9 dan at the right. */
 function rankSlider(id: string) {
   const input = $<HTMLInputElement>(id)
@@ -1455,7 +1482,7 @@ function openNewGame() {
   goText.value = ''
   $<HTMLDetailsElement>('go-file').open = false
   $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
-  for (const [name, value] of [['go-who', prefs.goWho], ['go-colour', prefs.goColour]])
+  for (const [name, value] of [['go-who', prefs.goWho], ['go-colour', prefs.goColour], ['go-think', prefs.goThink]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   goRank.rank = prefs.goRank
   goRankW.rank = prefs.goRankW
@@ -1472,12 +1499,13 @@ dialog('new-game').addEventListener('close', () => {
   openPanel(false)
   if (chosen('game') === 'go') {
     const vsComputer = chosen('go-who') === 'computer'
-    Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: goRank.rank, goRankW: goRankW.rank })
+    Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: goRank.rank, goRankW: goRankW.rank, goThink: chosen('go-think') })
     savePrefs()
     // the ranks the computer plays each side at: the side the player does not take, or both when the player watches
     const you = chosen('go-colour')
     const ranks: { b?: string; w?: string } = !vsComputer ? {} : you === 'none' ? { b: goRank.rank, w: goRankW.rank } : { [otherStone(you as Stone)]: goRank.rank }
-    const computer = vsComputer ? { computer: ranks } : {}
+    const think = isThinking(prefs.goThink) && prefs.goThink !== 'instinct' ? { think: prefs.goThink } : {}
+    const computer = vsComputer ? { computer: ranks, ...think } : {}
     const names = (others?: { b?: string; w?: string }) => {
       if (!vsComputer) return {}
       const out = { ...others }

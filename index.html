@@ -206,6 +206,14 @@
               <label class="rank" for="go-rank-w">White’s rank <output id="go-rank-w-name"></output></label>
               <input id="go-rank-w" type="range" min="0" max="28" step="1" />
             </div>
+            <fieldset id="go-think">
+              <legend>Thinking time</legend>
+              <label><input type="radio" name="go-think" value="instinct" checked /><span>At once</span></label>
+              <label><input type="radio" name="go-think" value="short" /><span>5 s</span></label>
+              <label><input type="radio" name="go-think" value="long" /><span>15 s</span></label>
+              <label><input type="radio" name="go-think" value="longest" /><span>30 s</span></label>
+            </fieldset>
+            <p id="go-think-note"></p>
             <p class="note">The computer plays as people of that rank play, from KataGo’s network trained on their games. It is downloaded once, about 27 MB.</p>
           </div>
           <details id="go-file">

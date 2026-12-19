@@ -31,6 +31,8 @@ export interface GoSettings {
   names?: { b?: string; w?: string }
   /** the sides the computer plays, each with the rank of the people it plays like (as KataGo writes it: 5k, 2d) */
   computer?: { b?: string; w?: string }
+  /** how long the computer may think over a move (a \`Thinking\` of gosearch.ts); at once when left out */
+  think?: string
 }
 export interface GoResult {
   winner: Stone

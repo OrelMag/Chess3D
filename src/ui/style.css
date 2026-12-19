@@ -946,7 +946,8 @@ body:not(.go) .go-only {
   pointer-events: none;
 }
 #go-who,
-#go-colours {
+#go-colours,
+#go-think {
   margin-top: 0.8em;
 }
 #go-section .rank {
