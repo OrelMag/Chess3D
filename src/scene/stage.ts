@@ -131,11 +131,21 @@ export class Stage {
     vertexShader: VERTEX,
     fragmentShader: /* glsl */ `
       uniform sampler2D live, reference, rest; varying vec2 vUv;
+      float otherAt(ivec2 at) {
+        at = clamp(at, ivec2(0), textureSize(live, 0) - 1);
+        vec3 now = texelFetch(live, at, 0).rgb, was = texelFetch(reference, at, 0).rgb;
+        vec3 part = abs(now - was) / (max(now, was) + 0.04);
+        return smoothstep(0.04, 0.3, max(part.r, max(part.g, part.b)));
+      }
       void main() {
-        vec3 now = texture2D(live, vUv).rgb, was = texture2D(reference, vUv).rgb;
-        vec3 change = now - was, part = abs(change) / (max(now, was) + 0.04);
-        float other = smoothstep(0.04, 0.3, max(part.r, max(part.g, part.b)));
-        gl_FragColor = vec4(mix(max(texture2D(rest, vUv).rgb + change, 0.0), now, other), 1.0);
+        ivec2 at = ivec2(gl_FragCoord.xy);
+        vec3 now = texelFetch(live, at, 0).rgb, was = texelFetch(reference, at, 0).rgb;
+        // the picture at rest has softer edges than a moving frame, so what went away (the ring on the last stone)
+        // leaves its blurred rim behind unless the pixels just beside a clear change are taken from the frame too
+        float other = 0.0;
+        for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++)
+          if (abs(x) + abs(y) < 4) other = max(other, otherAt(at + ivec2(x, y)));
+        gl_FragColor = vec4(mix(max(texture2D(rest, vUv).rgb + now - was, 0.0), now, other), 1.0);
       }`,
     depthTest: false,
     depthWrite: false,
