@@ -12,6 +12,7 @@ npm test                                     # rules, clocks, move encoding, opp
 npm run build                                # types + static site in dist/
 node tools/shoot.mjs out.png W H "js" [url]  # screenshot; default url http://localhost:5199/#debug
 node tools/e2e.mjs <url>                     # plays a built site in Chrome with a real mouse
+node tools/online.mjs <url> [shots]          # two browsers play chess and go online through the dialogs
 ```
 
 `#debug` on the URL exposes `window.staunton` (`table`, `maia`, `game()`, `perform(uci)`, `begin(settings)`).
@@ -27,6 +28,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/openings.ts` | Names openings by position from `public/openings.tsv`, which `tools/openings/build.mjs` makes |
 | `src/puzzles.ts` | Chooses a puzzle for a rating from `public/puzzles.tsv`, which `tools/puzzles/build.mjs` makes, and judges the moves made in it. No DOM |
 | `src/setup.ts` | Reads a pasted FEN or PGN, cleans it (chess.js trusts castling rights and kings in check) and explains what is wrong with it. No DOM |
+| `src/online.ts` | Playing a friend online: the invitation and reply codes (squeezed WebRTC descriptions), the messages between the two pages and their checks, and how two copies of a game are reconciled. No DOM |
+| `src/net/peer.ts` | One WebRTC connection and its data channel, described in full before it is sent, since no server passes candidates on |
 | `src/go.ts` | The rules of go: captures, ko (superko with area counting, simple ko with territory), passing, dead stones and counting, SGF. No DOM |
 | `src/scene/goban.ts` | The go board (a block of `GO_WOODS`, lines and star points painted into a canvas) and the stones (instanced lenses in the materials of `GO_STONES`, new or worn, their figure in the shader), with their contact shading and counting marks in the board's shader. Made the first time go is played |
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
@@ -69,6 +72,8 @@ A puzzle (`settings.puzzle`) is a game from `start`: `reply()` hands it to `puzz
 A game need not begin at the usual position: use `game.opening()`, never `new Chess()`, and `game.first` for who began.
 
 Go (`go` in `main.ts`, not null) takes the table: `Table.playGo` hides the chess board, men and clock and puts the goban there, and `body.go` swaps the panel's `.chess` controls for the `.go-only` ones. Chess code must not run meanwhile: `sync`, `showRival`, `showClocks` and `reply` return early. A go game is kept in `staunton.go`, never in `staunton.game`. `settings.computer` gives the rank the computer plays each side at (`{ b?, w? }`); both set means the player watches, and nobody is "you". The table, its shading and the camera follow whichever board stands there (`Board.makeWay`, `Stage.frameBoard`).
+
+Online (`settings.online` at chess, with `player` the side played here; `settings.online.me` at go) a friend plays the other side from their own page. `reply()` and the go computer do nothing; moves go to the friend in `perform`, `playStone` and Pass, and arrive in `hearChess` and `hearGo`. While the friend is not connected, `game.away` stops play and the clocks. Whatever the friend sends is checked before it is used.
 
 While a reviewed game of go is gone over, `goViewed` is the number of moves on the board and `showGo` draws `positionAt(goViewed)`.
 

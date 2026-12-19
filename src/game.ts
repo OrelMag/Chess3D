@@ -30,6 +30,8 @@ export interface Settings {
   record?: Record<string, string>
   /** a puzzle from `start`: the opponent plays its moves, and the player looks for the rest */
   puzzle?: PuzzleSettings
+  /** a friend plays the other side from their own browser; `player` is the side played here */
+  online?: { id: string }
 }
 export interface PuzzleSettings {
   id: string
@@ -48,6 +50,11 @@ export interface SavedGame {
 }
 
 export const other = (c: Color): Color => (c === 'w' ? 'b' : 'w')
+/**
+ * How long past zero a friend's clock may run on this screen before their flag falls here. Their clock started
+ * when the move reached them, a little after it started here, and their own page says when it falls.
+ */
+export const ONLINE_GRACE = 3000
 
 /** How the position on the board ends the game, if it does. */
 export function endingOf(c: Chess): Result | null {
@@ -63,9 +70,13 @@ export class Game {
   readonly chess: Chess
   private made: Move[] = []
   result: Result | null = null
+  /** an online game's friend is not connected, so nobody may move until they are */
+  away = false
   /** milliseconds left */
   clock: Record<Color, number> | null
   private since: number | null = null
+  /** how long the side to move has been out of time, while its flag is given its grace */
+  private overdue = 0
 
   constructor(
     public settings: Settings,
@@ -99,7 +110,7 @@ export class Game {
     return this.made.length
   }
   get playersTurn(): boolean {
-    return !this.settings.watch && !this.result && (!!this.settings.local || this.turn === this.settings.player)
+    return !this.settings.watch && !this.result && !this.away && (!!this.settings.local || this.turn === this.settings.player)
   }
   /** The level a side plays at. */
   eloOf(side: Color): number {
@@ -108,6 +119,7 @@ export class Game {
 
   /** The rating a side is known to have, also when people play. */
   ratingOf(side: Color): number | null {
+    if (this.settings.online) return null
     if (!this.settings.local) return this.eloOf(side)
     return Number(this.settings.record?.[side === 'w' ? 'WhiteElo' : 'BlackElo']) || null
   }
@@ -116,6 +128,7 @@ export class Game {
     const { player, local, record } = this.settings
     if (local) return record?.[side === 'w' ? 'White' : 'Black'] ?? (side === 'w' ? 'White' : 'Black')
     if (this.personal && side === player) return 'You'
+    if (this.settings.online) return 'Friend'
     if (this.settings.puzzle) return `Lichess puzzle ${this.settings.puzzle.id}`
     const elo = this.eloOf(side)
     return elo >= ENGINE_LEVEL ? 'Stockfish' : `Maia ${elo}`
@@ -145,6 +158,7 @@ export class Game {
       // clocks start once both sides have moved
       if (this.own > 2) this.clock[mover] += this.settings.time!.increment * 1000
       this.since = this.own >= 2 ? this.now() : null
+      this.overdue = 0
     }
     this.result = endingOf(this.chess)
     return move
@@ -155,14 +169,26 @@ export class Game {
     if (!this.clock || this.result || this.since === null) return false
     const t = this.now()
     const side = this.turn
-    this.clock[side] = Math.max(0, this.clock[side] - (t - this.since))
+    const left = this.clock[side] - (t - this.since)
+    this.clock[side] = Math.max(0, left)
     this.since = t
-    if (this.clock[side] > 0) return false
+    if (left > 0) return false
+    this.overdue -= left
+    // a friend's own page decides when their flag falls, unless it says nothing for a while
+    if (this.settings.online && side !== this.settings.player && this.overdue < ONLINE_GRACE) return false
     const rival = other(side)
     const pieces = this.chess.board().flat().filter((p) => p?.color === rival)
     const canMate = pieces.length > 2 || pieces.some((p) => p && 'pqr'.includes(p.type))
     this.result = { winner: canMate ? rival : null, reason: 'time' }
     return true
+  }
+
+  /** Takes the clocks as the mover's page had them after the move: that page timed it. */
+  setClocks(clock: Record<Color, number>) {
+    if (!this.clock || this.result) return
+    this.clock = { ...clock }
+    this.overdue = 0
+    if (this.since !== null) this.since = this.now()
   }
 
   /** Stops the clock until `resume`. */
@@ -214,6 +240,7 @@ export class Game {
     if ((this.settings.given ?? 0) > this.ply) this.settings = { ...this.settings, given: this.ply }
     // the clocks run again from now, unless too few moves are left for them to have started
     this.since = null
+    this.overdue = 0
     this.resume()
     return undone
   }

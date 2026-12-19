@@ -125,6 +125,13 @@
             <button id="go-analysis">Analysis</button>
           </div>
         </div>
+        <div id="online-bar" hidden>
+          <p id="online-state" role="status"></p>
+          <div class="tools">
+            <button id="online-reconnect" hidden>Reconnect</button>
+            <button id="rematch" hidden>Rematch</button>
+          </div>
+        </div>
         <a id="go-guide" class="go-only" href="./go.html" target="_blank" rel="noopener">How to play Go</a>
         <a id="chess-guide" class="chess" href="./chess.html" target="_blank" rel="noopener">How to play chess</a>
         <div class="tools">
@@ -207,6 +214,7 @@
           <fieldset id="go-who" aria-label="Who plays">
             <label><input type="radio" name="go-who" value="computer" checked /><span>Play the computer</span></label>
             <label><input type="radio" name="go-who" value="people" /><span>Two players</span></label>
+            <label><input type="radio" name="go-who" value="online" /><span>Online</span></label>
           </fieldset>
           <label id="go-turning-choice" class="check"><input id="go-turning" type="checkbox" /><span>Turn the board to whoever is to move</span></label>
           <div id="go-computer">
@@ -245,6 +253,7 @@
         <fieldset class="modes" id="modes" aria-label="Who plays">
           <label><input type="radio" name="mode" value="play" checked /><span>Play</span></label>
           <label><input type="radio" name="mode" value="local" /><span>Two players</span></label>
+          <label><input type="radio" name="mode" value="online" /><span>Online</span></label>
           <label><input type="radio" name="mode" value="watch" /><span>Watch AI</span></label>
           <label><input type="radio" name="mode" value="puzzle" /><span>Puzzles</span></label>
         </fieldset>
@@ -314,10 +323,45 @@
           <input id="setup-file" type="file" accept=".pgn,.fen,.txt" hidden />
           <p id="setup-note" role="status"></p>
         </details>
+        <p id="online-note" class="note">Play a friend on another device. You send them a link, they send you back a code, and the two browsers then talk to each other directly, with no server between them.</p>
         <p id="chess-guide-note">New to chess? <a href="./chess.html" target="_blank" rel="noopener">How to play</a>: the rules, tactics and strategy, with diagrams.</p>
         <div class="actions">
           <button value="cancel" id="new-cancel" formnovalidate>Cancel</button>
           <button value="start" id="new-start" class="primary" autofocus>Start game</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="online" aria-labelledby="online-title">
+      <form method="dialog">
+        <h1 id="online-title">Play a friend online</h1>
+        <p id="online-what"></p>
+        <section id="online-host">
+          <p><strong>1.</strong> Send your friend this invitation, by message or email.</p>
+          <div class="code">
+            <label class="sr" for="online-link">Invitation</label>
+            <input id="online-link" readonly placeholder="Making the invitation…" />
+            <button type="button" id="online-copy-link" disabled>Copy</button>
+            <button type="button" id="online-share-link" hidden>Share</button>
+          </div>
+          <p><strong>2.</strong> Opening it gives them a reply code to send back. Paste it here.</p>
+          <label class="sr" for="online-reply">Your friend’s reply</label>
+          <textarea id="online-reply" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste your friend’s reply"></textarea>
+          <p class="note">Keep this page open until you are connected: the invitation works only while it is.</p>
+        </section>
+        <section id="online-guest">
+          <p>Send this reply back to your friend, who pastes it into their page. The game begins once they do.</p>
+          <div class="code">
+            <label class="sr" for="online-answer">Reply</label>
+            <input id="online-answer" readonly placeholder="Making the reply…" />
+            <button type="button" id="online-copy-answer" disabled>Copy</button>
+            <button type="button" id="online-share-answer" hidden>Share</button>
+          </div>
+        </section>
+        <p id="online-status" role="status"></p>
+        <div class="actions">
+          <button value="cancel" formnovalidate>Cancel</button>
+          <button type="button" id="online-accept" class="primary">Accept</button>
         </div>
       </form>
     </dialog>

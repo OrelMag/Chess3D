@@ -1,0 +1,92 @@
+/**
+ * One connection to a friend's browser, over WebRTC, with one ordered and reliable channel.
+ *
+ * There is no server to introduce the two browsers, so each describes itself in full in one go: the description
+ * is sent only once all the ways of reaching this browser have been found. Those are asked of public STUN
+ * servers, which only tell a browser its address as the internet sees it, and carry no game.
+ */
+const ICE: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }]
+/** gathering usually takes well under a second; a network that hides some ways out can hang it */
+const GATHERING = 4000
+
+export class Peer {
+  private pc = new RTCPeerConnection({ iceServers: ICE })
+  private channel: RTCDataChannel | null = null
+  onopen: () => void = () => undefined
+  onmessage: (text: string) => void = () => undefined
+  /** the connection was lost, or could not be made */
+  onclose: (failed: boolean) => void = () => undefined
+  private opened = false
+  private closed = false
+
+  private constructor() {
+    this.pc.onconnectionstatechange = () => {
+      const s = this.pc.connectionState
+      if (s === 'failed' || s === 'closed') this.end(!this.opened)
+    }
+  }
+
+  /** Begins a connection: the description to send the friend. */
+  static async host(): Promise<{ peer: Peer; sdp: string }> {
+    const peer = new Peer()
+    peer.use(peer.pc.createDataChannel('play', { ordered: true }))
+    await peer.pc.setLocalDescription(await peer.pc.createOffer())
+    return { peer, sdp: await peer.described() }
+  }
+
+  /** Answers a friend's description: the answer to send back. */
+  static async join(offer: string): Promise<{ peer: Peer; sdp: string }> {
+    const peer = new Peer()
+    peer.pc.ondatachannel = (e) => peer.use(e.channel)
+    await peer.pc.setRemoteDescription({ type: 'offer', sdp: offer })
+    await peer.pc.setLocalDescription(await peer.pc.createAnswer())
+    return { peer, sdp: await peer.described() }
+  }
+
+  /** Takes the friend's answer: the connection is then made, and `onopen` follows. */
+  async accept(answer: string) {
+    await this.pc.setRemoteDescription({ type: 'answer', sdp: answer })
+  }
+
+  get open(): boolean {
+    return this.channel?.readyState === 'open'
+  }
+  send(message: object) {
+    if (this.open) this.channel!.send(JSON.stringify(message))
+  }
+  close() {
+    this.end(false)
+  }
+
+  private end(failed: boolean) {
+    if (this.closed) return
+    this.closed = true
+    this.channel?.close()
+    this.pc.close()
+    this.onclose(failed)
+  }
+
+  private use(channel: RTCDataChannel) {
+    this.channel = channel
+    channel.onopen = () => {
+      this.opened = true
+      this.onopen()
+    }
+    channel.onmessage = (e) => this.onmessage(e.data)
+    channel.onclose = () => this.end(!this.opened)
+  }
+
+  /** This side's description once every candidate has been gathered, or what there is when that takes too long. */
+  private async described(): Promise<string> {
+    if (this.pc.iceGatheringState !== 'complete')
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, GATHERING)
+        this.pc.addEventListener('icegatheringstatechange', () => {
+          if (this.pc.iceGatheringState !== 'complete') return
+          clearTimeout(timer)
+          done()
+        })
+      })
+    return this.pc.localDescription!.sdp
+  }
+}

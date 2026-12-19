@@ -33,6 +33,8 @@ export interface GoSettings {
   computer?: { b?: string; w?: string }
   /** how long the computer may think over a move (a \`Thinking\` of gosearch.ts); at once when left out */
   think?: string
+  /** a friend plays the other colour from their own browser; `me` is the colour played here */
+  online?: { id: string; me: Stone }
 }
 export interface GoResult {
   winner: Stone

@@ -10,7 +10,7 @@ import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
-import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
+import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
 import { choose as chooseStone, deadStones, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
@@ -23,6 +23,8 @@ import { explainLast, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvi
 import { describeSetup, readSetup, type Setup } from './setup'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, wakeSound } from './sound'
+import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
+import { Peer } from './net/peer'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => $<HTMLButtonElement>(id)
@@ -211,7 +213,11 @@ let goPaused = false
 const stones: Stones = {
   touch: (p) => {
     if (!go || posing || go.result || goLooking(go)) return null
+    // online, nothing is touched while the friend is away, and a stone only in one's own turn
+    const online = go.settings.online
+    if (online && !connected()) return null
     if (go.counting) return go.board[p] ? 'mark' : null
+    if (online && go.turn !== online.me) return null
     // the computer's turn is not the player's, unless it failed and a tap asks it again
     if (computerToPlay(go)) return goFailed === go ? 'mark' : null
     return go.board[p] ? null : go.turn
@@ -220,6 +226,10 @@ const stones: Stones = {
     if (!go) return
     if (go.counting) {
       go.toggleDead(p)
+      if (go.settings.online) {
+        agreed = { mine: null, theirs: null }
+        sendOnline({ t: 'dead', point: go.name(p) })
+      }
       return showGo(false)
     }
     // after a failure, a tap asks the computer again
@@ -230,23 +240,26 @@ const stones: Stones = {
 /** Plays the player's stone, clicked or typed; says why when the rules refuse it, and whether it was played. */
 function playStone(p: number): boolean {
   const g = go
-  if (!g || g.counting || g.result || goLooking(g) || computerToPlay(g)) return false
+  if (!g || g.counting || g.result || goLooking(g) || computerToPlay(g) || !myGoTurn(g)) return false
   const why = g.why(p)
   if (why === 'ko') say('That would take the ko straight back. Play elsewhere first.')
   if (why === 'suicide') say('A stone there would have no liberties.')
   if (why) return false
   g.play(p)
+  sendOnline({ t: 'move', ply: g.moves.length - 1, move: g.moves[g.moves.length - 1] })
   say(null)
   showGo(true)
   goTurnBoard()
   goReply()
   return true
 }
+/** Online, a stone is played only in one's own turn, and while the friend is there to see it. */
+const myGoTurn = (g: Go) => !g.settings.online || (g.turn === g.settings.online.me && connected())
 /** Two people share the screen: the board turns to the one who is to move, once the last move has been seen. */
 function goTurnBoard() {
   clearTimeout(turner)
   const g = go
-  if (!g || g.settings.computer || !prefs.turning) return
+  if (!g || g.settings.computer || g.settings.online || !prefs.turning) return
   turner = window.setTimeout(() => {
     // the side whose stones are at the near edge: Black's sits where White's does at chess
     const want: Color = g.turn === 'b' ? 'w' : 'b'
@@ -516,6 +529,7 @@ async function markDead(g: Go) {
 }
 /** Puts the go board on the table for this game, in place of the chess set. */
 function enterGo(g: Go, animate = true) {
+  if (peerFor && g.settings.online?.id !== peerFor) hangUp()
   thinking?.abort()
   thinking = null
   goReviewing?.abort()
@@ -532,7 +546,7 @@ function enterGo(g: Go, animate = true) {
   dressGo()
   table.goban.onland = () => clack()
   // the player's colour sits at the near edge: Black where White sits at chess
-  side = rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w'
+  side = g.settings.online ? (g.settings.online.me === 'b' ? 'w' : 'b') : rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w'
   goPaused = false
   goImproving = false
   goEstimateOn = false
@@ -629,7 +643,9 @@ function showGo(animate: boolean) {
       ? `${STONE_NAME[r.winner === 'b' ? 'w' : 'b']} resigned. ${STONE_NAME[r.winner]} wins.`
       : `${STONE_NAME[r.winner]} wins by ${points(r.margin!)}.`
     : g.counting
-      ? g.settings.computer
+      ? g.settings.online
+        ? 'Both passed. Tap the dead stones to take them off; your friend sees each one. Press Done when you both agree.'
+        : g.settings.computer
         ? 'Both passed. The computer has taken off the stones it thinks dead: tap a group to change that, then press Done.'
         : 'Both passed. Tap the dead stones to take them off, then press Done. Tap a group again to bring it back.'
       : `Move ${g.moves.length + 1}.${passed ? ` ${STONE_NAME[g.turn === 'b' ? 'w' : 'b']} passed.` : ''} Stones taken: Black ${g.taken.b}, White ${g.taken.w}.`
@@ -657,11 +673,13 @@ function showGo(animate: boolean) {
   // in a game the computer plays against itself, nobody passes or resigns for it
   button('go-pass').hidden = button('go-resign').hidden = watched
   // looking back, the game waits: Play on from here, or » to come back to it
-  button('go-pass').disabled = g.counting || !!r || looking
+  button('go-pass').disabled = g.counting || !!r || looking || !myGoTurn(g)
+  // online, nothing is taken back
+  button('go-back').hidden = !!g.settings.online
   button('go-back').disabled = (!g.moves.length && !r) || looking
-  button('go-resign').disabled = g.counting || !!r || looking
+  button('go-resign').disabled = g.counting || !!r || looking || (!!g.settings.online && !connected())
   $('go-typed').hidden = watched || g.counting || !!r
-  $<HTMLInputElement>('go-typed-move').disabled = looking || computerToPlay(g)
+  $<HTMLInputElement>('go-typed-move').disabled = looking || computerToPlay(g) || !myGoTurn(g)
   $('go-steps').hidden = !g.moves.length
   button('go-first').disabled = button('go-prev').disabled = at === 0
   button('go-next').disabled = button('go-latest').disabled = !looking && at >= g.moves.length
@@ -674,10 +692,14 @@ function showGo(animate: boolean) {
   button('go-pause').disabled = g.counting || !!r
   button('go-pause').textContent = goPaused ? 'Play on' : 'Pause'
   $('go-counting').hidden = !g.counting || !!r
+  button('go-done').disabled = !!g.settings.online && (agreed.mine !== null || !connected())
+  button('go-done').textContent = g.settings.online && agreed.mine !== null ? 'Waiting for your friend' : 'Done'
+  button('go-resume').disabled = !!g.settings.online && !connected()
   // an explanation belongs to the move it was asked about, and goes when another is played or it is taken back
   const explaining = goExplaining?.g === g && goExplaining.key === key
   const explained = goExplained?.g === g && goExplained.key === key ? goExplained.m : null
-  $('go-explaining').hidden = !!review || !!r || looking
+  // advice from the computer would be help against a friend
+  $('go-explaining').hidden = !!review || !!r || looking || !!g.settings.online
   button('go-explain').hidden = !g.moves.length
   button('go-explain').disabled = explaining || !!explained
   if (!explaining || goPlayer.state !== 'loading') button('go-explain').textContent = explaining ? 'Thinking…' : 'Explain last move'
@@ -727,6 +749,7 @@ function showGo(animate: boolean) {
       ...(m ? [Object.assign(document.createElement('strong'), { textContent: goMoveName(review, at - 1) }), ' ', icon(m.label), ` ${NAME[m.label]}. ${m.why}${others}`] : ['The start of the game. › steps through it, move by move.']),
     )
   }
+  showOnline()
   keepGo()
 }
 
@@ -1021,6 +1044,7 @@ function explain() {
 
 // ---- the game -------------------------------------------------------------------
 function begin(settings: Settings, setup?: Setup) {
+  if (peerFor && settings.online?.id !== peerFor) hangUp()
   leaveGo()
   thinking?.abort()
   thinking = null // or the new game would wait for the old one's answer
@@ -1075,7 +1099,13 @@ function perform(uci: string, animate = true) {
     sync()
     return finish()
   }
+  const mover = game.turn
   const move = game.play(uci)
+  if (game.settings.online) {
+    // a draw offered stands until the side it was offered to plays on
+    if ((mover === game.settings.player) === (drawOffered === 'theirs')) drawOffered = null
+    if (mover === game.settings.player) sendOnline({ t: 'move', ply: game.ply - 1, move: move.lan, clock: game.clock ?? undefined })
+  }
   present()
   table.arrange(game.chess, !game.ply, animate, move.from)
   say(null)
@@ -1115,6 +1145,8 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
 async function reply() {
   if (go) return
   if (game.settings.puzzle) return puzzleTurn()
+  // a friend plays the other side, from their own page
+  if (game.settings.online) return
   if (!started || game.result || game.playersTurn || thinking || paused) return
   stuck = false
   const mine = game
@@ -1189,6 +1221,8 @@ const outcome = (r: Result): string => {
 /** the game whose end has been announced */
 let announced: Game | null = null
 function finish() {
+  // the friend's page learns of what no move shows: a resignation, a flag, a draw agreed
+  if (game.settings.online && game.result) sendOnline({ t: 'over', result: game.result })
   announced = game
   if (dialog('promotion').open) dialog('promotion').close('')
   thinking?.abort()
@@ -1206,7 +1240,7 @@ let evaluating: AbortController | null = null
 function evaluate() {
   evaluating?.abort()
   // the bar would give a puzzle away
-  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved')
+  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (!!game.settings.online && !game.result)
   $('evaluation').hidden = hidden
   if (hidden || !started) return
   const past = viewed !== null
@@ -1312,10 +1346,13 @@ function showRival() {
     return name === colour ? colour : `${colour}: ${name}`
   }
   const { puzzle } = game.settings
-  $('rival-name').textContent = puzzle ? `Puzzle, rated ${puzzle.rating}` : game.personal ? title(game.settings.elo) : named(other(player))
+  const friend = game.settings.online
+  const theirs = other(player) === 'w' ? 'White' : 'Black'
+  $('rival-name').textContent = puzzle ? `Puzzle, rated ${puzzle.rating}` : friend ? `${theirs}: your friend` : game.personal ? title(game.settings.elo) : named(other(player))
   $('you-name').textContent = game.personal ? 'You' : named(player)
   const toMove = (c: Color) => (!started || game.result || !game.playersTurn || game.turn !== c ? '' : game.chess.inCheck() ? 'You are in check' : 'Your move')
-  $('rival-state').textContent = puzzle ? (puzzle.mate ? `Mate in ${puzzle.mate}` : '') : local ? toMove(other(player)) : mindOf(other(player))
+  const friendState = () => (!connected() ? 'Not connected' : started && !game.result && game.turn !== player ? 'To move' : '')
+  $('rival-state').textContent = puzzle ? (puzzle.mate ? `Mate in ${puzzle.mate}` : '') : friend ? friendState() : local ? toMove(other(player)) : mindOf(other(player))
   const solved = puzzle && stage() === 'solved'
   $('you-state').textContent = solved ? 'Solved' : game.result ? outcome(game.result) : game.settings.watch ? mindOf(player) : puzzle && game.playersTurn ? `Find the best move for ${player === 'w' ? 'White' : 'Black'}` : toMove(player)
 }
@@ -1334,7 +1371,7 @@ function mindOf(who: Color): string {
 const needsMaia = () => {
   const { watch, local, elo, playerElo, puzzle } = game.settings
   // a puzzle's opponent plays from its line
-  return !local && !puzzle && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
+  return !local && !puzzle && !game.settings.online && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
 }
 /** Says why Maia is missing and offers another try. */
 function showMaia() {
@@ -1345,6 +1382,8 @@ function showMaia() {
 }
 function sync() {
   if (go) return
+  // first, since a game whose friend is away cannot be moved in
+  showOnline()
   showMaia()
   showClocks()
   const watch = !!game.settings.watch
@@ -1392,23 +1431,27 @@ function sync() {
   showReview()
 
   $('typed').hidden = watch || !!game.result || (!!game.settings.puzzle && stage() === 'solved')
-  button('hint').hidden = !!game.settings.local
-  button('draw').hidden = !game.settings.local
-  button('draw').disabled = !started || !!game.result || game.ply < 1
+  const online = !!game.settings.online
+  button('hint').hidden = !!game.settings.local || online
+  button('draw').hidden = !game.settings.local && !online
+  button('draw').textContent = !online ? 'Draw' : drawOffered === 'theirs' ? 'Accept draw' : drawOffered === 'mine' ? 'Draw offered' : 'Offer draw'
+  button('draw').disabled = !started || !!game.result || game.ply < 1 || (online && (drawOffered === 'mine' || !connected()))
   button('hint').disabled = !started || !game.playersTurn || viewed !== null
   button('back').disabled = !started || !game.canTakeBack
   const puzzle = game.settings.puzzle
   const solved = !!puzzle && stage() === 'solved'
-  button('back').hidden = button('resign').hidden = !!puzzle
+  button('back').hidden = !!puzzle || online
+  button('resign').hidden = !!puzzle
   button('solution').hidden = !puzzle || solved
   button('solution').disabled = !game.playersTurn || viewed !== null
   button('next-puzzle').hidden = !puzzle
   button('next-puzzle').classList.toggle('primary', solved)
   button('new').classList.toggle('primary', !puzzle)
   // a puzzle is played on once it is solved, as a game against Maia
-  button('play-on').hidden = !started || viewed === null || !game.canRewind || (!!puzzle && !solved)
+  // online, the game is the friend's too: it is not played on from an earlier move here
+  button('play-on').hidden = !started || viewed === null || !game.canRewind || (!!puzzle && !solved) || online
   button('play-on').textContent = improving ? 'Play on from the better move' : 'Play on from here'
-  button('resign').disabled = !started || !!game.result || game.ply < 1
+  button('resign').disabled = !started || !!game.result || game.ply < 1 || (online && !connected())
   $<HTMLInputElement>('typed-move').disabled = !started || !game.playersTurn || viewed !== null
   refreshMarks()
   keep()
@@ -1460,10 +1503,12 @@ function showMode() {
   const watch = chosen('mode') === 'watch'
   const local = chosen('mode') === 'local'
   const puzzle = chosen('mode') === 'puzzle'
+  const online = chosen('mode') === 'online'
   dialog('new-game').classList.toggle('two', watch)
+  dialog('new-game').classList.toggle('online', online || (chosen('game') === 'go' && chosen('go-who') === 'online'))
   $('white-side').hidden = $('level-side').hidden = !watch
   $('sides').hidden = watch || local || puzzle
-  $('level-section').hidden = local || puzzle
+  $('level-section').hidden = local || puzzle || online
   $('puzzle-section').hidden = !puzzle
   $('setup').hidden = puzzle
   $('clock-choice').hidden = puzzle
@@ -1475,7 +1520,7 @@ function showMode() {
   level.elo = watch ? prefs.black : prefs.elo
   whiteLevel.elo = prefs.white
 }
-document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((i) => (i.onchange = showMode))
+document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((i) => (i.onchange = () => (showMode(), showSetup())))
 /** Chess asks who plays and how; go asks for the size of the board and the way of counting. */
 function showGame() {
   const isGo = chosen('game') === 'go'
@@ -1493,6 +1538,11 @@ function showGame() {
       ? 'Chinese rules: every stone on the board and every point it surrounds counts. No earlier position may come back. '
       : 'Japanese rules: points surrounded and stones taken count. ') + given
   $('go-section').classList.toggle('computer', chosen('go-who') === 'computer')
+  const online = chosen('go-who') === 'online'
+  $('go-section').classList.toggle('online', online)
+  dialog('new-game').classList.toggle('online', online ? isGo : chosen('mode') === 'online' && !isGo)
+  // a friend cannot be watched
+  if (online && chosen('go-colour') === 'none') document.querySelector<HTMLInputElement>('input[name="go-colour"][value="b"]')!.checked = true
   const watch = chosen('go-colour') === 'none'
   $('go-rank-white').hidden = !watch
   $('go-rank-label').textContent = watch ? 'Black’s rank' : 'Opponent’s rank'
@@ -1584,7 +1634,8 @@ function showSetup() {
   setupText.setAttribute('aria-invalid', String(wrong))
   // a finished game is opened to look at, so there is nobody to choose
   dialog('new-game').classList.toggle('finished', !!setup?.result)
-  button('new-start').textContent = chosen('game') === 'go' ? 'Start game' : chosen('mode') === 'puzzle' ? 'Start puzzle' : setup?.result ? 'Open game' : 'Start game'
+  const online = chosen('game') === 'go' ? chosen('go-who') === 'online' : chosen('mode') === 'online'
+  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? 'Start game' : chosen('mode') === 'puzzle' ? 'Start puzzle' : setup?.result ? 'Open game' : 'Start game'
 }
 setupText.oninput = showSetup
 button('setup-open').onclick = () => $('setup-file').click()
@@ -1598,7 +1649,7 @@ $<HTMLInputElement>('setup-file').onchange = async (e) => {
   showSetup()
 }
 dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
-  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || chosen('mode') === 'puzzle' || chosen('game') === 'go') return
+  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || ['puzzle', 'online'].includes(chosen('mode')) || chosen('game') === 'go') return
   e.preventDefault()
   $<HTMLDetailsElement>('setup').open = true
   setupText.focus()
@@ -1632,6 +1683,7 @@ dialog('new-game').addEventListener('close', () => {
   openPanel(false)
   if (chosen('game') === 'go') {
     const vsComputer = chosen('go-who') === 'computer'
+    if (chosen('go-who') === 'online') return startOnlineGo()
     if (!vsComputer) prefs.turning = $<HTMLInputElement>('go-turning').checked
     Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: goRank.rank, goRankW: goRankW.rank, goThink: chosen('go-think') })
     savePrefs()
@@ -1676,6 +1728,7 @@ dialog('new-game').addEventListener('close', () => {
     savePrefs()
     return void startPuzzle()
   }
+  if (chosen('mode') === 'online') return startOnlineChess()
   const from = setup ?? undefined
   const two = { elo: prefs.elo, playerElo: prefs.elo, player: 'w', local: true } as const
   if (from?.result) return begin({ ...two, time: null }, from)
@@ -1695,6 +1748,39 @@ dialog('new-game').addEventListener('close', () => {
   if (prefs.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)
   begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player, time }, from)
 })
+
+/** A game against a friend: set out at once, and the invitation sent. */
+function startOnlineChess() {
+  Object.assign(prefs, { mode: 'online', side: chosen('side'), time: chosen('time') })
+  savePrefs()
+  const [minutes, increment] = prefs.time.split('+').map(Number)
+  const time: TimeControl | null = prefs.time === 'none' ? null : { minutes, increment }
+  const player: Color = prefs.side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (prefs.side as Color)
+  begin({ elo: prefs.elo, playerElo: prefs.elo, player, time, online: { id: newId() } })
+  void invite()
+}
+function startOnlineGo() {
+  const size = Number(chosen('go-size')) as GoSize
+  const scoring = chosen('go-rules') as Scoring
+  const handicap = Number($<HTMLSelectElement>('go-handicap').value)
+  Object.assign(prefs, { goWho: 'online', goColour: chosen('go-colour'), goSize: size, goRules: scoring, goHandicap: handicap })
+  savePrefs()
+  const picked = chosen('go-colour')
+  const me: Stone = picked === 'w' ? 'w' : picked === 'random' ? (Math.random() < 0.5 ? 'b' : 'w') : 'b'
+  const letters = 'ABCDEFGHJKLMNOPQRST'
+  const given = handicapPoints(size, handicap).map(([x, y]) => letters[x] + (y + 1))
+  enterGo(
+    new Go({
+      size,
+      scoring,
+      komi: handicapKomi(scoring, handicap),
+      ...(given.length ? { setup: { b: given, w: [] }, first: 'w' as const, handicap } : {}),
+      online: { id: newId(), me },
+      names: { [me]: 'You', [otherStone(me)]: 'Friend' },
+    }),
+  )
+  void invite()
+}
 
 button('new').onclick = openNewGame
 button('hint').onclick = () => void hint()
@@ -1741,6 +1827,12 @@ button('resign').onclick = () => {
   finish()
 }
 button('draw').onclick = () => {
+  if (game.settings.online && drawOffered !== 'theirs') {
+    drawOffered = 'mine'
+    sendOnline({ t: 'draw', offer: true })
+    say('You offered a draw. Your friend can accept it, or play on.')
+    return sync()
+  }
   game.finish({ winner: null, reason: 'agreement' })
   sync()
   finish()
@@ -2181,10 +2273,11 @@ button('go-analysis').onclick = () => {
   dialog('analysis').showModal()
 }
 button('go-pass').onclick = () => {
-  if (!go || go.counting || go.result || computerToPlay(go)) return
+  if (!go || go.counting || go.result || computerToPlay(go) || !myGoTurn(go)) return
   const g = go
   const who = g.turn
   g.play('pass')
+  sendOnline({ t: 'move', ply: g.moves.length - 1, move: 'pass' })
   say(g.counting ? null : `${STONE_NAME[who]} passes.`)
   showGo(false)
   goTurnBoard()
@@ -2200,7 +2293,7 @@ button('go-pause').onclick = () => {
   goReply()
 }
 button('go-back').onclick = () => {
-  if (!go?.undo()) return
+  if (go?.settings.online || !go?.undo()) return
   goThinking = null
   // a watched game stops to be looked at; against the computer, back to the player's own turn
   if (watching(go)) goPaused = true
@@ -2212,22 +2305,419 @@ button('go-back').onclick = () => {
 }
 button('go-resign').onclick = () => {
   if (!go || go.result) return
-  go.resign(rankFor(go, go.turn) ? otherStone(go.turn) : go.turn)
+  const online = go.settings.online
+  go.resign(online ? online.me : rankFor(go, go.turn) ? otherStone(go.turn) : go.turn)
+  if (online && go.result) sendOnline({ t: 'over', result: go.result })
   say(null)
   showGo(false)
   openPanel(true)
 }
 button('go-resume').onclick = () => {
+  if (go?.settings.online) {
+    if (!go.counting || !connected()) return
+    agreed = { mine: null, theirs: null }
+    sendOnline({ t: 'resume' })
+  }
   go?.resume()
   showGo(false)
   goReply()
 }
 button('go-done').onclick = () => {
   if (!go?.counting) return
+  if (go.settings.online) {
+    const dead = go.save().dead
+    agreed.mine = deadKey(dead)
+    sendOnline({ t: 'agree', dead })
+    return settle(go)
+  }
   go.agree()
   showGo(false)
   openPanel(true)
 }
+
+// ---- online ---------------------------------------------------------------------
+/** the connection to a friend's browser, while there is one or one is being made, and the game it is for */
+let peer: Peer | null = null
+let peerFor: string | null = null
+/** this side sent the invitation: when the two copies of a game cannot be put together, the inviter's stands */
+let hosting = false
+/** the invitation this page answered, whose game is set up once the friend connects */
+let pendingInvite: Invite | null = null
+/** a draw or a rematch offered and not yet answered, by this side or the friend */
+let drawOffered: 'mine' | 'theirs' | null = null
+let rematchOffered: 'mine' | 'theirs' | null = null
+/** go: the dead stones each side has said it agrees to, as `deadKey` writes them */
+let agreed: { mine: string | null; theirs: string | null } = { mine: null, theirs: null }
+const NO_ROUTE =
+  'Your two browsers could not reach each other. Some networks, often mobile ones, let no direct connection through: try again on another network, such as Wi-Fi at home.'
+
+/** the online game on the table, chess or go, if it is one */
+const onlineId = (): string | null => (go ? go.settings.online?.id : started ? game.settings.online?.id : undefined) ?? null
+const connected = () => !!peer?.open && peerFor === onlineId()
+const sendOnline = (m: Message) => connected() && peer!.send(m)
+const refresh = () => (go ? showGo(false) : sync())
+function onlineStatus(text: string, wrong = false) {
+  $('online-status').textContent = text
+  $('online-status').classList.toggle('wrong', wrong)
+}
+
+/** Ends the connection, as when its game leaves the table. */
+function hangUp() {
+  const p = peer
+  peer = null
+  peerFor = null
+  drawOffered = rematchOffered = null
+  agreed = { mine: null, theirs: null }
+  p?.close()
+}
+/** Keeps the panel in step with the connection; a chess game waits, its clocks stopped, while the friend is away. */
+function showOnline() {
+  const id = onlineId()
+  if (!go) {
+    const away = !!id && !connected()
+    if (away !== game.away) {
+      game.away = away
+      if (away) game.pause()
+      else game.resume()
+    }
+  }
+  $('online-bar').hidden = !id
+  if (!id) return
+  const over = go ? !!go.result : !!game.result
+  const calling = !!peer && peerFor === id && !peer.open
+  $('online-state').textContent = connected() ? 'Connected to your friend.' : calling ? 'Waiting for your friend to connect…' : 'Not connected to your friend.'
+  button('online-reconnect').hidden = connected() || calling
+  button('rematch').hidden = !over || !connected()
+  button('rematch').textContent = rematchOffered === 'mine' ? 'Rematch offered' : rematchOffered === 'theirs' ? 'Accept rematch' : 'Rematch'
+  button('rematch').disabled = rematchOffered === 'mine'
+}
+
+/** The game on the table as an invitation: a new game, or the same one again to reconnect to it. */
+function inviteFor(): Invite | null {
+  const online = go?.settings.online
+  if (go && online) {
+    const { size, scoring, komi, setup, first, handicap } = go.settings
+    return { game: 'go', id: online.id, host: online.me, settings: { size, scoring, komi, setup, first, handicap } }
+  }
+  const s = game.settings
+  return !go && started && s.online ? { game: 'chess', id: s.online.id, host: s.player, time: s.time, start: s.start } : null
+}
+function describeInvite(i: Invite, mine: boolean): string {
+  const me = i.host === (mine ? 'w' : 'b') ? 'White' : 'Black'
+  const what =
+    i.game === 'chess'
+      ? `chess, ${i.time ? `${i.time.minutes}+${i.time.increment} on the clock` : 'with no clock'}`
+      : `go on a ${i.settings.size}×${i.settings.size} board, ${i.settings.scoring} counting, ${i.settings.handicap ? `${i.settings.handicap} handicap stones` : `komi ${i.settings.komi}`}`
+  return `${mine ? 'A game of' : 'Your friend invites you to a game of'} ${what}. You play ${me}.`
+}
+
+/** Sends an invitation for the game on the table, and connects once the friend's reply is pasted. */
+async function invite() {
+  const inv = inviteFor()
+  if (!inv) return
+  hangUp()
+  hosting = true
+  pendingInvite = null
+  const d = dialog('online')
+  d.className = 'host'
+  $('online-what').textContent = describeInvite(inv, true)
+  const link = $<HTMLInputElement>('online-link')
+  link.value = ''
+  $<HTMLTextAreaElement>('online-reply').value = ''
+  button('online-copy-link').disabled = true
+  button('online-share-link').hidden = true
+  onlineStatus('')
+  d.showModal()
+  showOnline()
+  try {
+    const { peer: p, sdp } = await Peer.host()
+    if (!d.open || onlineId() !== inv.id) return p.close()
+    listen(p, inv.id)
+    link.value = `${location.href.split('#')[0]}#join=${await encode({ v: ONLINE_VERSION, sdp, invite: inv })}`
+    button('online-copy-link').disabled = false
+    button('online-share-link').hidden = !navigator.share
+    showOnline()
+  } catch (e) {
+    onlineStatus(`No invitation could be made here (${(e as Error).message}).`, true)
+  }
+}
+let answered: Peer | null = null
+$<HTMLTextAreaElement>('online-reply').oninput = async (e) => {
+  const text = (e.target as HTMLTextAreaElement).value
+  const p = peer
+  const id = peerFor
+  if (!text.trim() || !p || !id || p.open || answered === p) return
+  try {
+    const a = await readAnswer(text, id)
+    if (peer !== p || answered === p) return
+    answered = p
+    onlineStatus('Connecting…')
+    await p.accept(a.sdp)
+    // a connection is made in a second or two, or not at all
+    setTimeout(() => peer === p && !p.open && onlineStatus(NO_ROUTE, true), 20_000)
+  } catch (e) {
+    if (peer === p) onlineStatus((e as Error).message, true)
+  }
+}
+
+/** A page opened from an invitation: says what it is for, and answers it once accepted. */
+async function answerInvite(link: string) {
+  const d = dialog('online')
+  d.className = 'guest asking'
+  $('online-what').textContent = ''
+  onlineStatus('')
+  button('online-accept').hidden = false
+  d.showModal()
+  let offer: Offer
+  try {
+    offer = await readOffer(link)
+  } catch (e) {
+    button('online-accept').hidden = true
+    return onlineStatus((e as Error).message, true)
+  }
+  $('online-what').textContent = describeInvite(offer.invite, false)
+  button('online-accept').onclick = async () => {
+    d.classList.remove('asking')
+    const answer = $<HTMLInputElement>('online-answer')
+    answer.value = ''
+    button('online-copy-answer').disabled = true
+    button('online-share-answer').hidden = true
+    try {
+      hangUp()
+      const { peer: p, sdp } = await Peer.join(offer.sdp)
+      if (!d.open) return p.close()
+      hosting = false
+      pendingInvite = offer.invite
+      listen(p, offer.invite.id)
+      answer.value = await encode({ v: ONLINE_VERSION, sdp, id: offer.invite.id })
+      button('online-copy-answer').disabled = false
+      button('online-share-answer').hidden = !navigator.share
+      onlineStatus('Waiting for your friend to paste the reply…')
+      setTimeout(() => peer === p && !p.open && onlineStatus(`Still waiting. If your friend has pasted the reply: ${NO_ROUTE}`, true), 60_000)
+    } catch (e) {
+      onlineStatus(`This page could not answer the invitation (${(e as Error).message}).`, true)
+    }
+  }
+}
+dialog('online').addEventListener('close', () => {
+  // an invitation nobody can answer any more is withdrawn
+  if (peer && !peer.open) hangUp()
+  pendingInvite = peer ? pendingInvite : null
+  if (!started && !go) return openNewGame()
+  refresh()
+})
+for (const [what, input] of [['link', 'online-link'], ['answer', 'online-answer']] as const) {
+  button(`online-copy-${what}`).onclick = async () => {
+    const b = button(`online-copy-${what}`)
+    try {
+      await navigator.clipboard.writeText($<HTMLInputElement>(input).value)
+      b.textContent = 'Copied'
+    } catch {
+      $<HTMLInputElement>(input).select()
+      b.textContent = 'Press Ctrl+C'
+    }
+    setTimeout(() => (b.textContent = 'Copy'), 2000)
+  }
+  button(`online-share-${what}`).onclick = () => {
+    const text = $<HTMLInputElement>(input).value
+    navigator.share?.(what === 'link' ? { title: 'A game at Grand Strategy', url: text } : { title: 'My reply', text }).catch(() => undefined)
+  }
+}
+
+function listen(p: Peer, id: string) {
+  peer = p
+  peerFor = id
+  p.onopen = () => {
+    if (peer !== p) return
+    // the friend's page sets the game up now, unless it already has this one, as when reconnecting
+    const inv = pendingInvite
+    pendingInvite = null
+    if (inv && onlineId() !== inv.id) startInvited(inv)
+    if (dialog('online').open) dialog('online').close()
+    say(null)
+    sendState()
+    refresh()
+  }
+  p.onmessage = (text) => peer === p && hear(readMessage(text))
+  p.onclose = (failed) => {
+    if (peer !== p) return
+    peer = null
+    peerFor = null
+    drawOffered = rematchOffered = null
+    agreed = { mine: null, theirs: null }
+    if (dialog('online').open) onlineStatus(failed ? NO_ROUTE : 'The connection was closed.', true)
+    else say('The connection to your friend was lost. Press Reconnect to send them a new invitation.')
+    refresh()
+  }
+}
+
+/** Sets up the game an invitation offered, on the other side of the board. */
+function startInvited(i: Invite) {
+  if (i.game === 'go') {
+    const me = otherStone(i.host)
+    return enterGo(new Go({ ...i.settings, online: { id: i.id, me }, names: { [me]: 'You', [i.host]: 'Friend' } }))
+  }
+  begin({ elo: prefs.elo, playerElo: prefs.elo, player: other(i.host), time: i.time, start: i.start, online: { id: i.id } })
+}
+
+function sendState() {
+  const id = onlineId()
+  if (!id) return
+  if (go) {
+    const s = go.save()
+    return void sendOnline({ t: 'state', id, moves: s.moves, clock: null, result: s.result, counting: s.counting, dead: s.dead })
+  }
+  const s = game.save()
+  sendOnline({ t: 'state', id, moves: s.moves, clock: s.clock, result: s.result })
+}
+
+function hear(m: Message | null) {
+  if (!m) return
+  if (m.t === 'state') return hearState(m)
+  if (m.t === 'rematch') return void (rematchOffered === 'mine' ? rematch() : ((rematchOffered = 'theirs'), say('Your friend would like a rematch.'), refresh()))
+  if (go) hearGo(go, m)
+  else hearChess(m)
+}
+
+/** The friend's copy of the game: the one with more moves goes on, if it holds all of the other's. */
+function hearState(m: Extract<Message, { t: 'state' }>) {
+  if (m.id !== onlineId()) {
+    hangUp()
+    say('Your friend has another game on their table.')
+    return refresh()
+  }
+  const mine = go ? go.moves : game.history.map((x) => x.lan)
+  const over = go ? !!go.result : !!game.result
+  const r = reconcile(mine, m.moves)
+  const take = r === null ? !hosting : m.moves.length > mine.length || (m.moves.length === mine.length && !!m.result && !over)
+  if (r === null) say(hosting ? 'Your friend’s copy of the game went another way. Yours stands.' : 'Your copy of the game went another way from your friend’s. Theirs stands.')
+  if (!take) return
+  try {
+    if (go) {
+      const g = go
+      return enterGo(Go.restore({ ...g.save(), moves: m.moves, dead: m.dead ?? [], counting: !!m.counting, result: m.result as GoResult | null }), false)
+    }
+    game = Game.restore({ settings: game.settings, moves: m.moves, clock: m.clock ?? game.clock, result: m.result as Result | null })
+    present()
+    forgetReview()
+    setOut()
+    table.mark({})
+    sync()
+    if (game.result) finish()
+  } catch {
+    hangUp()
+    say('Your friend’s copy of the game could not be read.')
+    refresh()
+  }
+}
+
+function hearChess(m: Message) {
+  const me = game.settings.player
+  switch (m.t) {
+    case 'move': {
+      // a move for another position: both copies are sent again, and put right
+      const legal = !game.result && m.ply === game.ply && game.turn !== me && game.chess.moves({ verbose: true }).some((x) => x.lan === m.move)
+      if (!legal) return sendState()
+      perform(m.move)
+      if (m.clock && !game.result) {
+        game.setClocks(m.clock)
+        showClocks()
+      }
+      return
+    }
+    case 'over': {
+      const r = m.result as Result
+      // the result of a move is worked out here; only what no move shows is taken from the friend
+      const fair = r.reason === 'time' || (r.reason === 'resignation' && r.winner === me) || (r.reason === 'agreement' && r.winner === null && drawOffered === 'mine')
+      if (game.result || !fair) return
+      game.finish(r)
+      sync()
+      return finish()
+    }
+    case 'draw':
+      drawOffered = m.offer ? 'theirs' : null
+      say(m.offer ? 'Your friend offers a draw. Press Accept draw, or play on to turn it down.' : null)
+      return sync()
+  }
+}
+
+function hearGo(g: Go, m: Message) {
+  const me = g.settings.online?.me
+  if (!me) return
+  switch (m.t) {
+    case 'move': {
+      const p = m.move === 'pass' ? 'pass' : g.parse(m.move)
+      if (g.result || g.counting || m.ply !== g.moves.length || g.turn === me || p === null || (p !== 'pass' && !g.legal(p))) return sendState()
+      const who = g.turn
+      g.play(p)
+      say(p === 'pass' && !g.counting ? `${STONE_NAME[who]} passes.` : null)
+      showGo(p !== 'pass')
+      if (g.counting) openPanel(true)
+      return
+    }
+    case 'over':
+      if (!g.result && m.result.reason === 'resignation' && m.result.winner === me) {
+        g.resign(otherStone(me))
+        showGo(false)
+        openPanel(true)
+      }
+      return
+    case 'dead': {
+      const p = g.parse(m.point)
+      if (!g.counting || p === null) return
+      g.toggleDead(p)
+      agreed = { mine: null, theirs: null }
+      return showGo(false)
+    }
+    case 'resume':
+      if (!g.counting) return
+      g.resume()
+      agreed = { mine: null, theirs: null }
+      say('Your friend wants to play on.')
+      return showGo(false)
+    case 'agree':
+      if (!g.counting) return
+      agreed.theirs = deadKey(m.dead)
+      return settle(g)
+  }
+}
+/** Both sides agree on the dead stones: the game is counted. */
+function settle(g: Go) {
+  const { mine, theirs } = agreed
+  if (mine !== null && theirs !== null && mine !== theirs) {
+    agreed = { mine: null, theirs: null }
+    say('You and your friend have different stones marked dead. Look again, then press Done.')
+  } else if (mine !== null && mine === theirs && mine === deadKey(g.save().dead)) {
+    g.agree()
+    say(null)
+    openPanel(true)
+  } else if (theirs !== null) say('Your friend agrees to the stones marked dead. Press Done if you do too.')
+  showGo(false)
+}
+
+/** Another game against the same friend, the colours swapped. Both pages make the same one. */
+function rematch() {
+  rematchOffered = drawOffered = null
+  agreed = { mine: null, theirs: null }
+  const id = `${onlineId()}+`
+  peerFor = id
+  say(null)
+  if (go) {
+    const s = go.settings
+    const me = otherStone(s.online!.me)
+    return enterGo(new Go({ ...s, online: { id, me }, names: { [me]: 'You', [otherStone(me)]: 'Friend' } }))
+  }
+  const s = game.settings
+  begin({ ...s, player: other(s.player), online: { id }, record: undefined, given: undefined })
+}
+button('rematch').onclick = () => {
+  if (!connected()) return
+  sendOnline({ t: 'rematch' })
+  if (rematchOffered === 'theirs') return rematch()
+  rematchOffered = 'mine'
+  refresh()
+}
+button('online-reconnect').onclick = () => void invite()
 
 // ---- installing -----------------------------------------------------------------
 /** what the browser offers for installing; Safari offers nothing, and there Share › Add to Home Screen does it */
@@ -2323,7 +2813,7 @@ async function open() {
   side = seat()
   table.stage.view(side, 'seat', 0, false)
   sync()
-  if (import.meta.env.DEV || location.hash === '#debug') Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer } })
+  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones } })
   loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
@@ -2335,10 +2825,25 @@ async function open() {
       showOpening()
     })
     .catch((e) => console.warn(`The names of openings could not be loaded: ${e.message}`))
-  if (go) return enterGo(go, false)
-  if (!started) return openNewGame()
-  if (game.result) finish()
-  if (needsMaia()) void maia.load().catch(() => undefined)
-  void reply()
+  // a page opened from a friend's invitation answers it, over whatever game was on the table
+  const joining = /[#&]join=/.test(location.hash) ? location.hash : null
+  if (joining) history.replaceState(null, '', location.pathname + location.search)
+  if (go) enterGo(go, false)
+  else if (!started) {
+    if (!joining) openNewGame()
+  } else {
+    if (game.result) finish()
+    if (needsMaia()) void maia.load().catch(() => undefined)
+    void reply()
+  }
+  if (joining) void answerInvite(joining)
+  // an invitation opened in a tab that already shows the site only changes the address's end
+  addEventListener('hashchange', () => {
+    if (!/[#&]join=/.test(location.hash)) return
+    const link = location.hash
+    history.replaceState(null, '', location.pathname + location.search)
+    if (dialog('online').open) dialog('online').close()
+    void answerInvite(link)
+  })
 }
 void open()

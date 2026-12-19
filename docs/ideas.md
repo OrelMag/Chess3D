@@ -60,6 +60,7 @@ Nothing is in progress. Suggested order:
 - [x] Mechanical chess clock beside the board in timed games, with hands, buttons and flags (`c0cc427`)
 - [x] Install as an app and play offline (`ede43b5`)
 - [x] Slide the view along the table, and back to the middle with the view buttons (`ca49873`)
+- [x] Play a friend online, at chess and go: WebRTC from browser to browser, connected by an invitation link and a reply code, with no server (COMMIT)
 
 ## Go
 

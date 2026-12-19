@@ -990,3 +990,84 @@ body:not(.go) .go-only {
 #go-rank-white[hidden] {
   display: none;
 }
+
+/* ---- online: an invitation out, a reply back ---- */
+#online p {
+  margin: 0;
+  color: var(--soft);
+  line-height: 1.45;
+}
+#online p strong {
+  color: var(--ink);
+}
+#online section {
+  display: grid;
+  gap: 10px;
+}
+#online .code {
+  display: flex;
+  gap: 8px;
+}
+#online .code input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+#online textarea {
+  margin: 0;
+  word-break: break-all;
+}
+#online .note {
+  font-size: 0.9em;
+}
+#online-status:empty {
+  display: none;
+}
+#online-status.wrong {
+  color: #f0907a;
+}
+#online.host #online-guest,
+#online.guest #online-host,
+#online:not(.asking) #online-accept {
+  display: none;
+}
+#online-bar {
+  font-size: 14px;
+}
+#online-bar p {
+  margin: 0 0 8px;
+  color: var(--soft);
+}
+#online-bar[hidden],
+#online-bar .tools:not(:has(button:not([hidden]))) {
+  display: none;
+}
+#online-note {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.92em;
+}
+/* online play has no level to choose; the friend plays, so the setup from a position is left out */
+#new-game.online form > :is(#level-section, #setup, #turning-choice) {
+  display: none;
+}
+#new-game:not(.online) #online-note {
+  display: none;
+}
+/* against a friend at go only the colour is chosen: no rank, no thinking time, nobody to watch */
+#go-section.online #go-computer {
+  display: block;
+}
+#go-section.online :is(.rank, #go-rank, #go-rank-white, #go-think, #go-think-note, #go-computer > .note, label:has(> input[value='none'])),
+#go-section.online :is(#go-file, #go-turning-choice) {
+  display: none;
+}
+/* the reply is made only once the invitation is accepted */
+#online.asking #online-guest {
+  display: none;
+}
+/* five ways to play fit on one line with a little less padding */
+#modes label span {
+  padding-inline: 6px;
+  white-space: nowrap;
+}
