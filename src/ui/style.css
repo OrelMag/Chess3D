@@ -599,7 +599,8 @@ a {
   color: var(--brass);
 }
 /* the guide opens in a tab of its own, so the game stays as it is */
-#go-guide {
+#go-guide,
+#chess-guide {
   display: block;
   text-align: center;
   font-size: 14px;
@@ -852,13 +853,14 @@ body.go .chess,
 body:not(.go) .go-only {
   display: none !important;
 }
-#new-game.go form > :is(#modes, section:not(#go-section), #sides, #turning-choice, #clock-choice, #setup) {
+#new-game.go form > :is(#modes, section:not(#go-section), #sides, #turning-choice, #clock-choice, #setup, #chess-guide-note) {
   display: none;
 }
 #new-game:not(.go) #go-section {
   display: none;
 }
-#go-section p {
+#go-section p,
+#chess-guide-note {
   margin: 0.5em 0 0;
   color: var(--soft);
   font-size: 0.92em;

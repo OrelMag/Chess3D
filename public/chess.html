@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grand Strategy: how to play chess</title>
+    <meta name="description" content="The rules of chess, its tactics and its strategy, with diagrams, for those who have never played." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3CclipPath id='r'%3E%3Crect width='32' height='32' rx='6'/%3E%3C/clipPath%3E%3Crect width='32' height='32' fill='%2323160e' clip-path='url%28%23r%29'/%3E%3Cpath d='M32 0V32H0z' fill='%23e3b566' clip-path='url%28%23r%29'/%3E%3CclipPath id='t'%3E%3Cpath d='M32 0V32H0z'/%3E%3C/clipPath%3E%3Cpath d='M11.13 24.43L11.92 24.15L11.93 24.04L11.37 23.68L11.03 23.35L10.84 22.99L10.85 22.72L10.97 22.48L11.21 22.23L12.14 21.70L12.41 21.50L12.74 21.07L12.91 20.61L13.49 20.13L13.75 19.41L13.96 18.67L14.21 17.01L14.31 14.51L14.01 14.39L13.05 14.21L12.73 14.00L12.60 13.78L12.64 13.64L12.79 13.49L13.41 13.22L13.34 12.97L13.38 12.75L13.57 12.46L13.88 12.19L13.93 11.88L13.79 11.76L13.75 11.66L13.94 11.42L13.37 9.83L13.21 9.21L13.16 8.67L13.21 8.14L13.48 7.43L13.92 6.69L14.54 5.95L15.73 4.69L15.58 4.40L15.52 4.17L15.54 3.91L15.62 3.69L15.81 3.52L16.13 3.51L16.35 3.65L16.47 3.97L16.45 4.32L16.27 4.69L17.53 6.03L18.14 6.78L18.61 7.63L18.82 8.35L18.84 8.78L18.77 9.31L18.06 11.42L18.25 11.66L18.21 11.76L18.07 11.88L18.12 12.19L18.43 12.46L18.62 12.75L18.66 12.97L18.59 13.22L19.21 13.49L19.36 13.64L19.40 13.78L19.27 14.00L18.95 14.21L17.95 14.40L17.68 14.52L17.80 17.08L17.92 18.05L18.09 18.87L18.51 20.13L19.09 20.61L19.23 21.01L19.45 21.35L19.80 21.67L20.79 22.23L20.99 22.43L21.13 22.66L21.16 22.99L21.01 23.30L20.63 23.68L20.08 24.03L20.07 24.14L20.74 24.37L21.12 24.57L21.52 24.90L21.57 25.12L21.42 25.35L21.12 25.50L10.88 25.50L10.53 25.31L10.44 25.17L10.42 25.02L10.59 24.79L11.13 24.43z' fill='%23e3b566'/%3E%3Cpath d='M11.13 24.43L11.92 24.15L11.93 24.04L11.37 23.68L11.03 23.35L10.84 22.99L10.85 22.72L10.97 22.48L11.21 22.23L12.14 21.70L12.41 21.50L12.74 21.07L12.91 20.61L13.49 20.13L13.75 19.41L13.96 18.67L14.21 17.01L14.31 14.51L14.01 14.39L13.05 14.21L12.73 14.00L12.60 13.78L12.64 13.64L12.79 13.49L13.41 13.22L13.34 12.97L13.38 12.75L13.57 12.46L13.88 12.19L13.93 11.88L13.79 11.76L13.75 11.66L13.94 11.42L13.37 9.83L13.21 9.21L13.16 8.67L13.21 8.14L13.48 7.43L13.92 6.69L14.54 5.95L15.73 4.69L15.58 4.40L15.52 4.17L15.54 3.91L15.62 3.69L15.81 3.52L16.13 3.51L16.35 3.65L16.47 3.97L16.45 4.32L16.27 4.69L17.53 6.03L18.14 6.78L18.61 7.63L18.82 8.35L18.84 8.78L18.77 9.31L18.06 11.42L18.25 11.66L18.21 11.76L18.07 11.88L18.12 12.19L18.43 12.46L18.62 12.75L18.66 12.97L18.59 13.22L19.21 13.49L19.36 13.64L19.40 13.78L19.27 14.00L18.95 14.21L17.95 14.40L17.68 14.52L17.80 17.08L17.92 18.05L18.09 18.87L18.51 20.13L19.09 20.61L19.23 21.01L19.45 21.35L19.80 21.67L20.79 22.23L20.99 22.43L21.13 22.66L21.16 22.99L21.01 23.30L20.63 23.68L20.08 24.03L20.07 24.14L20.74 24.37L21.12 24.57L21.52 24.90L21.57 25.12L21.42 25.35L21.12 25.50L10.88 25.50L10.53 25.31L10.44 25.17L10.42 25.02L10.59 24.79L11.13 24.43z' fill='%2323160e' clip-path='url%28%23t%29'/%3E%3Ccircle cx='6' cy='6' r='4' fill='%23f4ecd8'/%3E%3Ccircle cx='26' cy='26' r='4' fill='%230d0805'/%3E%3C/svg%3E" />
+    <style>
+      body { margin: 0 auto; max-width: 68ch; padding: 48px 20px 80px; background: #17100c; color: #f2e6d3; font: 17px/1.65 'Segoe UI', system-ui, sans-serif; }
+      h1, h2, h3 { font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-weight: 400; line-height: 1.2; }
+      h1 { font-size: 36px; margin-bottom: 8px; }
+      h2 { font-size: 28px; margin-top: 56px; border-top: 1px solid #3a2a1c; padding-top: 32px; }
+      h3 { font-size: 21px; margin-top: 36px; }
+      a { color: #dcae62; }
+      .lead { color: #cdbca3; }
+      nav ol { columns: 2; column-gap: 32px; padding-left: 20px; }
+      nav li { break-inside: avoid; }
+      dt { font-weight: 600; margin-top: 12px; }
+      dd { margin-left: 20px; }
+      li { margin-bottom: 6px; }
+      table { border-collapse: collapse; margin: 16px 0; }
+      th, td { text-align: left; padding: 4px 16px 4px 0; border-bottom: 1px solid #3a2a1c; }
+      figure.board { margin: 24px 0; display: flex; flex-direction: column; align-items: center; }
+      figure.board pre { display: none; }
+      figure.board svg { width: 100%; max-width: 340px; height: auto; display: block; }
+      figure.board figcaption { margin-top: 10px; font-size: 15px; color: #cdbca3; max-width: 52ch; text-align: center; }
+      .pair { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+      .pair figure.board { flex: 1 1 240px; margin: 12px 0; }
+      .note { border-left: 3px solid #dcae62; padding: 2px 0 2px 16px; color: #e5d6bf; }
+      .back { margin-top: 56px; }
+    </style>
+  </head>
+  <body>
+    <h1>How to play chess</h1>
+    <p class="lead">Chess is a battle between two armies of sixteen men on a board of 64 squares. Each kind of man moves in its own way; the game is won by trapping the other side's king. This page gives the rules, then the tactics and strategy that win games.</p>
+
+    <nav aria-label="Contents">
+      <ol>
+        <li><a href="#rules">The board and the men</a></li>
+        <li><a href="#moves">How the men move</a></li>
+        <li><a href="#check">Check, mate and draws</a></li>
+        <li><a href="#special">Special moves</a></li>
+        <li><a href="#notation">Writing moves down</a></li>
+        <li><a href="#tactics">Tactics</a></li>
+        <li><a href="#mates">Mating patterns</a></li>
+        <li><a href="#strategy">Strategy</a></li>
+        <li><a href="#endgame">The endgame</a></li>
+        <li><a href="#here">Learning here</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="rules">The board and the men</h2>
+    <p>The board is set so that each player has a light square in the corner at their right hand. Each side has a king, a queen, two rooks, two bishops, two knights and eight pawns. White moves first, and the players then take turns, one move each. Every move is compulsory: you may not pass.</p>
+    <figure class="board" data-check="start">
+      <pre>
+        r n b q k b n r
+        p p p p p p p p
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        P P P P P P P P
+        R N B Q K B N R
+      </pre>
+      <figcaption>The starting position. The queen stands on her own colour: the white queen on a light square, the black on a dark one.</figcaption>
+    </figure>
+    <p>The columns are <em>files</em>, lettered a to h from White's left; the rows are <em>ranks</em>, numbered 1 to 8 from White's side. Every square has a name, such as e4.</p>
+
+    <h2 id="moves">How the men move</h2>
+    <p>A man moves to an empty square, or to a square held by an enemy man, which it captures and takes off the board. No man except the knight may jump over others. You may never capture your own men.</p>
+    <div class="pair">
+      <figure class="board" data-check="moves e4">
+        <pre>
+          . . . . . . . k
+          . . . . . . . .
+          . . . . . . . .
+          . . . * * * . .
+          . . . * K * . .
+          . . . * * * . .
+          . . . . . . . .
+          . . . . . . . .
+        </pre>
+        <figcaption>The <strong>king</strong> moves one square in any direction.</figcaption>
+      </figure>
+      <figure class="board" data-check="moves d4">
+        <pre>
+          k . . * . . . .
+          . . . * . . . .
+          . . . * . . . .
+          . . . * . . . .
+          * * * R * * * *
+          . . . * . . . .
+          . . . * . . . .
+          . . . * . . . K
+        </pre>
+        <figcaption>The <strong>rook</strong> moves any distance along a rank or a file.</figcaption>
+      </figure>
+      <figure class="board" data-check="moves d4">
+        <pre>
+          k . . . . . . *
+          * . . . . . * .
+          . * . . . * . .
+          . . * . * . . .
+          . . . B . . . .
+          . . * . * . . .
+          . * . . . * . .
+          * . . . . . * K
+        </pre>
+        <figcaption>The <strong>bishop</strong> moves any distance diagonally, so it always stays on squares of one colour.</figcaption>
+      </figure>
+      <figure class="board" data-check="moves d4">
+        <pre>
+          k . . * . . . *
+          * . . * . . * .
+          . * . * . * . .
+          . . * * * . . .
+          * * * Q * * * *
+          . . * * * . . .
+          . * . * . * . .
+          * . . * . . * K
+        </pre>
+        <figcaption>The <strong>queen</strong> moves like a rook or a bishop: the strongest man on the board.</figcaption>
+      </figure>
+      <figure class="board" data-check="moves d4">
+        <pre>
+          k . . . . . . .
+          . . . . . . . .
+          . . * . * . . .
+          . * . . . * . .
+          . . . N . . . .
+          . * . . . * . .
+          . . * . * . . .
+          . . . . . . . K
+        </pre>
+        <figcaption>The <strong>knight</strong> moves in an L, two squares one way and one to the side, and jumps over anything in between.</figcaption>
+      </figure>
+      <figure class="board" data-marks="b6 d6" data-check="moves e2 c5 g4">
+        <pre>
+          k . . . . . . .
+          . . . . . . . .
+          . p * n . . . .
+          . . P . . . p .
+          . . . . * . P .
+          . . . . * . . .
+          . . . . P . . .
+          . . . . . . . K
+        </pre>
+        <figcaption>The <strong>pawn</strong> moves straight ahead one square, or two from its starting square, but captures one square diagonally forward. The pawn on c5 may move to c6 or capture on b6 or d6; the pawn on g4 is blocked.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="check">Check, mate and draws</h2>
+    <h3>Check and checkmate</h3>
+    <p>A king that is attacked is in <em>check</em>. The side in check must get out of it at once, by moving the king, by capturing the attacker, or by putting a man in between. A move that leaves or puts your own king in check is not allowed.</p>
+    <p>When a king is in check and there is no way out, it is <em>checkmate</em>, and the game is over: the side that gave it wins. The king is never actually captured.</p>
+    <figure class="board" data-moves="Re8#" data-arrows="e1-e8" data-check="mate">
+      <pre>
+        . . . . . . k .
+        . . . . . p p p
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . P P P
+        . . . . R . K .
+      </pre>
+      <figcaption>Re8# is checkmate: the king is attacked, its own pawns block its escape, and nothing can take the rook or come between.</figcaption>
+    </figure>
+
+    <h3>Stalemate and other draws</h3>
+    <p>If the side to move is not in check but has no legal move, it is <em>stalemate</em>, and the game is a draw. A player who is far ahead must take care not to stalemate the other side by accident.</p>
+    <figure class="board" data-moves="Qg6" data-arrows="g5-g6" data-check="stalemate; legal Qg7#">
+      <pre>
+        . . . . . . . k
+        . . . . . K . .
+        . . . . . . . .
+        . . . . . . Q .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+      </pre>
+      <figcaption>White is a queen up, but after Qg6 Black has no legal move and is not in check: stalemate, a draw. Qg7# would have mated.</figcaption>
+    </figure>
+    <p>A game is also drawn:</p>
+    <ul>
+      <li>when the same position comes up for the third time, with the same side to move (<em>threefold repetition</em>);</li>
+      <li>after fifty moves by each side with no capture and no pawn moved (<em>the fifty-move rule</em>);</li>
+      <li>when neither side has enough men left to mate, such as king against king, or king and bishop or knight against king;</li>
+      <li>by agreement.</li>
+    </ul>
+    <p class="note">This site ends the game itself on a repetition or the fifty-move rule. With a clock, a player whose time runs out loses, unless the other side has too little left to mate (a lone king, or a king with one bishop or knight), which is a draw.</p>
+
+    <h2 id="special">Special moves</h2>
+    <h3>Castling</h3>
+    <p>Once a game, each side may castle: the king moves two squares towards a rook, and that rook jumps to the square the king passed over. It brings the king to safety and the rook into play in one move. Castling is allowed only if neither the king nor that rook has moved, the squares between them are empty, and the king is not in check, does not pass over an attacked square and does not land on one.</p>
+    <div class="pair">
+      <figure class="board" data-moves="O-O" data-arrows="e1-g1 h1-f1" data-check="castled">
+        <pre>
+          . . . . k . . .
+          . . . . . . . .
+          . . . . . . . .
+          . . . . . . . .
+          . . . . . . . .
+          . . . . . . . .
+          . . . . . P P P
+          R . . . K . . R
+        </pre>
+        <figcaption>Castling short, O-O: the king goes to g1, the rook to f1. Castling long, O-O-O, would put the king on c1 and the rook on d1.</figcaption>
+      </figure>
+      <figure class="board" data-check="illegal O-O; legal O-O-O">
+        <pre>
+          . . . . k . . .
+          . . . . . . . .
+          . . . . . . . .
+          . . . . . . . .
+          . . b . . . . .
+          . . . . . . . .
+          . . . . . P P P
+          R . . . K . . R
+        </pre>
+        <figcaption>Here White may not castle short, because the bishop attacks f1, which the king would pass over. Castling long is still allowed.</figcaption>
+      </figure>
+    </div>
+
+    <h3>En passant</h3>
+    <p>When a pawn moves two squares from its starting square and lands beside an enemy pawn, that pawn may capture it as if it had moved only one square. This is <em>en passant</em>, "in passing", and it must be done at once or not at all.</p>
+    <figure class="board" data-turn="b" data-moves="d5 exd6" data-arrows="d7-d5 e5-d6" data-check="ep">
+      <pre>
+        . . . . k . . .
+        . . . p . . . .
+        . . . . . . . .
+        . . . . P . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . K . . .
+      </pre>
+      <figcaption>Black plays d5, passing the white pawn. White captures en passant, exd6, and the black pawn leaves the board.</figcaption>
+    </figure>
+
+    <h3>Promotion</h3>
+    <p>A pawn that reaches the far rank must be changed for a queen, rook, bishop or knight of its own colour, whatever has already been lost. Nearly always it becomes a queen. This site asks which you want.</p>
+    <figure class="board" data-moves="e8=Q+" data-arrows="e7-e8" data-check="check">
+      <pre>
+        . . . . . . . k
+        . . . . P . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . K . . .
+      </pre>
+      <figcaption>e8=Q+: the pawn becomes a queen and gives check.</figcaption>
+    </figure>
+
+    <h2 id="notation">Writing moves down</h2>
+    <p>Moves are written in <em>algebraic notation</em>, as this site's move list shows them and as you can type them. Each man has a capital letter, K king, Q queen, R rook, B bishop, N knight, and pawns have none. A move is the letter and the square it goes to: Nf3, Be5, e4.</p>
+    <ul>
+      <li>A capture adds x: Bxf7, and for a pawn the file it came from, exd5.</li>
+      <li>+ marks check and # checkmate.</li>
+      <li>O-O is castling short, on the king's side; O-O-O castling long.</li>
+      <li>=Q marks a promotion: e8=Q.</li>
+      <li>When two men of a kind could go to the same square, the file or rank they come from is added: Nbd2, R1e2.</li>
+      <li>Moves are numbered in pairs: 1.e4 e5 2.Nf3 Nc6. Commentators add ! to a good move and ? to a mistake.</li>
+    </ul>
+
+    <h2 id="tactics">Tactics</h2>
+    <p>Most games below master level are decided by tactics: short sequences that win material or mate. They all come from the same few ideas. Before every move, ask what your opponent's last move threatens, and which of your men are undefended.</p>
+
+    <h3>What the men are worth</h3>
+    <table>
+      <tr><th>Pawn</th><td>1</td></tr>
+      <tr><th>Knight</th><td>3</td></tr>
+      <tr><th>Bishop</th><td>3</td></tr>
+      <tr><th>Rook</th><td>5</td></tr>
+      <tr><th>Queen</th><td>9</td></tr>
+    </table>
+    <p>These are rough values, to tell a good exchange from a bad one. A pair of bishops is worth a little more than bishop and knight; a man that is active is worth more than one that is shut in. The king has no value: it cannot be traded.</p>
+
+    <h3>The fork</h3>
+    <p>One man attacks two at once, and only one can be saved. Knights are the best at it, because the men they attack cannot attack them back.</p>
+    <figure class="board" data-moves="Nc7+ Kd7 Nxa8" data-arrows="b5-c7 c7-e8 c7-a8" data-check="gain 5">
+      <pre>
+        r . . . k . . .
+        p p . . . p p p
+        . . . . . . . .
+        . N . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        P P P . . P P P
+        . . . . . . K .
+      </pre>
+      <figcaption>Nc7+ attacks the king and the rook. The king must move, Kd7, and Nxa8 wins the rook.</figcaption>
+    </figure>
+
+    <h3>The pin</h3>
+    <p>A man that cannot move without exposing a more valuable one behind it is <em>pinned</em>. Pinned to the king it may not move at all. Attack a pinned man again: it cannot run.</p>
+    <figure class="board" data-turn="b" data-arrows="b5-e8" data-check="illegal Nd4; illegal Nb4; illegal Na5; legal Bd7">
+      <pre>
+        r . b q k b n r
+        p p p . . p p p
+        . . n p . . . .
+        . B . . p . . .
+        . . . . P . . .
+        . . . . . N . .
+        P P P P . P P P
+        R N B Q K . . R
+      </pre>
+      <figcaption>After 1.e4 e5 2.Nf3 Nc6 3.Bb5 d6 the bishop on b5 pins the knight on c6 to the black king: the knight may not move. Bd7 would break the pin.</figcaption>
+    </figure>
+
+    <h3>The skewer</h3>
+    <p>The pin turned round: the more valuable man is in front, and when it moves out of the attack, the one behind it falls.</p>
+    <figure class="board" data-moves="Ra5+ Ke4 Rxh5" data-arrows="a1-a5 a5-h5" data-check="gain 9">
+      <pre>
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . k . . . q
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . P P P
+        R . . . . . K .
+      </pre>
+      <figcaption>Ra5+ checks the king along the rank. When it steps away, Ke4, Rxh5 takes the queen behind it.</figcaption>
+    </figure>
+
+    <h3>The discovered attack</h3>
+    <p>A man moves out of the way of another's line and makes a threat of its own at the same time. When the line ends at the king, it is a <em>discovered check</em>, and the man that moved can go almost anywhere.</p>
+    <figure class="board" data-moves="Nc5+ Kf8 Nxa6" data-arrows="e1-e8 e4-c5 c5-a6" data-check="gain 9">
+      <pre>
+        . . . . k . . .
+        p p p . . p p p
+        q . . . . . . .
+        . . . . . . . .
+        . . . . N . . .
+        . . . . . . . .
+        P P P . . P P P
+        . . . . R . K .
+      </pre>
+      <figcaption>Nc5+ uncovers the rook's check on the king and attacks the queen. Black must answer the check, for instance Kf8, and Nxa6 wins the queen; blocking with the queen loses it too.</figcaption>
+    </figure>
+
+    <h3>More ideas</h3>
+    <dl>
+      <dt>Removing the defender</dt><dd>Capture or drive away the man that guards a square or another man, and what it guarded falls.</dd>
+      <dt>Overloading</dt><dd>A man defending two things at once cannot do both: attack one, and when it answers, take the other.</dd>
+      <dt>Double check</dt><dd>Two men give check at once. Neither can be captured or blocked in one move, so the king must move.</dd>
+      <dt>The in-between move</dt><dd>Before making the expected recapture, play a stronger move first, a check or a bigger threat, then recapture.</dd>
+      <dt>Hanging men</dt><dd>The commonest tactic of all: a man left undefended, or attacked more often than it is defended, is simply taken. Count attackers and defenders before you move.</dd>
+    </dl>
+
+    <h2 id="mates">Mating patterns</h2>
+    <h3>The back rank</h3>
+    <p>A castled king behind three unmoved pawns has no escape square. A rook or queen landing on the back rank mates, as in the diagram under <a href="#check">Check</a>. Give your king a square in good time, with a move such as h3, once the queens and rooks come into play.</p>
+
+    <h3>The four-move mate</h3>
+    <p>Many beginners lose this way, and many win this way against other beginners: the queen and bishop both aim at f7, which only the king defends.</p>
+    <figure class="board" data-moves="Qxf7#" data-arrows="h5-f7 c4-f7" data-check="mate">
+      <pre>
+        r . b q k b . r
+        p p p p . p p p
+        . . n . . n . .
+        . . . . p . . Q
+        . . B . P . . .
+        . . . . . . . .
+        P P P P . P P P
+        R N B . K . N R
+      </pre>
+      <figcaption>After 1.e4 e5 2.Bc4 Nc6 3.Qh5 Nf6, Qxf7# is mate. Black should have answered 3.Qh5 with 3...g6, or 3...Qe7, and then attacked the queen.</figcaption>
+    </figure>
+
+    <h3>The smothered mate</h3>
+    <figure class="board" data-moves="Nf7#" data-arrows="g5-f7" data-check="mate">
+      <pre>
+        . . . . . . r k
+        . . . . . . p p
+        . . . . . . . .
+        . . . . . . N .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . P P P
+        . . . . . . K .
+      </pre>
+      <figcaption>Nf7#: the king is hemmed in by its own men, and a knight's check cannot be blocked.</figcaption>
+    </figure>
+
+    <h3>Two rooks</h3>
+    <p>Two rooks, or a queen and a rook, mate a lone king by taking turns: one cuts off a rank, the other checks on the next, and the king is pushed back rank by rank to the edge.</p>
+    <figure class="board" data-moves="Rb8#" data-arrows="b1-b8" data-check="mate">
+      <pre>
+        . . . . k . . .
+        R . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . . . . . . . .
+        . R . . . . K .
+      </pre>
+      <figcaption>The rook on a7 holds the seventh rank, and Rb8# mates on the eighth.</figcaption>
+    </figure>
+
+    <h2 id="strategy">Strategy</h2>
+    <h3>The opening</h3>
+    <ul>
+      <li><strong>Take the centre.</strong> Pawns on e4 and d4, or e5 and d5, give your men room and take it from your opponent's.</li>
+      <li><strong>Develop.</strong> Bring out the knights and bishops in the first moves, each towards the centre, and move each only once unless there is a reason.</li>
+      <li><strong>Castle early.</strong> The king is safest behind its pawns, and castling joins the rooks.</li>
+      <li><strong>Do not bring out the queen early.</strong> It gets chased by smaller men, and each chase costs you a move.</li>
+      <li><strong>Do not grab pawns while behind in development.</strong> A pawn is worth about three moves; being three moves behind can lose at once.</li>
+    </ul>
+    <p>Openings have names, and this site gives the name of the one being played as the moves are made. Learning the ideas of one opening for each colour is worth more than learning many lines by heart.</p>
+
+    <h3>The middlegame</h3>
+    <ul>
+      <li><strong>Make a plan from the position.</strong> Attack where you are stronger: on the side where your pawns point, or where you have more space.</li>
+      <li><strong>Put the rooks on open files,</strong> those with no pawns, and later on the seventh rank, where they attack the pawns from the side.</li>
+      <li><strong>Find good squares for your knights,</strong> such as a square in the enemy half that no enemy pawn can attack: an <em>outpost</em>.</li>
+      <li><strong>Mind your bishops.</strong> A bishop hemmed in by its own pawns on its own colour is a <em>bad bishop</em>. Put your pawns on the other colour.</li>
+      <li><strong>Trade when ahead.</strong> With more material, exchange pieces, not pawns: the advantage grows as the board empties. When behind, avoid exchanges and look for complications.</li>
+      <li><strong>Improve your worst man</strong> when there is nothing better to do.</li>
+    </ul>
+
+    <h3>Pawns</h3>
+    <p>Pawns cannot move back, so every pawn move changes the position for good. <em>Doubled</em> pawns, two on one file, and <em>isolated</em> pawns, with no pawn of their own on the files beside them, are weaknesses that pieces must defend. A <em>passed</em> pawn, one with no enemy pawn in front of it on its own file or the files beside it, is a strength that grows as pieces come off.</p>
+
+    <h2 id="endgame">The endgame</h2>
+    <ul>
+      <li><strong>Bring the king out.</strong> With the queens gone the king is a strong fighting piece: march it to the centre.</li>
+      <li><strong>Push passed pawns.</strong> Each step makes them more dangerous; a rook belongs behind a passed pawn, its own or the enemy's.</li>
+      <li><strong>Learn the basic mates</strong>: king and queen, and king and rook, against a lone king. In both, the king must help drive the other king to the edge.</li>
+      <li><strong>The opposition.</strong> In king and pawn endings, kings facing each other with one square between them block each other, and the side that does not have to move holds the <em>opposition</em>. It often decides whether a pawn can be queened.</li>
+      <li><strong>Watch for stalemate</strong> when far ahead: always leave the lone king a square, or give check.</li>
+    </ul>
+
+    <h2 id="here">Learning here</h2>
+    <ul>
+      <li>Choose a level in <strong>New game</strong> from 600 up. Up to 1900 the opponent plays as people of that rating do, mistakes and all, so you can win the way you would against them. Win more than you lose, then go up a step.</li>
+      <li><strong>Hint</strong> shows a good move when you are stuck; <strong>Take back</strong> undoes your last move.</li>
+      <li>After the game, <strong>Review game</strong> names every move, from brilliant to blunder, and shows the better move after each mistake. <strong>Analysis</strong> gives each side's accuracy and the key moments. Look at your blunders first: nearly all are hanging men and missed tactics like those above.</li>
+      <li><strong>Puzzles</strong> in New game are positions from real games where one side has a tactic. Ten minutes of puzzles a day is the quickest way to get better.</li>
+      <li>Two people can play at one screen, and you can watch the computer play itself, or paste a game (PGN) or a position (FEN) to go over it.</li>
+    </ul>
+
+    <p class="back"><a href="./">Back to the board</a> · <a href="./go.html">How to play Go</a></p>
+
+    <script>
+      // Each diagram is a grid of squares in its <pre>, rank 8 first, drawn here as a board.
+      // KQRBNP white men, kqrbnp black, . empty, * a square a man can go to.
+      // data-marks rings squares (captures), data-arrows draws moves such as e2-e4.
+      const SVG = 'http://www.w3.org/2000/svg'
+      const S = 45
+      const el = (name, attrs, parent) => {
+        const e = document.createElementNS(SVG, name)
+        for (const k in attrs) e.setAttribute(k, attrs[k])
+        parent.appendChild(e)
+        return e
+      }
+      // the men in a square of 45, drawn for this page: base, body, and what each wears on top
+      const MEN = {
+        p: ['M10 34h25v5H10z', 'M14 34c2-5 5-8 6-12h5c1 4 4 7 6 12z', 'M16.5 19.5h12a1.6 1.6 0 0 1 0 3.2h-12a1.6 1.6 0 0 1 0-3.2z', 'M22.5 8.5a5.8 5.8 0 1 1 0 11.6a5.8 5.8 0 1 1 0-11.6z'],
+        r: ['M9 34h27v5H9z', 'M13 34l1.5-3h16l1.5 3z', 'M15 17h15v14H15z', 'M12 9h4v3h3.5V9h6v3H29V9h4v8H12z'],
+        b: ['M10 34h25v5H10z', 'M14 34c2-4 4-5 5-7h7c1 2 3 3 5 7z', 'M15.5 24.5h14a1.7 1.7 0 0 1 0 3.4h-14a1.7 1.7 0 0 1 0-3.4z', 'M22.5 8C16 13 15.5 19 17.5 24.5h10C29.5 19 29 13 22.5 8z', 'M22.5 4.5a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4z'],
+        q: ['M9 35h27v4H9z', 'M10 32h25v3H10z', 'M12.5 32L10 14l7 10-1-13 5 11.5 1.5-12.5 1.5 12.5 5-11.5-1 13 7-10-2.5 18z', 'M10 11.5a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4zM16 8.5a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4zM22.5 7.5a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4zM29 8.5a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4zM35 11.5a2.2 2.2 0 1 1 0 4.4a2.2 2.2 0 1 1 0-4.4z'],
+        k: ['M9 36h27v3H9z', 'M10 33h25v3H10z', 'M12 33c-2-6-1-12 4-14c3-1 5 0 6.5 3c1.5-3 3.5-4 6.5-3c5 2 6 8 4 14z', 'M22.5 22c-2-4-2-8 0-9c2 1 2 5 0 9z', 'M21.3 3.5h2.4v9h-2.4zM18.5 6.3h8v2.4h-8z'],
+        n: ['M10 35h26v4H10z', 'M13 35c0-4 .5-6.5 2-9c2-3 4-6 3-7.5c-2 .5-4 2-6 2.5c-2 0-3-1.5-2.5-3.5c1.5-3.5 3.5-8.5 7-11l2.5-3.5 1 3c5 0 9 4 11 10c2 6 3 12 4 19z'],
+      }
+      // the knight's eye and mane, and the bishop's cut, in the other colour
+      const MARKS = { n: 'M18 12.6a1.3 1.3 0 1 1 0 2.6a1.3 1.3 0 1 1 0-2.6z', b: 'M25 12.5l-4 5.5' }
+      for (const fig of document.querySelectorAll('figure.board')) {
+        const rows = fig.querySelector('pre').textContent.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(/\s+/))
+        const pad = 16
+        const W = 8 * S + pad
+        const svg = el('svg', { viewBox: `0 0 ${W} ${W}`, role: 'img', 'aria-label': fig.querySelector('figcaption')?.textContent || 'A chess diagram' }, fig)
+        fig.insertBefore(svg, fig.querySelector('figcaption'))
+        const X = (f) => pad + f * S
+        const Y = (r) => (7 - r) * S
+        const sq = (name) => [name.charCodeAt(0) - 97, Number(name[1]) - 1]
+        el('rect', { x: 0, y: 0, width: W, height: W, rx: 4, fill: '#2a1d14' }, svg)
+        for (let r = 0; r < 8; r++)
+          for (let f = 0; f < 8; f++) el('rect', { x: X(f), y: Y(r), width: S, height: S, fill: (r + f) % 2 ? '#ecd6ad' : '#a8774c' }, svg)
+        for (let i = 0; i < 8; i++) {
+          el('text', { x: X(i) + S / 2, y: W - 4, 'text-anchor': 'middle', 'font-size': 11, fill: '#cdbca3', 'font-family': 'Segoe UI, system-ui, sans-serif' }, svg).textContent = 'abcdefgh'[i]
+          el('text', { x: pad / 2, y: Y(i) + S / 2 + 4, 'text-anchor': 'middle', 'font-size': 11, fill: '#cdbca3', 'font-family': 'Segoe UI, system-ui, sans-serif' }, svg).textContent = String(i + 1)
+        }
+        for (const m of (fig.dataset.marks || '').split(/\s+/).filter(Boolean)) {
+          const [f, r] = sq(m)
+          el('circle', { cx: X(f) + S / 2, cy: Y(r) + S / 2, r: S * 0.45, fill: 'none', stroke: 'rgba(156, 42, 28, 0.75)', 'stroke-width': 3.5 }, svg)
+        }
+        rows.forEach((row, j) =>
+          row.forEach((t, f) => {
+            const x = X(f)
+            const y = j * S
+            if (t === '*') el('circle', { cx: x + S / 2, cy: y + S / 2, r: 6.5, fill: 'rgba(40, 24, 10, 0.5)' }, svg)
+            const kind = t.toLowerCase()
+            if (!MEN[kind]) return
+            const white = t !== kind
+            const g = el('g', { transform: `translate(${x} ${y})`, fill: white ? '#fbf6ea' : '#221812', stroke: white ? '#2a1d14' : '#0e0907', 'stroke-width': 1.4, 'stroke-linejoin': 'round' }, svg)
+            for (const d of MEN[kind]) el('path', { d }, g)
+            if (MARKS[kind]) el('path', { d: MARKS[kind], fill: white ? '#2a1d14' : '#ecd6ad', stroke: white ? '#2a1d14' : '#ecd6ad', 'stroke-width': kind === 'b' ? 1.6 : 0.6, 'stroke-linecap': 'round' }, g)
+          }),
+        )
+        for (const a of (fig.dataset.arrows || '').split(/\s+/).filter(Boolean)) {
+          const [from, to] = a.split('-').map(sq)
+          const x1 = X(from[0]) + S / 2
+          const y1 = Y(from[1]) + S / 2
+          const x2 = X(to[0]) + S / 2
+          const y2 = Y(to[1]) + S / 2
+          const len = Math.hypot(x2 - x1, y2 - y1)
+          const ux = (x2 - x1) / len
+          const uy = (y2 - y1) / len
+          // the shaft stops short of the head, which ends a little before the square's middle
+          const tipX = x2 - ux * 8
+          const tipY = y2 - uy * 8
+          const baseX = tipX - ux * 14
+          const baseY = tipY - uy * 14
+          const g = el('g', { opacity: 0.8 }, svg)
+          el('line', { x1: x1 + ux * 6, y1: y1 + uy * 6, x2: baseX, y2: baseY, stroke: '#c9862a', 'stroke-width': 7, 'stroke-linecap': 'round' }, g)
+          el('path', { d: `M${tipX} ${tipY}L${baseX - uy * 9} ${baseY + ux * 9}L${baseX + uy * 9} ${baseY - ux * 9}Z`, fill: '#c9862a' }, g)
+        }
+      }
+    </script>
+  </body>
+</html>
