@@ -135,8 +135,9 @@ export function explain(f: Facts): string {
     return `Passing left ${about(f.lost)} on the board${chances}: ${f.better} was still worth playing.`
   }
   if (f.label === 'best') return f.takes ? `The move strong players choose, taking ${stones(f.takes)}.` : 'The move strong players choose.'
-  if (f.label === 'good') return f.better ? `A sound move. Strong players might prefer ${f.better}.` : 'A sound move.'
-  const out = [`This cost ${about(f.lost)}${chances}.`]
+  if (f.label === 'good') return f.better === 'pass' ? 'A sound move. Strong players might pass here.' : f.better ? `A sound move. Strong players might prefer ${f.better}.` : 'A sound move.'
+  // a move is faulted for its points or for its chances: when only the chances fell, the points are not given as a cost
+  const out = [f.lost >= 0.5 ? `This cost ${about(f.lost)}${chances}.` : `This lowered ${NAME[f.colour]}'s chances of winning, ${percent(f.before)} → ${percent(f.after)}.`]
   const instead = f.better === 'pass' ? 'Strong players would pass here' : `Strong players would play ${f.better}`
   out.push(f.betterTakes ? `${instead}, taking ${stones(f.betterTakes)}.` : `${instead}.`)
   if (f.selfAtari) out.push('The stone played can be taken at once.')

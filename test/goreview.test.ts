@@ -76,6 +76,10 @@ describe('the sentences on a move', () => {
     expect(explain({ ...base, before: 0.5, after: 0.55 })).toBe('This cost about 6 points. Strong players would play C3.')
     expect(explain({ ...base, move: 'pass', label: 'blunder', lost: 12 })).toContain('Passing left about 12 points on the board')
     expect(explain({ ...base, move: 'pass', label: 'best', better: null })).toBe('Passing was right: nothing worth a move was left.')
+    expect(explain({ ...base, label: 'good', better: 'pass' })).toBe('A sound move. Strong players might pass here.')
+  })
+  it('gives no points as the cost of a move that only lowered the chances', () => {
+    expect(explain({ ...base, label: 'inaccuracy', lost: -1.8, before: 0.6, after: 0.53 })).toBe("This lowered Black's chances of winning, 60% → 53%. Strong players would play C3.")
   })
 })
 

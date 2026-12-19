@@ -199,6 +199,16 @@ describe('go handicap and files', () => {
     expect(readSgf('(;SZ[9]AB[aa:ab])').settings.setup?.b).toEqual(['A9', 'A8'])
   })
 
+  it('reads a game played on after both passed', () => {
+    // the side that passed first plays on: both passes are taken back
+    expect(readSgf('(;SZ[9];B[ee];W[cc];B[];W[];B[gg];W[cg])').moves).toEqual(['E5', 'C7', 'G3', 'C3'])
+    // the side that passed last plays on: its pass is taken back, as Resume does here
+    const s = readSgf('(;SZ[9];B[ee];W[cc];B[];W[];W[gg];B[cg])')
+    expect(s.moves).toEqual(['E5', 'C7', 'pass', 'G3', 'C3'])
+    const go = Go.restore(s)
+    expect([go.at(go.parse('G3')!), go.at(go.parse('C3')!)]).toEqual(['w', 'b'])
+  })
+
   it('names what keeps a file from being played', () => {
     expect(() => readSgf('(;SZ[15])')).toThrow(/15 lines/)
     expect(() => readSgf('(;SZ[9];B[ee];W[ee])')).toThrow(/Move 2, E5/)

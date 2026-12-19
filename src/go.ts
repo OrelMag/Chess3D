@@ -586,6 +586,9 @@ export function readSgf(text: string): SavedGo {
     const colour = node.B ? 'b' : node.W ? 'w' : null
     if (!colour) continue
     first ??= colour
+    // play went on after both passed, as when the dead stones were disputed: the passes are taken back as
+    // `resume` does, both when the side that passed first moves next, the second alone when the other side does
+    if (moves.length >= 2 && moves.at(-1) === 'pass' && moves.at(-2) === 'pass') moves.splice(-(colour === (moves.length % 2 === 0 ? first : otherStone(first)) ? 2 : 1))
     const expected = moves.length % 2 === 0 ? first : otherStone(first)
     // two moves in a row by one side: the other passed without it being written down
     if (colour !== expected) moves.push('pass')
