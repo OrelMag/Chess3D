@@ -79,9 +79,9 @@ Nothing is in progress. Suggested order:
 - [x] Who is ahead at go: whose each point is likely to be, shown on the board, and the score (`fe759cf`)
 - [x] Suggest a go move, marked on the board, with why (`4fb1e2a`)
 - [x] Move numbers on the go stones, off at first (`0fbf728`)
-- [ ] Go as chess has it: stepping back through a game at any time, and Play on from here
-- [ ] Go review as chess has it: Show better, Next mistake, the sign beside the stone, how many of the level play a mistake too
-- [ ] Go as chess has it, the small things: type a move, Either colour, Faster for a watched game, the board turning for two players
+- [x] Go as chess has it: stepping back through a game at any time, and Play on from here (`95139e1`)
+- [x] Go review as chess has it: Show better, Next mistake, the sign beside the stone, how many of the level play a mistake too (`95139e1`)
+- [x] Go as chess has it, the small things: type a move, Either colour, Faster for a watched game, the board turning for two players (`95139e1`)
 - [x] Thinking time for the go computer, for stronger moves: 5 to 30 seconds a move (`01d1080`)
 
 ## Upkeep
