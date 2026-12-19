@@ -12,7 +12,7 @@ import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { choose as chooseStone, deadStones, RANKS, rankName } from './engine/kata'
+import { choose as chooseStone, deadStones, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
@@ -235,6 +235,7 @@ goPlayer.onchange = () => {
     say(`Fetching the computer’s network… ${Math.round(goPlayer.progress * 100)}%`)
   if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
   if (goPlayer.state === 'loading' && goExplaining) button('go-explain').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
+  if (goPlayer.state === 'loading' && goEstimating) button('go-estimate').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
 }
 /** the moves of a game so far, to know whether an explanation is still about its last move */
 const movesKey = (g: Go) => g.moves.join(' ')
@@ -255,6 +256,32 @@ async function explainGo() {
     if (go === g) say(`The move could not be explained (${e instanceof Error ? e.message : e}). Try again.`)
   } finally {
     if (goExplaining === mark) goExplaining = null
+    if (go === g) showGo(false)
+  }
+}
+/** Who is ahead: pressed, the board shows whose each point is likely to be, and is looked at again after every move */
+let goEstimateOn = false
+/** the network's reading of the game as it stood, for the side then to move */
+let goEstimate: { g: Go; key: string; r: Reading; turn: Stone } | null = null
+let goEstimating: { g: Go; key: string } | null = null
+/** Asks strong players' eyes who is ahead in the game as it stands. */
+async function estimateGo() {
+  const g = go
+  if (!g) return
+  const key = movesKey(g)
+  if (goEstimating?.g === g && goEstimating.key === key) return
+  const mark = (goEstimating = { g, key })
+  const turn = g.turn
+  try {
+    const r = await goPlayer.think(g, REVIEW_RANK)
+    if (go === g && movesKey(g) === key) goEstimate = { g, key, r, turn }
+  } catch (e) {
+    if (go === g) {
+      goEstimateOn = false
+      say(`Who is ahead could not be worked out (${e instanceof Error ? e.message : e}). Try again.`)
+    }
+  } finally {
+    if (goEstimating === mark) goEstimating = null
     if (go === g) showGo(false)
   }
 }
@@ -371,6 +398,7 @@ function enterGo(g: Go, animate = true) {
   // the player's colour sits at the near edge: Black where White sits at chess
   side = rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w'
   goPaused = false
+  goEstimateOn = false
   say(null)
   if (animate) lookFrom(false)
   else {
@@ -408,10 +436,16 @@ function showGo(animate: boolean) {
   if (!review) goViewed = null
   // going over a reviewed game, an earlier position: as it stood, nothing marked dead and nothing counted
   const past = goViewed !== null && goViewed < g.moves.length ? g.positionAt(goViewed) : null
+  const key = movesKey(g)
+  // in play, Who is ahead shows the network's guess the way the count shows the real thing
+  const estimable = goEstimateOn && !g.counting && !g.result && !past
+  const estimate = estimable && goEstimate?.g === g && goEstimate.key === key ? goEstimate : null
+  if (estimable && !estimate) void estimateGo()
+  const guess = estimate ? guessCount(g, estimate) : null
   table.goban.show(
     past
       ? { size: g.size, board: past.board, last: past.last, dead: new Set(), owner: null, taken: past.taken }
-      : { size: g.size, board: g.board, last: g.last, dead: g.dead, owner: score?.owner ?? null, taken: g.taken },
+      : { size: g.size, board: g.board, last: g.last, dead: guess?.dead ?? g.dead, owner: score?.owner ?? guess?.owner ?? null, taken: g.taken },
     performance.now(),
     animate,
     prefs.lastMove || goViewed !== null,
@@ -475,10 +509,10 @@ function showGo(animate: boolean) {
   button('go-pause').textContent = goPaused ? 'Play on' : 'Pause'
   $('go-counting').hidden = !g.counting || !!r
   // an explanation belongs to the move it was asked about, and goes when another is played or it is taken back
-  const key = movesKey(g)
   const explaining = goExplaining?.g === g && goExplaining.key === key
   const explained = goExplained?.g === g && goExplained.key === key ? goExplained.m : null
-  $('go-explaining').hidden = !!review || !g.moves.length
+  $('go-explaining').hidden = !!review || !!r
+  button('go-explain').hidden = !g.moves.length
   button('go-explain').disabled = explaining || !!explained
   if (!explaining || goPlayer.state !== 'loading') button('go-explain').textContent = explaining ? 'Thinking…' : 'Explain last move'
   $('go-explained').hidden = !explained
@@ -490,6 +524,11 @@ function showGo(animate: boolean) {
       ` ${NAME[explained.label]}. ${explained.why}`,
     )
   // a finished game can be reviewed once it has moves enough, and saved at once
+  button('go-estimate').hidden = g.counting || !!r
+  button('go-estimate').setAttribute('aria-pressed', String(goEstimateOn))
+  if (!goEstimating || goPlayer.state !== 'loading') button('go-estimate').textContent = goEstimateOn && !estimate ? 'Looking…' : 'Who is ahead'
+  $('go-estimated').hidden = !estimate
+  if (estimate) $('go-estimated').textContent = aheadSentence(g, estimate)
   $('go-reviewing').hidden = !r
   button('go-review-start').hidden = !!review || g.moves.length < 2
   button('go-review-start').disabled = !!goReviewing
@@ -505,6 +544,28 @@ function showGo(animate: boolean) {
     )
   }
   keepGo()
+}
+
+/** Whose each point is likely to be, as the network sees it, and the stones it thinks will be taken. */
+function guessCount(g: Go, e: { r: Reading; turn: Stone }) {
+  const mine = e.turn === 'b' ? 1 : 2
+  const owner = new Uint8Array(g.board.length)
+  for (let p = 0; p < owner.length; p++) owner[p] = e.r.ownership[p] >= 0.5 ? mine : e.r.ownership[p] <= -0.5 ? 3 - mine : 0
+  return { owner, dead: new Set(deadStones(g, e.r)) }
+}
+/**
+ * Who leads and by how much: the board counted as the squares show it, each point by how surely it is either side's,
+ * with komi. The network's own lead and chances come from people's games, and on a close board they disagree with
+ * each other and with the squares; the count does not.
+ */
+function aheadSentence(g: Go, e: { r: Reading; turn: Stone }) {
+  let black = 0
+  for (const o of e.r.ownership) black += (1 + (e.turn === 'b' ? o : -o)) / 2
+  const white = e.r.ownership.length - black + g.settings.komi
+  const lead = black - white
+  const n = Math.round(Math.abs(lead))
+  const who = n < 1 ? 'The game is even' : `${STONE_NAME[lead > 0 ? 'b' : 'w']} is ahead by about ${points(n)}`
+  return `${who}, komi counted: about ${Math.round(black)} points look like Black's and ${Math.round(white - g.settings.komi)} like White's. The squares show whose each point is likely to be; faint stones are likely to be taken.`
 }
 
 /** The moves of the go game, two to a line and numbered as go numbers them; a reviewed game's can be stepped to. */
@@ -1838,6 +1899,10 @@ button('go-save').onclick = saveSgf
 
 button('go-review-start').onclick = () => void startGoReview()
 button('go-explain').onclick = () => void explainGo()
+button('go-estimate').onclick = () => {
+  goEstimateOn = !goEstimateOn
+  showGo(false)
+}
 $('go-moves').onclick = (e) => {
   const ply = (e.target as HTMLElement).closest('button')?.dataset.ply
   if (ply) goLook(Number(ply))
