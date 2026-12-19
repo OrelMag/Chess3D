@@ -59,6 +59,10 @@ export class Peer {
     await this.pc.setRemoteDescription({ type: 'answer', sdp: answer })
   }
 
+  /** an invitation still waiting for its answer */
+  get waiting(): boolean {
+    return this.pc.signalingState === 'have-local-offer'
+  }
   get open(): boolean {
     return this.channel?.readyState === 'open'
   }

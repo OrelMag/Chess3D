@@ -8,7 +8,7 @@ import type { Color, Result, TimeControl } from './game'
 import type { GoResult, GoSettings, Stone } from './go'
 
 /** Raised whenever what the two pages say to each other changes, so that an old page and a new one do not play on misunderstanding each other. */
-export const ONLINE_VERSION = 1
+export const ONLINE_VERSION = 2
 
 /** What a game is, as the host offers it: a fresh game, or one already under way when it is a reconnection. */
 export type Invite =
@@ -21,12 +21,16 @@ export interface Offer {
   v: number
   sdp: string
   invite: Invite
+  /** this invitation of the game, out of the several that reconnecting makes */
+  call: string
 }
 export interface Answer {
   v: number
   sdp: string
   /** the game answered, so that a reply pasted into the wrong page is noticed */
   id: string
+  /** the invitation answered: a reply to an earlier one for the same game would never connect */
+  call: string
 }
 
 /** Everything the two pages say once connected. Every message is checked on arrival: the other page is not trusted. */
@@ -142,6 +146,7 @@ async function decode(text: string): Promise<Record<string, unknown>> {
 export async function readOffer(text: string): Promise<Offer> {
   const v = await decode(text)
   const i = v.invite
+  if (typeof v.call !== 'string') throw new Error('That is a reply code, not an invitation: paste it into the page that sent the invitation.')
   if (!isObject(i) || typeof i.id !== 'string' || !COLOURS.includes(i.host as string)) throw new Error('That is a reply code, not an invitation: paste it into the page that sent the invitation.')
   if (i.game === 'chess' && (i.time === null || (isObject(i.time) && typeof i.time.minutes === 'number' && typeof i.time.increment === 'number')) && (i.start === undefined || typeof i.start === 'string'))
     return v as unknown as Offer
@@ -152,10 +157,12 @@ export async function readOffer(text: string): Promise<Offer> {
 }
 
 /** The friend's reply, checked against the invitation it answers. */
-export async function readAnswer(text: string, id: string): Promise<Answer> {
+export async function readAnswer(text: string, id: string, call: string): Promise<Answer> {
   const v = await decode(text)
   if (v.invite) throw new Error('That is your own invitation. Paste the reply code your friend sends back.')
   if (v.id !== id) throw new Error('That reply answers another invitation. Ask your friend for the reply to this one.')
+  // Reconnect invites to the same game again, and the friend's chat still holds the reply to the last invitation
+  if (v.call !== call) throw new Error('That reply answers an earlier invitation. Ask your friend to open the new link and send the reply to that.')
   return v as unknown as Answer
 }
 

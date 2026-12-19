@@ -25,7 +25,7 @@ await A.goto(`${url}#debug`)
 await A.waitForFunction(() => window.staunton)
 await A.locator('#new-game[open]').waitFor()
 
-async function connect(host, guest) {
+async function connect(host, guest, stale) {
   await host.locator('#online-link').waitFor()
   await host.waitForFunction(() => document.querySelector('#online-link').value.includes('#join='), null, { timeout: 15000 })
   const link = await host.inputValue('#online-link')
@@ -44,11 +44,18 @@ async function connect(host, guest) {
   await guest.click('#online-copy-answer')
   const answer = await guest.evaluate(() => navigator.clipboard.readText())
   console.log('reply length', answer.length)
+  if (stale) {
+    // the friend's chat still holds the reply to the last invitation, which could never connect
+    await host.fill('#online-reply', stale)
+    await host.waitForFunction(() => /earlier invitation/.test(document.querySelector('#online-status').textContent), null, { timeout: 5000 })
+    ok(true, 'the reply to an earlier invitation is turned away')
+  }
   await host.fill('#online-reply', answer)
   await host.waitForFunction(() => !document.querySelector('#online').open, null, { timeout: 25000 })
   await guest.waitForFunction(() => !document.querySelector('#online').open, null, { timeout: 25000 })
   ok((await host.textContent('#online-state')) === 'Connected to your friend.', 'host connected')
   ok((await guest.textContent('#online-state')) === 'Connected to your friend.', 'guest connected')
+  return answer
 }
 const type = async (p, move) => {
   await p.fill('#typed-move', move)
@@ -63,7 +70,7 @@ await A.click('label:has(> input[name="side"][value="w"])')
 await A.click('label:has(> input[name="time"][value="3+2"])')
 if (shots) await A.screenshot({ path: shots + '/dialog.png' })
 await A.click('#new-start')
-await connect(A, B)
+const first = await connect(A, B)
 ok(await B.evaluate(() => staunton.game().settings.player) === 'b', 'guest plays black')
 // B cannot move out of turn
 ok(await B.isDisabled('#typed-move'), 'guest cannot type a move in white’s turn')
@@ -100,7 +107,7 @@ await A.waitForFunction(() => document.querySelector('#online-state').textConten
 ok(true, 'host sees the friend leave')
 ok(await A.isDisabled('#typed-move'), 'host cannot move while the friend is away')
 await A.click('#online-reconnect')
-await connect(A, B)
+await connect(A, B, first)
 ok(await B.evaluate(() => staunton.game().ply) === 6, 'guest kept the game through the reload')
 await type(A, 'd3')
 await plyIs(B, 7)

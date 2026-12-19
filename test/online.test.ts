@@ -3,7 +3,7 @@ import { codeIn, deadKey, encode, ONLINE_VERSION, readAnswer, readMessage, readO
 import { Game } from '../src/game'
 
 const SDP = 'v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\na=candidate:1 1 udp 2122260223 192.168.1.20 54321 typ host\r\n'
-const offer: Offer = { v: ONLINE_VERSION, sdp: SDP, invite: { game: 'chess', id: 'abc12345', host: 'w', time: { minutes: 10, increment: 5 } } }
+const offer: Offer = { v: ONLINE_VERSION, sdp: SDP, invite: { game: 'chess', id: 'abc12345', host: 'w', time: { minutes: 10, increment: 5 } }, call: 'first' }
 
 describe('the codes', () => {
   it('carry an invitation there and back, in a link or alone', async () => {
@@ -18,11 +18,13 @@ describe('the codes', () => {
     expect(await readOffer(await encode(go))).toEqual(go)
   })
   it('tell a reply from an invitation, and a reply to another invitation', async () => {
-    const reply = await encode({ v: ONLINE_VERSION, sdp: SDP, id: 'abc12345' })
-    expect((await readAnswer(reply, 'abc12345')).sdp).toBe(SDP)
-    await expect(readAnswer(reply, 'other')).rejects.toThrow(/another invitation/)
+    const reply = await encode({ v: ONLINE_VERSION, sdp: SDP, id: 'abc12345', call: 'first' })
+    expect((await readAnswer(reply, 'abc12345', 'first')).sdp).toBe(SDP)
+    await expect(readAnswer(reply, 'other', 'first')).rejects.toThrow(/another invitation/)
+    // after Reconnect the same game is invited again: the reply to the last invitation would never connect
+    await expect(readAnswer(reply, 'abc12345', 'second')).rejects.toThrow(/earlier invitation/)
     await expect(readOffer(reply)).rejects.toThrow(/reply code/)
-    await expect(readAnswer(await encode(offer), 'abc12345')).rejects.toThrow(/your own invitation/)
+    await expect(readAnswer(await encode(offer), 'abc12345', 'first')).rejects.toThrow(/your own invitation/)
   })
   it('say what is wrong with a damaged code, or one from another version', async () => {
     const code = await encode(offer)

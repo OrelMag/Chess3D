@@ -2444,7 +2444,8 @@ async function invite() {
     const { peer: p, sdp } = await Peer.host()
     if (!d.open || onlineId() !== inv.id) return p.close()
     listen(p, inv.id)
-    link.value = `${location.href.split('#')[0]}#join=${await encode({ v: ONLINE_VERSION, sdp, invite: inv })}`
+    lastCall = newId()
+    link.value = `${location.href.split('#')[0]}#join=${await encode({ v: ONLINE_VERSION, sdp, invite: inv, call: lastCall })}`
     button('online-copy-link').disabled = false
     button('online-share-link').hidden = !navigator.share
     showOnline()
@@ -2453,13 +2454,15 @@ async function invite() {
   }
 }
 let answered: Peer | null = null
+/** the invitation this page sent last, which the reply must answer */
+let lastCall = ''
 $<HTMLTextAreaElement>('online-reply').oninput = async (e) => {
   const text = (e.target as HTMLTextAreaElement).value
   const p = peer
   const id = peerFor
   if (!text.trim() || !p || !id || p.open || answered === p) return
   try {
-    const a = await readAnswer(text, id)
+    const a = await readAnswer(text, id, lastCall)
     if (peer !== p || answered === p) return
     answered = p
     onlineStatus('Connecting…')
@@ -2467,7 +2470,10 @@ $<HTMLTextAreaElement>('online-reply').oninput = async (e) => {
     // a connection is made in a second or two, or not at all
     setTimeout(() => peer === p && !p.open && onlineStatus(NO_ROUTE, true), 20_000)
   } catch (e) {
-    if (peer === p) onlineStatus((e as Error).message, true)
+    if (peer !== p) return
+    // the connection still waits for an answer, so a good code pasted next can still make it
+    if (p.waiting) answered = null
+    onlineStatus((e as Error).message, true)
   }
 }
 
@@ -2500,7 +2506,7 @@ async function answerInvite(link: string) {
       hosting = false
       pendingInvite = offer.invite
       listen(p, offer.invite.id)
-      answer.value = await encode({ v: ONLINE_VERSION, sdp, id: offer.invite.id })
+      answer.value = await encode({ v: ONLINE_VERSION, sdp, id: offer.invite.id, call: offer.call })
       button('online-copy-answer').disabled = false
       button('online-share-answer').hidden = !navigator.share
       onlineStatus('Waiting for your friend to paste the reply…')
