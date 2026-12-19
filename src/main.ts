@@ -486,7 +486,9 @@ function showGo(animate: boolean) {
       icon(explained.label),
       ` ${NAME[explained.label]}. ${explained.why}`,
     )
-  $('go-reviewing').hidden = !r || !!review || g.moves.length < 2
+  // a finished game can be reviewed once it has moves enough, and saved at once
+  $('go-reviewing').hidden = !r
+  button('go-review-start').hidden = !!review || g.moves.length < 2
   button('go-review-start').disabled = !!goReviewing
   if (!goReviewing) button('go-review-start').textContent = 'Review game'
   $('go-review').hidden = !review
@@ -1774,6 +1776,17 @@ const copy = (id: string, text: () => string) => {
 copy('copy-pgn', () => game.pgn())
 copy('copy-fen', () => game.chess.fen())
 copy('copy-sgf', () => go?.sgf() ?? '')
+/** Hands over the go game as an SGF file, which any go program opens. */
+function saveSgf() {
+  if (!go) return
+  const day = new Date().toISOString().slice(0, 10)
+  const file = new Blob([go.sgf()], { type: 'application/x-go-sgf' })
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: `go-${go.size}x${go.size}-${day}.sgf` })
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
+button('save-sgf').onclick = saveSgf
+button('go-save').onclick = saveSgf
 
 button('go-review-start').onclick = () => void startGoReview()
 button('go-explain').onclick = () => void explainGo()
