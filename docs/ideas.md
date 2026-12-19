@@ -73,6 +73,12 @@ Nothing is in progress. Suggested order:
 - [x] Bowls that hold a set for the board (181 and 180 stones for 19×19, fewer for the small boards) and empty as the stones are played (`d047722`)
 - [x] Go review: the computer goes over a finished game, marks each move by the points it lost, and says why (`06c1779`)
 - [x] Explain a go move during play: what the move just played cost, yours or the computer's, without waiting for the end (`a1db023`)
+- [x] Letters and numbers around the go board, such as C12, off at first (`2af6191`)
+- [x] Save a go game as an SGF file (`698f03b`)
+- [x] The list of a go game's moves in the menu, which Settings can hide (`d5ac549`)
+- [x] Who is ahead at go: whose each point is likely to be, shown on the board, and the score (`fe759cf`)
+- [x] Suggest a go move, marked on the board, with why (`4fb1e2a`)
+- [x] Thinking time for the go computer, for stronger moves: 5 to 30 seconds a move (`01d1080`)
 
 ## Upkeep
 
