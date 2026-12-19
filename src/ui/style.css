@@ -138,7 +138,8 @@ body {
   color: var(--soft);
   font-size: 14px;
 }
-#moves {
+#moves,
+#go-moves {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -148,15 +149,18 @@ body {
   scrollbar-color: var(--line) transparent;
   font-variant-numeric: tabular-nums lining-nums;
 }
-#moves li {
+#moves li,
+#go-moves li {
   display: grid;
   grid-template-columns: 2.2em 1fr 1fr;
   padding: 2px 4px;
 }
-#moves li > :first-child {
+#moves li > :first-child,
+#go-moves li > :first-child {
   color: var(--soft);
 }
-#moves button {
+#moves button,
+#go-moves :is(button, span + span) {
   justify-self: start;
   padding: 0 4px;
   margin-left: -4px;
@@ -164,10 +168,12 @@ body {
   font-size: inherit;
   text-align: left;
 }
-#moves button:hover {
+#moves button:hover,
+#go-moves button:hover {
   background: rgb(242 230 211 / 0.15);
 }
-#moves .now {
+#moves .now,
+#go-moves .now {
   color: var(--brass);
 }
 /* ---- kinds of move: one sign each, a disc with its symbol ---- */
@@ -198,7 +204,8 @@ body {
 .mark.mistake { background: #e0702f; }
 .mark.blunder { background: #d43c3c; }
 .mark.miss { background: #c2508e; }
-#moves:empty::before {
+#moves:empty::before,
+#go-moves:empty::before {
   content: 'Moves appear here.';
   color: var(--soft);
 }
@@ -829,6 +836,33 @@ body:not(.go) .go-only {
   margin: 0.5em 0 0;
   color: var(--soft);
   font-size: 0.92em;
+}
+/* go numbers every move, and a game runs to three figures; the list leaves room for go's buttons */
+#go-moves {
+  height: 150px;
+  margin-bottom: 0.6em;
+}
+#go-moves li {
+  grid-template-columns: 2.6em 1fr 1fr;
+}
+/* which side played: a small stone, since a light glyph on the dark menu would read as white */
+#go-moves .stone {
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  vertical-align: 0.02em;
+}
+#go-moves .stone.b {
+  background: radial-gradient(circle at 35% 30%, #7a7a7a, #1a1a1a 55%, #000);
+  box-shadow: 0 0 0 1px rgb(242 230 211 / 0.2);
+}
+#go-moves .stone.w {
+  background: radial-gradient(circle at 35% 30%, #fff, #e6e1d6 55%, #a9a396);
+}
+#go-moves[hidden] {
+  display: none;
 }
 #go-summary {
   margin: 0 0 0.6em;

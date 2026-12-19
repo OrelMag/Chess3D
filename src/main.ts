@@ -87,6 +87,8 @@ interface Preferences {
   goRankW: string
   /** letters and numbers around the go board, such as C12 */
   goCoordinates: boolean
+  /** the list of a go game's moves in the menu */
+  goMoves: boolean
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -102,7 +104,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -461,6 +463,7 @@ function showGo(animate: boolean) {
       }),
     )
   }
+  showGoMoves(g, review)
   const watched = watching(g)
   // in a game the computer plays against itself, nobody passes or resigns for it
   button('go-pass').hidden = button('go-resign').hidden = watched
@@ -502,6 +505,44 @@ function showGo(animate: boolean) {
     )
   }
   keepGo()
+}
+
+/** The moves of the go game, two to a line and numbered as go numbers them; a reviewed game's can be stepped to. */
+function showGoMoves(g: Go, review: GoReview | null) {
+  const list = $('go-moves')
+  list.hidden = !prefs.goMoves
+  if (!prefs.goMoves) return
+  const at = goViewed ?? g.moves.length
+  list.replaceChildren()
+  for (let i = 0; i < g.moves.length; i += 2) {
+    const li = document.createElement('li')
+    li.append(Object.assign(document.createElement('span'), { textContent: String(i + 1) }))
+    for (const ply of [i + 1, i + 2]) {
+      const move = g.moves[ply - 1]
+      if (!move) continue
+      // only a reviewed game can be gone back through; during play the list is to be read
+      const b = document.createElement(review ? 'button' : 'span')
+      const colour = g.colourOf(ply - 1)
+      b.append(Object.assign(document.createElement('i'), { className: `stone ${colour}`, title: STONE_NAME[colour] }), move === 'pass' ? 'pass' : move)
+      if (review) {
+        ;(b as HTMLButtonElement).tabIndex = -1
+        b.dataset.ply = String(ply)
+        const label = review.moves[ply - 1]?.label
+        if (label) {
+          b.title = NAME[label]
+          b.append(icon(label))
+        }
+      }
+      if (ply === at) {
+        b.classList.add('now')
+        b.setAttribute('aria-current', 'true')
+      }
+      li.append(b)
+    }
+    list.append(li)
+  }
+  const now = list.querySelector<HTMLElement>('.now')
+  list.scrollTop = goViewed === null ? list.scrollHeight : now ? now.offsetTop - list.offsetTop - list.clientHeight / 2 : 0
 }
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -1653,6 +1694,13 @@ goCoordinates.onchange = () => {
   savePrefs()
   if (go) dressGo()
 }
+const goShowMoves = $<HTMLInputElement>('go-show-moves')
+goShowMoves.checked = prefs.goMoves
+goShowMoves.onchange = () => {
+  prefs.goMoves = goShowMoves.checked
+  savePrefs()
+  if (go) showGo(false)
+}
 /** Two-way choices about the pieces and the board. */
 const looks = {
   condition: () => table.setWear(prefs.condition === 'worn'),
@@ -1790,6 +1838,10 @@ button('go-save').onclick = saveSgf
 
 button('go-review-start').onclick = () => void startGoReview()
 button('go-explain').onclick = () => void explainGo()
+$('go-moves').onclick = (e) => {
+  const ply = (e.target as HTMLElement).closest('button')?.dataset.ply
+  if (ply) goLook(Number(ply))
+}
 button('go-prev').onclick = () => goLook((goViewed ?? go?.moves.length ?? 0) - 1)
 button('go-next').onclick = () => goLook((goViewed ?? go?.moves.length ?? 0) + 1)
 button('go-analysis').onclick = () => {
