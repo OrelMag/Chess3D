@@ -78,6 +78,7 @@ Nothing is in progress. Suggested order:
 - [x] The list of a go game's moves in the menu, which Settings can hide (`d5ac549`)
 - [x] Who is ahead at go: whose each point is likely to be, shown on the board, and the score (`fe759cf`)
 - [x] Suggest a go move, marked on the board, with why (`4fb1e2a`)
+- [ ] Move numbers on the go stones, off at first
 - [x] Thinking time for the go computer, for stronger moves: 5 to 30 seconds a move (`01d1080`)
 
 ## Upkeep

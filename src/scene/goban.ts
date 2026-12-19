@@ -12,6 +12,7 @@ import {
   DataTexture,
   DoubleSide,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   LatheGeometry,
   Matrix4,
@@ -19,6 +20,7 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   NearestFilter,
+  PlaneGeometry,
   Quaternion,
   type Ray,
   RepeatWrapping,
@@ -307,6 +309,28 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, label
   return c
 }
 
+/** cells across the picture of the move numbers; the numbers 1 to 1023 each have one */
+const ATLAS = 32
+/** The move numbers, white on clear, one to a cell; each is tinted for the stone it stands on. */
+function numberAtlas(): CanvasTexture {
+  const cell = 64
+  const c = document.createElement('canvas')
+  c.width = c.height = ATLAS * cell
+  const g = c.getContext('2d')!
+  g.fillStyle = '#fff'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  for (let n = 1; n < ATLAS * ATLAS; n++) {
+    // longer numbers smaller, so that every one fits on a stone
+    g.font = `600 ${n < 100 ? 40 : n < 1000 ? 31 : 24}px Helvetica, Arial, sans-serif`
+    g.fillText(String(n), (n % ATLAS + 0.5) * cell, (Math.floor(n / ATLAS) + 0.54) * cell)
+  }
+  const t = new CanvasTexture(c)
+  t.colorSpace = SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
 // ---- bowls -----------------------------------------------------------------
 /** A turned shape from an outline in millimetres, smoothed through its points. */
 function turned(outline: [number, number][], sharp = false): LatheGeometry {
@@ -347,6 +371,11 @@ export class Goban {
   private stones: Record<'b' | 'w' | 'bd' | 'wd', InstancedMesh>
   private ghost: Mesh
   private advice: Mesh
+  /** the move numbers on the stones: one flat label for each, its number picked from the atlas by \`cell\` */
+  private numbers: InstancedMesh
+  private numberCells = new InstancedBufferAttribute(new Float32Array(CAP * 2), 2)
+  private numbered: ArrayLike<number> | null = null
+  private numbersTurned = false
   private ring: Mesh
   /** per point: R black stone, G white stone, B what it counts for (64 Black, 192 White) */
   private points = new Uint8Array(CAP * 4)
@@ -505,6 +534,21 @@ export class Goban {
     this.advice.add(halo)
     this.advice.visible = false
     this.group.add(this.advice)
+    const label = new PlaneGeometry(13 * MM, 13 * MM)
+    // lying on the stone, its top away from Black's edge
+    label.rotateX(-Math.PI / 2)
+    label.setAttribute('cell', this.numberCells)
+    const ink = new MeshBasicMaterial({ map: numberAtlas(), transparent: true, depthWrite: false })
+    ink.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 cell;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = vMapUv / ${ATLAS.toFixed(1)} + cell;`)
+    }
+    this.numbers = new InstancedMesh(label, ink, CAP)
+    this.numbers.count = 0
+    this.numbers.frustumCulled = false
+    this.numbers.setColorAt(0, new Color(1, 1, 1))
+    this.group.add(this.numbers)
     this.ring = new Mesh(new RingGeometry(3.2 * MM, 4.4 * MM, 40), new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide }))
     this.ring.rotation.x = -Math.PI / 2
     this.ring.visible = false
@@ -700,6 +744,15 @@ export class Goban {
     }
     return true
   }
+  /**
+   * Prints on each stone the move it was played at (0 for none, as for handicap stones), or nothing. `turned`
+   * turns them to be read from White's side.
+   */
+  showNumbers(numbers: ArrayLike<number> | null, turned: boolean) {
+    this.numbered = numbers
+    this.numbersTurned = turned
+    this.dirty = true
+  }
   /** Marks the move suggested to `colour`, or nothing. */
   suggest(p: number | null, colour: 'b' | 'w' = 'b') {
     this.advice.visible = p !== null
@@ -800,8 +853,30 @@ export class Goban {
       this.stones[k].count = counts[k]
       this.stones[k].instanceMatrix.needsUpdate = true
     }
+    let labels = 0
+    if (this.numbered) {
+      const turn = new Quaternion().setFromAxisAngle(up, this.numbersTurned ? Math.PI : 0)
+      const tint = new Color()
+      for (const [p, s] of this.placed) {
+        const n = this.numbered[p] ?? 0
+        if (!n || n >= ATLAS * ATLAS || this.dead.has(p)) continue
+        const [x, z] = this.centre(p)
+        const h = STONE[s.colour === 1 ? 'b' : 'w'].h
+        m.compose(new Vector3(x + s.dx, h * s.scale + s.lift + 0.3 * MM, z + s.dz), turn, new Vector3(s.scale, s.scale, s.scale))
+        this.numbers.setMatrixAt(labels, m)
+        this.numberCells.setXY(labels, (n % ATLAS) / ATLAS, 1 - (Math.floor(n / ATLAS) + 1) / ATLAS)
+        // the last move in colour, which the ring would otherwise mark: brass on black, red on white, where brass is faint
+        const last = p === this.last
+        this.numbers.setColorAt(labels, s.colour === 1 ? (last ? tint.set(0xe0a030) : tint.setRGB(0.92, 0.9, 0.86)) : last ? tint.set(0xc0301c) : tint.setRGB(0.06, 0.06, 0.06))
+        labels++
+      }
+    }
+    this.numbers.count = labels
+    this.numbers.instanceMatrix.needsUpdate = true
+    this.numberCells.needsUpdate = true
+    if (this.numbers.instanceColor) this.numbers.instanceColor.needsUpdate = true
     const ring = this.last >= 0 ? this.placed.get(this.last) : undefined
-    this.ring.visible = !!ring && !this.dead.has(this.last)
+    this.ring.visible = !!ring && !this.dead.has(this.last) && !this.numbered
     if (ring) {
       const [x, z] = this.centre(this.last)
       const h = STONE[ring.colour === 1 ? 'b' : 'w'].h

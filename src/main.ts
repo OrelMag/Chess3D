@@ -90,6 +90,8 @@ interface Preferences {
   goCoordinates: boolean
   /** the list of a go game's moves in the menu */
   goMoves: boolean
+  /** each go stone printed with the move it was played at */
+  goNumbers: boolean
   /** how long the computer was last given to think over a go move */
   goThink: string
 }
@@ -107,7 +109,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -500,6 +502,8 @@ function showGo(animate: boolean) {
     animate,
     prefs.lastMove || goViewed !== null,
   )
+  const onBoard = past?.board ?? g.board
+  table.goban.showNumbers(prefs.goNumbers ? moveNumbers(g, past ? goViewed! : g.moves.length, onBoard) : null, nearStone() === 'w')
   // the bowls stand elsewhere when the screen is turned upright
   if (table.setBowls() && !posing) lookFrom(above)
   table.stage.disturb()
@@ -607,6 +611,14 @@ function showGo(animate: boolean) {
   keepGo()
 }
 
+/** For each point, the move that put the stone now on it there, counting the first `upto` moves; 0 for none. */
+function moveNumbers(g: Go, upto: number, board: ArrayLike<number>): Uint16Array {
+  const out = new Uint16Array(board.length)
+  for (let i = 0; i < upto; i++) if (g.moves[i] !== 'pass') out[g.parse(g.moves[i])!] = i + 1
+  // a point whose stone was taken shows nothing, and a handicap stone never had a number
+  for (let p = 0; p < out.length; p++) if (!board[p]) out[p] = 0
+  return out
+}
 /** Whose each point is likely to be, as the network sees it, and the stones it thinks will be taken. */
 function guessCount(g: Go, e: { r: Reading; turn: Stone }) {
   const mine = e.turn === 'b' ? 1 : 2
@@ -1818,6 +1830,13 @@ goCoordinates.onchange = () => {
   prefs.goCoordinates = goCoordinates.checked
   savePrefs()
   if (go) dressGo()
+}
+const goNumbers = $<HTMLInputElement>('go-numbers')
+goNumbers.checked = prefs.goNumbers
+goNumbers.onchange = () => {
+  prefs.goNumbers = goNumbers.checked
+  savePrefs()
+  if (go) showGo(false)
 }
 const goShowMoves = $<HTMLInputElement>('go-show-moves')
 goShowMoves.checked = prefs.goMoves
