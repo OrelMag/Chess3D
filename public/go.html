@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grand Strategy: how to play Go</title>
+    <meta name="description" content="The rules of Go, its tactics and its strategy, with diagrams, for those who have never played." />
+    <style>
+      body { margin: 0 auto; max-width: 68ch; padding: 48px 20px 80px; background: #17100c; color: #f2e6d3; font: 17px/1.65 'Segoe UI', system-ui, sans-serif; }
+      h1, h2, h3 { font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-weight: 400; line-height: 1.2; }
+      h1 { font-size: 36px; margin-bottom: 8px; }
+      h2 { font-size: 28px; margin-top: 56px; border-top: 1px solid #3a2a1c; padding-top: 32px; }
+      h3 { font-size: 21px; margin-top: 36px; }
+      a { color: #dcae62; }
+      .lead { color: #cdbca3; }
+      nav ol { columns: 2; column-gap: 32px; padding-left: 20px; }
+      nav li { break-inside: avoid; }
+      dt { font-weight: 600; margin-top: 12px; }
+      dd { margin-left: 20px; }
+      li { margin-bottom: 6px; }
+      figure.go { margin: 24px 0; display: flex; flex-direction: column; align-items: center; }
+      figure.go pre { display: none; }
+      figure.go svg { width: 100%; height: auto; display: block; }
+      figure.go figcaption { margin-top: 10px; font-size: 15px; color: #cdbca3; max-width: 52ch; text-align: center; }
+      .pair { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
+      .pair figure.go { flex: 1 1 220px; margin: 12px 0; }
+      .note { border-left: 3px solid #dcae62; padding: 2px 0 2px 16px; color: #e5d6bf; }
+      .back { margin-top: 56px; }
+    </style>
+  </head>
+  <body>
+    <h1>How to play Go</h1>
+    <p class="lead">Go is played with black and white stones on the lines of a board. The rules fit on a page and can be learnt in ten minutes. The rest of this page is the tactics and strategy that make the game worth a lifetime.</p>
+
+    <nav aria-label="Contents">
+      <ol>
+        <li><a href="#rules">The rules</a></li>
+        <li><a href="#end">The end and the count</a></li>
+        <li><a href="#tactics">Tactics</a></li>
+        <li><a href="#life">Life and death</a></li>
+        <li><a href="#strategy">Strategy</a></li>
+        <li><a href="#here">Learning here</a></li>
+        <li><a href="#words">Words go players use</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="rules">The rules</h2>
+
+    <h3>The board and the stones</h3>
+    <p>Two players take turns to put one stone of their colour on an empty point, where two lines cross. Black moves first. A stone never moves once it is placed, but it can be taken off the board when it is captured. Edges and corners are points too.</p>
+    <p>The full board has 19 lines each way. The smaller boards, 9×9 and 13×13, play just the same and are the best place to begin: a 9×9 game takes about ten minutes.</p>
+    <p>The aim is to surround more of the board than your opponent. You do it by building walls of stones that the other side cannot break into, and by capturing stones that stray inside them.</p>
+
+    <h3>Liberties</h3>
+    <p>The empty points next to a stone along the lines are its <em>liberties</em>. Diagonal points do not count. A stone in the middle of the board has four, one on the edge three, one in a corner two.</p>
+    <div class="pair">
+      <figure class="go" data-check="stars X">
+        <pre>
+          . . . . .
+          . . * . .
+          . * X * .
+          . . * . .
+          . . . . .
+        </pre>
+        <figcaption>A stone in the open has four liberties, marked.</figcaption>
+      </figure>
+      <figure class="go" data-edges="bl" data-check="libs X 2; libs X2 3">
+        <pre>
+          . . . . .
+          . . . . .
+          . . . . .
+          * . . * .
+          X * * X *
+        </pre>
+        <figcaption>In the corner, two. On the edge, three.</figcaption>
+      </figure>
+    </div>
+    <p>Stones of one colour that touch along the lines form a <em>chain</em>. A chain lives and dies as one: it shares its liberties, and is captured all at once.</p>
+    <figure class="go" data-check="stars X">
+      <pre>
+        . . . . . .
+        . . * * . .
+        . * X X * .
+        . . * X * .
+        . . . * . .
+        . . . . . .
+      </pre>
+      <figcaption>These three black stones are one chain with seven liberties.</figcaption>
+    </figure>
+
+    <h3>Capture</h3>
+    <p>When a move takes away the last liberty of a stone or chain of the other colour, those stones are captured and come off the board. The player who took them keeps them as prisoners. A stone or chain with only one liberty left is in <em>atari</em>: it can be taken on the next move unless its owner does something about it.</p>
+    <div class="pair">
+      <figure class="go" data-check="libs o 1; took 1 1; gone o">
+        <pre>
+          . . . . .
+          . . X . .
+          . X o 1 .
+          . . X . .
+          . . . . .
+        </pre>
+        <figcaption>The white stone is in atari. Black 1 takes its last liberty and captures it.</figcaption>
+      </figure>
+      <figure class="go" data-edges="bl" data-check="took 1 3; gone o">
+        <pre>
+          . . . . .
+          X X . . .
+          o o X . .
+          o 1 . . .
+        </pre>
+        <figcaption>In the corner it takes fewer stones. Black 1 captures all three.</figcaption>
+      </figure>
+    </div>
+
+    <h3>No suicide</h3>
+    <p>You may not play a stone where it would have no liberties, unless the move captures. Capturing comes first: the stones taken leave the board, and the new stone then has their empty points as its liberties.</p>
+    <div class="pair">
+      <figure class="go" data-check="illegal a suicide">
+        <pre>
+          . . . . .
+          . . O . .
+          . O a O .
+          . . O . .
+          . . . . .
+        </pre>
+        <figcaption>Black may not play at A: the stone would have no liberties and captures nothing.</figcaption>
+      </figure>
+      <figure class="go" data-edges="bl" data-check="took 1 2">
+        <pre>
+          . . . .
+          X . . .
+          O X . .
+          1 O X .
+        </pre>
+        <figcaption>Black 1 has no liberties of its own, but it takes the last liberty of both white stones, so it captures them and stays.</figcaption>
+      </figure>
+    </div>
+
+    <h3>Ko</h3>
+    <p>Sometimes one side captures a single stone and could at once be captured back the same way, and so on for ever. This shape is called a <em>ko</em>, Japanese for eternity. The rule is that you may not take back at once: you must play somewhere else first.</p>
+    <figure class="go" data-check="took 1 1; ko">
+      <pre>
+        . . . . . .
+        . . X O . .
+        . X O 1 O .
+        . . X O . .
+        . . . . . .
+      </pre>
+      <figcaption>Black 1 captures a white stone. White may not take back straight away by playing where that stone stood: it would bring back the position before Black 1.</figcaption>
+    </figure>
+    <p>So the fight for a ko becomes a fight for <em>ko threats</em>. White plays a move elsewhere that Black has to answer, a threat to capture something big. If Black answers, White may now take the ko back, and it is Black who must find a threat. If Black ignores the threat and fills the ko instead, White carries out the threat. Count what each side wins before you start a ko.</p>
+    <p class="note">With area counting (Chinese rules) this site forbids any move that brings back a whole-board position seen before in the game, which also stops rarer cycles of more than one ko. With territory counting (Japanese rules) it forbids only taking a ko back at once.</p>
+
+    <h2 id="end">The end and the count</h2>
+
+    <h3>Passing</h3>
+    <p>Instead of placing a stone you may pass. When both players pass one after the other the game stops. You pass when no move is left that gains anything: every border is closed and every point is someone's or nobody's. Either player may resign at any time instead.</p>
+
+    <h3>Dead stones</h3>
+    <p>Stones left inside the other side's area that could not escape or make life are <em>dead</em>. There is no need to capture them one by one at the end: the players agree which stones are dead, and those are taken off and counted as prisoners. On this site, after both pass, tap a dead group to take it off and tap it again to bring it back, then press <strong>Done</strong>. If you disagree about a group, <strong>Resume play</strong> goes back to the game to settle it on the board. Against the computer it marks the stones it thinks dead first, for you to look over.</p>
+
+    <h3>Counting</h3>
+    <p>There are two ways to count. They nearly always give the same winner.</p>
+    <dl>
+      <dt>Area (Chinese rules)</dt>
+      <dd>Each side counts its stones on the board and the empty points it surrounds.</dd>
+      <dt>Territory (Japanese rules)</dt>
+      <dd>Each side counts the empty points it surrounds and the stones it captured, including the dead stones taken off at the end.</dd>
+    </dl>
+    <p>Empty points between the two sides that neither surrounds, called <em>dame</em>, count for nobody. Because Black moves first, White receives extra points called <em>komi</em>: 7½ with area counting and 6½ with territory counting. The half point means there can be no tie.</p>
+    <figure class="go" data-edges="tblr" data-check="count area 40 41; count territory 31 32">
+      <pre>
+        . . . . X O . . .
+        . o . . X O . . .
+        . . . . X O . . .
+        . . . X X O . . .
+        . . . X O O . . .
+        . . . X O . . . .
+        . . . X O . . x .
+        . . . X O . . . .
+        . . . X O . . . .
+      </pre>
+      <figcaption>A finished 9×9 game. The marked stones are dead. By area Black has 10 stones and 30 points, 40 in all, and White 41; with komi White wins by 8½. By territory Black has 30 points and 1 prisoner, White 31 and 1; with komi White wins by 7½.</figcaption>
+    </figure>
+
+    <h3>Handicap</h3>
+    <p>Between players of different strength the weaker takes Black and starts with 2 to 9 stones on the star points (up to 5 on 9×9), and White moves first. Komi is then half a point, plus, with area counting, one point for each handicap stone. One stone of handicap is worth about one rank of difference.</p>
+
+    <h2 id="tactics">Tactics</h2>
+    <p>Most beginners' games are decided by stones captured in a fight. These are the shapes to know first. In every diagram the moves are numbered in the order played.</p>
+
+    <h3>Count liberties</h3>
+    <p>Before every move in a fight, count the liberties of the stones near it, yours and theirs. A chain with one liberty must be saved now or given up. A chain with two can be put in atari next move. Adding a stone to a chain in atari helps only if it gains at least two new liberties; otherwise you have only made the loss bigger.</p>
+
+    <h3>The ladder</h3>
+    <p>A stone in atari that runs, but gains only two liberties each time, can be chased in a zigzag across the board. Each atari forces it to run again, until it reaches the edge or another black stone and is captured, the whole chain at once.</p>
+    <figure class="go" data-edges="bl" data-check="took 15 8">
+      <pre>
+        . . . . . . .
+        . X . . . . .
+        X O 1 . . . .
+        X 2 4 5 . . .
+        . 3 6 8 9 . .
+        . . 7 10 12 13 .
+        . . . 11 14 15 .
+      </pre>
+      <figcaption>The ladder. Black 1 puts the white stone in atari, and every time White runs Black ataris again from the other side. Black 15 takes all eight.</figcaption>
+    </figure>
+    <p>A ladder only works if nothing stands in its way. A stone of the running side on its path, a <em>ladder breaker</em>, lets the chain connect and escape. Then each atari has left a black stone that White can cut and capture. Read a ladder all the way to the edge before you start it.</p>
+    <figure class="go" data-edges="bl" data-check="libs 10 3">
+      <pre>
+        . . . . . . .
+        . X . . . . .
+        X O 1 . . . .
+        X 2 4 5 . . .
+        . 3 6 8 9 . .
+        . . 7 10 O . .
+        . . . . . . .
+      </pre>
+      <figcaption>The same ladder with a white stone in its path. White 10 joins it and has three liberties: the ladder has failed and Black's stones are full of cuts.</figcaption>
+    </figure>
+
+    <h3>The net</h3>
+    <p>Sometimes the best way to catch a stone is not to touch it. A loose surrounding move, a <em>net</em>, leaves every escape route covered: whichever way the stone runs, it runs into atari.</p>
+    <figure class="go" data-check="took 5 3">
+      <pre>
+        . . . . . . .
+        . . 5 . . . .
+        . X 4 1 . . .
+        . X O 2 3 . .
+        . . X X . . .
+        . . . . . . .
+      </pre>
+      <figcaption>Black 1 does not put the white stone in atari, but it cannot get out. White 2 and 4 push, and Black 3 and 5 block; Black 5 captures three.</figcaption>
+    </figure>
+
+    <h3>The snapback</h3>
+    <p>A stone played where it can be captured at once can still be a good move: when the capture leaves the capturer in atari, you take back more than you gave.</p>
+    <figure class="go" data-edges="bl" data-also="3=1" data-check="took 2 1; took 3 5">
+      <pre>
+        . . . . .
+        X X X . .
+        O O O X .
+        O 1 2 X .
+      </pre>
+      <figcaption>Black 1 throws in a stone. White 2 captures it, but now all five white stones have one liberty, where Black 1 stood. Black 3 plays there and captures them. This is not a ko: five stones are taken, not one.</figcaption>
+    </figure>
+
+    <h3>Capturing races</h3>
+    <p>When two chains are shut in next to each other and neither has eyes (see below), the one that runs out of liberties first is captured. Count the liberties of each: the side with more wins the race, and with equal numbers the side to move wins. Fill the liberties from the outside in, and do not waste moves on points that would take liberties from both chains.</p>
+    <figure class="go" data-edges="bl" data-check="libs x 3; libs o 3; took 5 3; gone o">
+      <pre>
+        . . . . . .
+        O O X X X .
+        2 x o 1 X .
+        4 x o 3 X .
+        . x o 5 X .
+      </pre>
+      <figcaption>The marked chains have three liberties each, and Black moves first. Black takes White's liberties one by one, White takes Black's, and Black 5 captures with a liberty to spare.</figcaption>
+    </figure>
+
+    <h3>Cutting and connecting</h3>
+    <p>Two of your chains that are not joined can be cut apart, and then each must look after itself. Two chains are much weaker than one. Join your stones when they are threatened, and look for the points where your opponent's stones can be cut. A diagonal step can be cut only if both of its empty points can be taken; a one-point jump along a line can be pushed through.</p>
+    <div class="pair">
+      <figure class="go" data-first="w" data-check="took 2 1">
+        <pre>
+          . . . . . .
+          . . X . . .
+          . X 1 X . .
+          . . 2 . . .
+          . . . . . .
+        </pre>
+        <figcaption>The <em>tiger’s mouth</em>: three stones around an empty point. A white stone played into it is in atari at once, and Black 2 takes it.</figcaption>
+      </figure>
+      <figure class="go">
+        <pre>
+          . . . . . .
+          . X X . . .
+          . X a . . .
+          . . . . . .
+          . . . . . .
+        </pre>
+        <figcaption>The <em>empty triangle</em>: three stones in an L with the fourth point A empty. It has fewer liberties than three stones should, and covers less ground. It is usually a poor shape.</figcaption>
+      </figure>
+    </div>
+
+    <h2 id="life">Life and death</h2>
+
+    <h3>Two eyes</h3>
+    <p>A group surrounded on the outside can still be safe for good. An <em>eye</em> is an empty point, or space, inside a group that the other side cannot fill without filling the group's last liberty. A group with two separate eyes can never be captured: White would have to play into both at once, and a stone played into either eye alone is suicide.</p>
+    <div class="pair">
+      <figure class="go" data-edges="bl" data-first="w" data-check="illegal a suicide; illegal b suicide">
+        <pre>
+          . . . . . . .
+          O O O O O O .
+          X X X X X O .
+          X a X b X O .
+        </pre>
+        <figcaption>Two eyes, A and B. White may play at neither: this black group lives.</figcaption>
+      </figure>
+      <figure class="go" data-edges="bl" data-first="w" data-check="took 1 7">
+        <pre>
+          . . . . . .
+          O O O O O .
+          X X X X O .
+          X 1 X X O .
+        </pre>
+        <figcaption>One eye only. Once its outside liberties are gone, White 1 captures the whole group.</figcaption>
+      </figure>
+    </div>
+
+    <h3>False eyes</h3>
+    <p>An eye is false when the stones around it are not all connected, so that the other side can force you to fill it to save some of them. Look at the diagonal points: in the middle of the board an eye with two of its four diagonals in enemy hands is false, and on the edge or in a corner one is enough.</p>
+    <figure class="go" data-edges="bl" data-first="w" data-check="took 3 8">
+      <pre>
+        . . . . . . .
+        O O O O O . .
+        X X X X O O .
+        X 3 X 2 X 1 .
+      </pre>
+      <figcaption>Black seems to have two eyes, but the one at 2 is false: White holds its diagonal. White 1 puts the lone stone beside it in atari, Black 2 must connect, and now the group has one eye. White 3 captures eight stones.</figcaption>
+    </figure>
+
+    <h3>Making life</h3>
+    <ul>
+      <li>A group needs room. Along the side it needs about six points of space to make two eyes; the corner is easier, the centre hardest.</li>
+      <li>The vital point of a space is usually its middle. If you play it first you split the space into two eyes; if your opponent plays it, the space can hold only one.</li>
+      <li>Three empty points in a row inside a group, or a bent three, have one vital point: whoever plays the middle decides whether the group lives.</li>
+      <li>A space of four points in a line, or bent into an L, is alive already: if one side takes one of its middle points, the other takes the other.</li>
+      <li>Do not wait until a group is surrounded to think about its eyes. A group with a way out to open ground can run instead.</li>
+    </ul>
+
+    <h3>Seki</h3>
+    <p>Sometimes two groups without two eyes share liberties in such a way that whoever plays inside first would put their own group in atari. Then neither side plays there, and both groups live. This is <em>seki</em>, mutual life. The shared points belong to nobody.</p>
+
+    <h2 id="strategy">Strategy</h2>
+
+    <h3>Corners, then sides, then the centre</h3>
+    <p>The edges of the board do half the work of surrounding for you. In a corner a few stones enclose as much as many stones would in the middle. That is why games begin in the corners, move along the sides, and reach the centre last.</p>
+    <figure class="go" data-edges="tblr">
+      <pre>
+        . . . . . . . . . . . . .
+        . . . . . . . . . . . . .
+        . . . . . . . . . . . . .
+        . . . . . . . . . . . . .
+        . . . . . . . . . . . . .
+        . . . . X X X . . . X X X
+        . . . X * * * X . X * * *
+        . . . X * * * X . X * * *
+        . . . X * * * X . X * * *
+        X X X . X X X . . . X X X
+        * * * X . . . . . . . . .
+        * * * X . . . . . . . . .
+        * * * X . . . . . . . . .
+      </pre>
+      <figcaption>Nine points each: 6 stones in the corner, 9 on the side, 12 in the centre.</figcaption>
+    </figure>
+
+    <h3>Where to start</h3>
+    <p>On 19×19 the first moves usually go on the third or fourth line from the edge, in the corners. The third line secures ground; the fourth reaches out for influence towards the centre, which pays later. Moves on the first and second lines early on gain too little; moves on the fifth line and above can be undermined from below.</p>
+    <figure class="go" data-edges="bl">
+      <pre>
+        . . . . . . .
+        . . . . . . .
+        . . . . . . .
+        . . b a . . .
+        . . c . . . .
+        . . . . . . .
+        . . . . . . .
+      </pre>
+      <figcaption>The usual corner points: A, the star point (4-4); B, 3-4, the most common; C, 3-3, which takes the corner at once but low.</figcaption>
+    </figure>
+    <p>After the corners, approach your opponent's corners, enclose your own, and extend along the sides. An extension from a wall should be wider the stronger the wall, but not so wide that your opponent can live between.</p>
+
+    <h3>Territory and influence</h3>
+    <p>A move can take points now (territory) or build strength facing the open board (influence, or <em>thickness</em>). Both are fine; what matters is the balance. Do not use thickness to build territory right next to it: use it to attack, driving your opponent's weak groups towards it. And do not play close to your opponent's thickness: your stones there will only be attacked.</p>
+
+    <h3>Weak groups</h3>
+    <ul>
+      <li>Look after your weak groups before your opponent attacks them, and attack theirs. A group running for its life gives nothing to its owner while the attacker builds on every move.</li>
+      <li>Do not try to kill everything. Attacking a group so that it lives small, while you gain walls and points around it, is usually worth more.</li>
+      <li>Two weak groups at once are usually one too many. Strengthen one, or give one up.</li>
+      <li>Give up stones that have done their work. Saving a few unimportant stones often costs more than they are worth.</li>
+    </ul>
+
+    <h3>Sente and gote</h3>
+    <p>A move your opponent must answer keeps the initiative: it is <em>sente</em>. A move that needs no answer, so that your opponent can play where they like, is <em>gote</em>. Play sente moves before gote moves of the same size, and remember that playing a sente move too early throws away a ko threat and a chance to choose its timing.</p>
+
+    <h3>The endgame</h3>
+    <p>When the borders are mostly settled, the game turns on how big each remaining move is. Count it: the points you gain plus the points you stop your opponent gaining. Play the biggest move first, unless a smaller one is sente. On a 19×19 board a few endgame mistakes easily decide a close game. Finally, fill the dame and make sure no border has a hole before you pass.</p>
+
+    <h3>Proverbs</h3>
+    <ul>
+      <li>Your opponent's key point is your key point.</li>
+      <li>If you have lost all four corners, you have lost the game.</li>
+      <li>Do not crawl along the second line: it gains a point a move while your opponent builds a wall above you.</li>
+      <li>Hane at the head of two stones.</li>
+      <li>Play away from thickness, yours and theirs.</li>
+      <li>If the local answer is small, play elsewhere (tenuki).</li>
+    </ul>
+
+    <h2 id="here">Learning here</h2>
+    <ul>
+      <li>Start on 9×9 against the computer at 20 or 18 kyu, then raise the rank by a step or two each time you win more than you lose. The computer plays as people of the rank you choose, mistakes and all.</li>
+      <li><strong>Explain last move</strong> tells you, during the game, what the last move cost, what a strong player would have chosen, and why: stones left to be taken, an area given away, or a stone in atari.</li>
+      <li><strong>Suggest a move</strong> marks the move a strong player would choose and says what it does: the stones it takes, saves from atari or puts in atari.</li>
+      <li><strong>Who is ahead</strong> shades each point in the colour it is likely to end up and gives the score. It is the quickest way to learn which groups are weak and how the board is likely to be counted.</li>
+      <li>After the game, <strong>Review game</strong> names every move from best to blunder by the points it gave away. Look at the blunders first: most are a group left to die or one let live.</li>
+      <li>Under <strong>Settings</strong>, letters and numbers around the board let you read point names such as C3, as books and records do, and move numbers on the stones help you follow a fight.</li>
+      <li>Two people can play at one screen: choose Two players in <strong>New game</strong>.</li>
+    </ul>
+
+    <h2 id="words">Words go players use</h2>
+    <dl>
+      <dt>Atari</dt><dd>A stone or chain with one liberty left, about to be captured.</dd>
+      <dt>Dame</dt><dd>Empty points that belong to nobody at the end.</dd>
+      <dt>Eye</dt><dd>An empty space inside a group that the other side cannot fill.</dd>
+      <dt>Gote</dt><dd>A move that ends a sequence and gives the other side the next move elsewhere.</dd>
+      <dt>Hane</dt><dd>A move that bends round the head of the opponent's stones, diagonal to one's own.</dd>
+      <dt>Joseki</dt><dd>A sequence of corner moves that is fair to both sides, learnt as a pattern.</dd>
+      <dt>Komi</dt><dd>Points given to White for moving second.</dd>
+      <dt>Kyu and dan</dt><dd>Ranks. A beginner is around 25 or 30 kyu; kyu ranks count down to 1 kyu, and then dan ranks count up from 1 dan.</dd>
+      <dt>Liberty</dt><dd>An empty point next to a stone along a line.</dd>
+      <dt>Ko</dt><dd>A shape where one stone could be taken back and forth; a move elsewhere must come between.</dd>
+      <dt>Ladder, net, snapback</dt><dd>Ways to capture, explained under <a href="#tactics">Tactics</a>.</dd>
+      <dt>Seki</dt><dd>Mutual life: two groups that live because neither side can safely play their shared liberties.</dd>
+      <dt>Sente</dt><dd>A move the opponent must answer, so that you keep the initiative.</dd>
+      <dt>Tenuki</dt><dd>To leave a local fight and play elsewhere.</dd>
+    </dl>
+
+    <p class="back"><a href="./">Back to the board</a></p>
+
+    <script>
+      // Each diagram is a grid of points in its <pre>, drawn here as a picture of a board.
+      // . empty  + star point  X O stones  x o marked stones  * marked point  a–h lettered point  1, 2… moves, the first by Black unless data-first="w"
+      // data-edges says which sides are the board's edge (t b l r); the others run on.
+      const SVG = 'http://www.w3.org/2000/svg'
+      const C = 30
+      const el = (name, attrs, parent) => {
+        const e = document.createElementNS(SVG, name)
+        for (const k in attrs) e.setAttribute(k, attrs[k])
+        parent.appendChild(e)
+        return e
+      }
+      for (const fig of document.querySelectorAll('figure.go')) {
+        const rows = fig.querySelector('pre').textContent.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(/\s+/))
+        const w = rows[0].length
+        const h = rows.length
+        const edges = fig.dataset.edges || ''
+        const first = fig.dataset.first || 'b'
+        const pad = C * 0.75
+        const W = (w - 1) * C + 2 * pad
+        const H = (h - 1) * C + 2 * pad
+        const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': fig.querySelector('figcaption')?.textContent || 'A go diagram' }, fig)
+        svg.style.maxWidth = `${Math.min(W * 1.15, 460)}px`
+        fig.insertBefore(svg, fig.querySelector('figcaption'))
+        const X = (i) => pad + i * C
+        const Y = (j) => pad + j * C
+        el('rect', { x: 0, y: 0, width: W, height: H, rx: 6, fill: '#e2b56c' }, svg)
+        const run = pad * 0.85
+        for (let j = 0; j < h; j++) {
+          const x0 = edges.includes('l') ? X(0) : X(0) - run
+          const x1 = edges.includes('r') ? X(w - 1) : X(w - 1) + run
+          const edge = (j === 0 && edges.includes('t')) || (j === h - 1 && edges.includes('b'))
+          el('line', { x1: x0, y1: Y(j), x2: x1, y2: Y(j), stroke: '#3b2814', 'stroke-width': edge ? 2 : 1 }, svg)
+        }
+        for (let i = 0; i < w; i++) {
+          const y0 = edges.includes('t') ? Y(0) : Y(0) - run
+          const y1 = edges.includes('b') ? Y(h - 1) : Y(h - 1) + run
+          const edge = (i === 0 && edges.includes('l')) || (i === w - 1 && edges.includes('r'))
+          el('line', { x1: X(i), y1: y0, x2: X(i), y2: y1, stroke: '#3b2814', 'stroke-width': edge ? 2 : 1 }, svg)
+        }
+        rows.forEach((row, j) =>
+          row.forEach((t, i) => {
+            const cx = X(i)
+            const cy = Y(j)
+            const n = /^\d+$/.test(t) ? Number(t) : 0
+            const colour = n ? ((n % 2 === 1) === (first === 'b') ? 'b' : 'w') : t === 'X' || t === 'x' ? 'b' : t === 'O' || t === 'o' ? 'w' : null
+            if (t === '+') el('circle', { cx, cy, r: 3, fill: '#3b2814' }, svg)
+            if (t === '*') el('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, fill: '#9c2a1c' }, svg)
+            if (/^[a-h]$/.test(t)) {
+              el('circle', { cx, cy, r: 9, fill: '#e2b56c' }, svg)
+              el('text', { x: cx, y: cy + 5.5, 'text-anchor': 'middle', 'font-size': 16, 'font-family': 'Georgia, serif', 'font-style': 'italic', fill: '#2a1a0c' }, svg).textContent = t.toUpperCase()
+            }
+            if (!colour) return
+            el('circle', { cx: cx + 1, cy: cy + 1.5, r: C * 0.47, fill: 'rgba(40, 22, 6, 0.35)' }, svg)
+            el('circle', { cx, cy, r: C * 0.47, fill: colour === 'b' ? 'url(#black)' : 'url(#white)', stroke: colour === 'w' ? '#8a7b66' : 'none', 'stroke-width': 0.6 }, svg)
+            const ink = colour === 'b' ? '#f4ecd8' : '#17100c'
+            if (n) el('text', { x: cx, y: cy + 5, 'text-anchor': 'middle', 'font-size': n > 9 ? 13 : 15, 'font-family': 'Segoe UI, system-ui, sans-serif', 'font-weight': 600, fill: ink }, svg).textContent = String(n)
+            if (t === 'x' || t === 'o') el('path', { d: `M${cx} ${cy - 7}L${cx + 6.5} ${cy + 4.5}L${cx - 6.5} ${cy + 4.5}Z`, fill: 'none', stroke: colour === 'b' ? '#f4ecd8' : '#9c2a1c', 'stroke-width': 2 }, svg)
+          }),
+        )
+        const defs = el('defs', {}, svg)
+        svg.insertBefore(defs, svg.firstChild)
+        const g1 = el('radialGradient', { id: 'black', cx: '0.35', cy: '0.3', r: '0.8' }, defs)
+        el('stop', { offset: '0', 'stop-color': '#5a5a5e' }, g1)
+        el('stop', { offset: '0.45', 'stop-color': '#18181a' }, g1)
+        el('stop', { offset: '1', 'stop-color': '#050506' }, g1)
+        const g2 = el('radialGradient', { id: 'white', cx: '0.35', cy: '0.3', r: '0.85' }, defs)
+        el('stop', { offset: '0', 'stop-color': '#ffffff' }, g2)
+        el('stop', { offset: '0.6', 'stop-color': '#f1ece0' }, g2)
+        el('stop', { offset: '1', 'stop-color': '#c9c0ae' }, g2)
+      }
+    </script>
+  </body>
+</html>

@@ -598,6 +598,13 @@ summary {
 a {
   color: var(--brass);
 }
+/* the guide opens in a tab of its own, so the game stays as it is */
+#go-guide {
+  display: block;
+  text-align: center;
+  font-size: 14px;
+  padding: 4px 0;
+}
 #promotion {
   width: auto;
   padding: 14px;
