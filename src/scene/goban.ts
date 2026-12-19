@@ -7,6 +7,7 @@
  * Each lies a little off the point and turned its own way, as stones put down by hand do.
  */
 import {
+  type Camera,
   CanvasTexture,
   Color,
   DataTexture,
@@ -714,6 +715,16 @@ export class Goban {
     const i = p % n
     const j = Math.floor(p / n)
     return [(i - (n - 1) / 2) * ACROSS, ((n - 1) / 2 - j) * ALONG]
+  }
+  /** Where the top of a stone on `p` is on the page, a stone's width to the right as the camera sees it, or null behind the camera. */
+  onPage(p: number, where: { stage: { camera: Camera; renderer: { domElement: HTMLCanvasElement } } }): { x: number; y: number } | null {
+    const [x, z] = this.centre(p)
+    const { camera, renderer } = where.stage
+    const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(STONE.b.d / 2)
+    const v = this.group.localToWorld(new Vector3(x, STONE.b.h, z)).add(right).project(camera)
+    if (v.z > 1) return null
+    const r = renderer.domElement.getBoundingClientRect()
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }
   }
   /** The point nearest where a ray meets the board, within half a space, or null. */
   pointAt(ray: Ray): number | null {

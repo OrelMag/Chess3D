@@ -19,7 +19,7 @@ import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, typ
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
 import { copyGame, isThinking, lookAhead, THINKING } from './gosearch'
-import { explainLast, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
+import { explainLast, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, wakeSound } from './sound'
@@ -188,6 +188,12 @@ let goReviewOf: { g: Go; at: number; review: GoReview } | null =
 let goReviewing: AbortController | null = null
 /** the moves on the board while the player goes over a reviewed game, or null for the game as it stands */
 let goViewed: number | null = null
+/** the better move a review found is on the board in place of the one played */
+let goImproving = false
+/** a game the computer plays against itself, sped up */
+let goHurried = false
+/** whether the board shows an earlier position than the game's, or a better move in place of one played */
+const goLooking = (g: Go) => (goViewed !== null && goViewed < g.moves.length) || (goImproving && !!goReview())
 /** the review of the game on the table, while it still stands as it was reviewed */
 const goReview = () => (goReviewOf && go === goReviewOf.g && go.result && go.moves.length === goReviewOf.at ? goReviewOf.review : null)
 const keepGo = () => go && write('staunton.go', { ...go.save(), review: goReview() ?? undefined })
@@ -204,7 +210,7 @@ const computerToPlay = (g: Go) => !!rankFor(g, g.turn) && !g.counting && !g.resu
 let goPaused = false
 const stones: Stones = {
   touch: (p) => {
-    if (!go || posing || go.result) return null
+    if (!go || posing || go.result || goLooking(go)) return null
     if (go.counting) return go.board[p] ? 'mark' : null
     // the computer's turn is not the player's, unless it failed and a tap asks it again
     if (computerToPlay(go)) return goFailed === go ? 'mark' : null
@@ -218,15 +224,37 @@ const stones: Stones = {
     }
     // after a failure, a tap asks the computer again
     if (computerToPlay(go)) return void goReply()
-    const why = go.why(p)
-    if (why === 'ko') return say('That would take the ko straight back. Play elsewhere first.')
-    if (why === 'suicide') return say('A stone there would have no liberties.')
-    if (why) return
-    go.play(p)
-    say(null)
-    showGo(true)
-    goReply()
+    playStone(p)
   },
+}
+/** Plays the player's stone, clicked or typed; says why when the rules refuse it, and whether it was played. */
+function playStone(p: number): boolean {
+  const g = go
+  if (!g || g.counting || g.result || goLooking(g) || computerToPlay(g)) return false
+  const why = g.why(p)
+  if (why === 'ko') say('That would take the ko straight back. Play elsewhere first.')
+  if (why === 'suicide') say('A stone there would have no liberties.')
+  if (why) return false
+  g.play(p)
+  say(null)
+  showGo(true)
+  goTurnBoard()
+  goReply()
+  return true
+}
+/** Two people share the screen: the board turns to the one who is to move, once the last move has been seen. */
+function goTurnBoard() {
+  clearTimeout(turner)
+  const g = go
+  if (!g || g.settings.computer || !prefs.turning) return
+  turner = window.setTimeout(() => {
+    // the side whose stones are at the near edge: Black's sits where White's does at chess
+    const want: Color = g.turn === 'b' ? 'w' : 'b'
+    if (go !== g || g.result || g.counting || goLooking(g) || posing || side === want) return
+    side = want
+    showGo(false)
+    lookFrom(above)
+  }, 650)
 }
 
 // ---- the computer at go -------------------------------------------------------------
@@ -338,12 +366,71 @@ async function startGoReview() {
     if (go === g) showGo(false)
   }
 }
-/** Shows the position after this many moves of a reviewed game, and what the last of them cost. */
+/** Shows the position after this many moves, at any time; in a reviewed game, with what the last of them cost. */
 function goLook(at: number) {
   const g = go
-  if (!g || !goReview()) return
-  goViewed = Math.max(0, Math.min(g.moves.length, at))
+  if (!g) return
+  const to = Math.max(0, Math.min(g.moves.length, at))
+  // at the end, the game as it stands; a reviewed game keeps counting, so that its last move is still explained
+  goViewed = to === g.moves.length && !goReview() ? null : to
+  goImproving = false
   showGo(true)
+}
+/** The game as it would stand with the better move the review found in place of move `at`, or null. */
+function betterAt(g: Go, review: GoReview, at: number): Go | null {
+  const better = review.moves[at - 1]?.better
+  if (!better) return null
+  const b = Go.restore({ settings: g.settings, moves: g.moves.slice(0, at - 1), dead: [], counting: false, result: null })
+  return b.play(better) ? b : null
+}
+/** Takes the game back to the position on show, and plays on from there: a new line, or the better move. */
+function goPlayOn() {
+  const g = go
+  const review = goReview()
+  if (!g || !goLooking(g)) return
+  const at = goViewed ?? g.moves.length
+  const better = goImproving && review ? review.moves[at - 1]?.better : null
+  const to = better ? at - 1 : at
+  // a finished game comes back into play first, then its moves go one by one
+  while (g.result || g.counting || g.moves.length > to) if (!g.undo()) break
+  if (better) g.play(better)
+  goViewed = null
+  goImproving = false
+  goThinking = null
+  if (watching(g)) goPaused = true
+  say(null)
+  showGo(true)
+  goTurnBoard()
+  goReply()
+}
+/** The moves a review faults, of the player's own side when one person plays the computer: their number from 1. */
+function goLessons(g: Go, review: GoReview): number[] {
+  const own = !watching(g) && g.settings.computer ? (rankFor(g, 'b') ? 'w' : 'b') : null
+  return review.moves.flatMap((m, i) => (isGoFault(m.label) && (!own || m.colour === own) ? [i + 1] : []))
+}
+/** the rank a move is measured against: the mover's own when the computer played it, else the rank played against */
+const levelOf = (g: Go, c: Stone) => rankFor(g, c) ?? rankFor(g, otherStone(c))
+/** for each reviewed game, the share of players of the level who would play each move, once asked */
+const goShares = new WeakMap<GoReview, Map<number, number>>()
+let goSharing: { review: GoReview; i: number } | null = null
+/** Asks how many players of the mover's level would play move `i` of a reviewed game, as Maia does at chess. */
+async function askShare(g: Go, review: GoReview, i: number) {
+  const rank = levelOf(g, g.colourOf(i))
+  const known = goShares.get(review) ?? new Map<number, number>()
+  goShares.set(review, known)
+  if (!rank || known.has(i) || (goSharing?.review === review && goSharing.i === i)) return
+  const mark = (goSharing = { review, i })
+  try {
+    const before = Go.restore({ settings: g.settings, moves: g.moves.slice(0, i), dead: [], counting: false, result: null })
+    const r = await goPlayer.think(before, rank)
+    const move = g.moves[i] === 'pass' ? 'pass' : before.parse(g.moves[i])
+    known.set(i, r.moves.find((m) => m.move === move)?.p ?? 0)
+  } catch {
+    // the sentence is whole without it
+  } finally {
+    if (goSharing === mark) goSharing = null
+    if (go === g && goReview() === review) showGo(false)
+  }
 }
 const computerName = (rank: string) => `Computer, ${rankName(rank)}`
 /** Lets the computer play, when it is its turn. */
@@ -365,7 +452,7 @@ async function goReply() {
     if (goPlayer.state === 'ready') say(null)
     // a moment's thought, as a person takes; longer when both sides are the computer's, to be followed
     // (no need when it is about to read ahead for seconds)
-    const wait = seconds ? 0 : (watching(g) ? 900 + Math.random() * 900 : 400 + Math.random() * 800) - (performance.now() - began)
+    const wait = seconds ? 0 : (watching(g) ? (goHurried ? 150 + Math.random() * 150 : 900 + Math.random() * 900) : 400 + Math.random() * 800) - (performance.now() - began)
     if (wait > 0) await new Promise((done) => setTimeout(done, wait))
     if (!still()) return
     // people resign a game that is lost beyond doubt, once it is well under way
@@ -447,6 +534,7 @@ function enterGo(g: Go, animate = true) {
   // the player's colour sits at the near edge: Black where White sits at chess
   side = rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w'
   goPaused = false
+  goImproving = false
   goEstimateOn = false
   say(null)
   if (animate) lookFrom(false)
@@ -456,6 +544,7 @@ function enterGo(g: Go, animate = true) {
     table.stage.view(side, 'seat', 0, false)
   }
   showGo(false)
+  goTurnBoard()
   goReply()
 }
 /** The go board's wood and the stones' material, as chosen in Settings. */
@@ -482,9 +571,15 @@ function showGo(animate: boolean) {
   if (!g) return
   const score = g.counting ? g.score() : null
   const review = goReview()
-  if (!review) goViewed = null
-  // going over a reviewed game, an earlier position: as it stood, nothing marked dead and nothing counted
-  const past = goViewed !== null && goViewed < g.moves.length ? g.positionAt(goViewed) : null
+  if (!review) goImproving = false
+  if (goViewed !== null && goViewed >= g.moves.length && !review) goViewed = null
+  const at = goViewed ?? g.moves.length
+  // the better move a review found, played in place of the one on show
+  const better = goImproving && review ? betterAt(g, review, at) : null
+  if (!better) goImproving = false
+  // an earlier position: as it stood, nothing marked dead and nothing counted
+  const past = better ?? (goViewed !== null && goViewed < g.moves.length ? g.positionAt(goViewed) : null)
+  const looking = !!past
   const key = movesKey(g)
   // in play, Who is ahead shows the network's guess the way the count shows the real thing
   const estimable = goEstimateOn && !g.counting && !g.result && !past
@@ -503,7 +598,8 @@ function showGo(animate: boolean) {
     prefs.lastMove || goViewed !== null,
   )
   const onBoard = past?.board ?? g.board
-  table.goban.showNumbers(prefs.goNumbers ? moveNumbers(g, past ? goViewed! : g.moves.length, onBoard) : null, nearStone() === 'w')
+  table.goban.showNumbers(prefs.goNumbers ? (better ? moveNumbers(better, better.moves.length, better.board) : moveNumbers(g, past ? goViewed! : g.moves.length, onBoard)) : null, nearStone() === 'w')
+  $('app').classList.toggle('past', looking)
   // the bowls stand elsewhere when the screen is turned upright
   if (table.setBowls() && !posing) lookFrom(above)
   table.stage.disturb()
@@ -513,7 +609,7 @@ function showGo(animate: boolean) {
     const r = g.result
     if (r) return r.winner !== c ? '' : r.reason === 'resignation' ? 'Wins by resignation' : `Wins by ${points(r.margin!)}`
     if (score) return points(score[c].total)
-    return g.turn === c ? 'To play' : ''
+    return g.turn === c && !looking ? 'To play' : ''
   }
   const named = (c: Stone) => (g.settings.names?.[c] ? `${STONE_NAME[c]}: ${g.settings.names[c]}` : STONE_NAME[c])
   $('you-name').textContent = named(near)
@@ -523,7 +619,12 @@ function showGo(animate: boolean) {
   $('you-clock').hidden = $('rival-clock').hidden = true
   const r = g.result
   const passed = g.moves.at(-1) === 'pass'
-  $('go-summary').textContent = r
+  const shownMove = g.moves[at - 1]
+  $('go-summary').textContent = looking
+    ? better
+      ? `Move ${at} as strong players would play it: ${STONE_NAME[g.colourOf(at - 1)]} ${better.moves.at(-1)}.`
+      : `Move ${at} of ${g.moves.length}${shownMove ? `: ${STONE_NAME[g.colourOf(at - 1)]} ${shownMove === 'pass' ? 'passes' : shownMove}` : ', the start'}. The game waits at move ${g.moves.length}.`
+    : r
     ? r.reason === 'resignation'
       ? `${STONE_NAME[r.winner === 'b' ? 'w' : 'b']} resigned. ${STONE_NAME[r.winner]} wins.`
       : `${STONE_NAME[r.winner]} wins by ${points(r.margin!)}.`
@@ -555,9 +656,20 @@ function showGo(animate: boolean) {
   const watched = watching(g)
   // in a game the computer plays against itself, nobody passes or resigns for it
   button('go-pass').hidden = button('go-resign').hidden = watched
-  button('go-pass').disabled = g.counting || !!r
-  button('go-back').disabled = !g.moves.length && !r
-  button('go-resign').disabled = g.counting || !!r
+  // looking back, the game waits: Play on from here, or » to come back to it
+  button('go-pass').disabled = g.counting || !!r || looking
+  button('go-back').disabled = (!g.moves.length && !r) || looking
+  button('go-resign').disabled = g.counting || !!r || looking
+  $('go-typed').hidden = watched || g.counting || !!r
+  $<HTMLInputElement>('go-typed-move').disabled = looking || computerToPlay(g)
+  $('go-steps').hidden = !g.moves.length
+  button('go-first').disabled = button('go-prev').disabled = at === 0
+  button('go-next').disabled = button('go-latest').disabled = !looking && at >= g.moves.length
+  button('go-play-on').hidden = !looking
+  button('go-play-on').textContent = better ? 'Play on with the better move' : 'Play on from here'
+  button('go-pace').hidden = !watched
+  button('go-pace').disabled = g.counting || !!r
+  button('go-pace').setAttribute('aria-pressed', String(goHurried))
   button('go-pause').hidden = !watched
   button('go-pause').disabled = g.counting || !!r
   button('go-pause').textContent = goPaused ? 'Play on' : 'Pause'
@@ -565,7 +677,7 @@ function showGo(animate: boolean) {
   // an explanation belongs to the move it was asked about, and goes when another is played or it is taken back
   const explaining = goExplaining?.g === g && goExplaining.key === key
   const explained = goExplained?.g === g && goExplained.key === key ? goExplained.m : null
-  $('go-explaining').hidden = !!review || !!r
+  $('go-explaining').hidden = !!review || !!r || looking
   button('go-explain').hidden = !g.moves.length
   button('go-explain').disabled = explaining || !!explained
   if (!explaining || goPlayer.state !== 'loading') button('go-explain').textContent = explaining ? 'Thinking…' : 'Explain last move'
@@ -600,12 +712,19 @@ function showGo(animate: boolean) {
   if (!goReviewing) button('go-review-start').textContent = 'Review game'
   $('go-review').hidden = !review
   if (review) {
-    const at = goViewed ?? g.moves.length
-    button('go-prev').disabled = at === 0
-    button('go-next').disabled = at === g.moves.length
     const m = review.moves[at - 1]
+    const fault = m && isGoFault(m.label) && m.better ? m : null
+    button('go-better').hidden = !fault
+    button('go-better').textContent = goImproving ? 'Show played' : 'Show better'
+    button('go-better').setAttribute('aria-pressed', String(goImproving))
+    button('go-next-fault').hidden = !goLessons(g, review).length
+    // how many of the mover's level would have played a mistake too, asked once the mistake is on show
+    const rank = fault && levelOf(g, m.colour)
+    const share = fault ? goShares.get(review)?.get(at - 1) : undefined
+    if (rank && share === undefined) void askShare(g, review, at - 1)
+    const others = rank && share !== undefined ? ` ${share < 0.01 ? `Hardly any ${rankName(rank)} player plays it.` : `About ${Math.round(share * 100)}% of ${rankName(rank)} players play it too.`}` : ''
     $('go-why').replaceChildren(
-      ...(m ? [Object.assign(document.createElement('strong'), { textContent: goMoveName(review, at - 1) }), ' ', icon(m.label), ` ${NAME[m.label]}. ${m.why}`] : ['The start of the game. ▶ steps through it, move by move.']),
+      ...(m ? [Object.assign(document.createElement('strong'), { textContent: goMoveName(review, at - 1) }), ' ', icon(m.label), ` ${NAME[m.label]}. ${m.why}${others}`] : ['The start of the game. › steps through it, move by move.']),
     )
   }
   keepGo()
@@ -643,6 +762,7 @@ function showGoMoves(g: Go, review: GoReview | null) {
   const list = $('go-moves')
   list.hidden = !prefs.goMoves
   if (!prefs.goMoves) return
+  // while looking back the move on show is marked, and at the end the last one
   const at = goViewed ?? g.moves.length
   list.replaceChildren()
   for (let i = 0; i < g.moves.length; i += 2) {
@@ -651,18 +771,14 @@ function showGoMoves(g: Go, review: GoReview | null) {
     for (const ply of [i + 1, i + 2]) {
       const move = g.moves[ply - 1]
       if (!move) continue
-      // only a reviewed game can be gone back through; during play the list is to be read
-      const b = document.createElement(review ? 'button' : 'span')
+      const b = Object.assign(document.createElement('button'), { tabIndex: -1 })
       const colour = g.colourOf(ply - 1)
       b.append(Object.assign(document.createElement('i'), { className: `stone ${colour}`, title: STONE_NAME[colour] }), move === 'pass' ? 'pass' : move)
-      if (review) {
-        ;(b as HTMLButtonElement).tabIndex = -1
-        b.dataset.ply = String(ply)
-        const label = review.moves[ply - 1]?.label
-        if (label) {
-          b.title = NAME[label]
-          b.append(icon(label))
-        }
+      b.dataset.ply = String(ply)
+      const label = review?.moves[ply - 1]?.label
+      if (label) {
+        b.title = NAME[label]
+        b.append(icon(label))
       }
       if (ply === at) {
         b.classList.add('now')
@@ -1500,6 +1616,7 @@ function openNewGame() {
   $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
   for (const [name, value] of [['go-who', prefs.goWho], ['go-colour', prefs.goColour], ['go-think', prefs.goThink]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
+  $<HTMLInputElement>('go-turning').checked = prefs.turning
   goRank.rank = prefs.goRank
   goRankW.rank = prefs.goRankW
   showMode()
@@ -1515,10 +1632,13 @@ dialog('new-game').addEventListener('close', () => {
   openPanel(false)
   if (chosen('game') === 'go') {
     const vsComputer = chosen('go-who') === 'computer'
+    if (!vsComputer) prefs.turning = $<HTMLInputElement>('go-turning').checked
     Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: goRank.rank, goRankW: goRankW.rank, goThink: chosen('go-think') })
     savePrefs()
     // the ranks the computer plays each side at: the side the player does not take, or both when the player watches
-    const you = chosen('go-colour')
+    // Either: a colour drawn at random, as players nigiri for it
+    const picked = chosen('go-colour')
+    const you = picked === 'random' ? (Math.random() < 0.5 ? 'b' : 'w') : picked
     const ranks: { b?: string; w?: string } = !vsComputer ? {} : you === 'none' ? { b: goRank.rank, w: goRankW.rank } : { [otherStone(you as Stone)]: goRank.rank }
     const think = isThinking(prefs.goThink) && prefs.goThink !== 'instinct' ? { think: prefs.goThink } : {}
     const computer = vsComputer ? { computer: ranks, ...think } : {}
@@ -1645,10 +1765,27 @@ button('analysis-open').onclick = () => {
   drawReport(dialog('analysis'), { review, history: game.history, first: game.first, number: game.opening().moveNumber(), names, pick })
   dialog('analysis').showModal()
 }
+/** The sign of the reviewed move on show, beside its stone, as at chess. */
+function placeGoBadge(badge: HTMLElement, busy: boolean) {
+  const g = go!
+  const review = goReview()
+  const at = goViewed ?? g.moves.length
+  const m = review && !goImproving && !posing ? review.moves[at - 1] : undefined
+  const p = m && m.move !== 'pass' ? g.parse(m.move) : null
+  const spot = p !== null && !busy ? table.goban.onPage(p, table) : null
+  badge.hidden = !spot
+  if (!spot || !m) return
+  if (badge.dataset.label !== m.label) {
+    badge.replaceChildren(icon(m.label))
+    badge.dataset.label = m.label
+  }
+  const place = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px)`
+  if (badge.style.transform !== place) badge.style.transform = place
+}
 /** The sign of the move on show, beside the man that made it, while the camera and the men keep still. */
 function placeBadge(busy: boolean) {
   const badge = $('badge')
-  if (go) return void (badge.hidden = true)
+  if (go) return placeGoBadge(badge, busy)
   const ply = shown()
   const label = posing || improving || !review ? undefined : labelAt(ply)
   const move = label && game.history[ply - 1]
@@ -1669,7 +1806,7 @@ button('next-fault').onclick = () => {
   look((all.find((f) => f.ply > shown()) ?? all[0]).ply)
 }
 addEventListener('keydown', (e) => {
-  if (go && goReview() && !posing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]') && !(e.target as HTMLElement).closest?.('input, select, textarea')) {
+  if (go && go.moves.length && !posing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]') && !(e.target as HTMLElement).closest?.('input, select, textarea')) {
     const at = goViewed ?? go.moves.length
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: go.moves.length }[e.key]
     if (to === undefined) return
@@ -1991,8 +2128,43 @@ $('go-moves').onclick = (e) => {
   const ply = (e.target as HTMLElement).closest('button')?.dataset.ply
   if (ply) goLook(Number(ply))
 }
+button('go-first').onclick = () => goLook(0)
 button('go-prev').onclick = () => goLook((goViewed ?? go?.moves.length ?? 0) - 1)
-button('go-next').onclick = () => goLook((goViewed ?? go?.moves.length ?? 0) + 1)
+button('go-next').onclick = () => goLook((goViewed ?? go?.moves.length ?? 0) + (goImproving ? 0 : 1))
+button('go-latest').onclick = () => goLook(go?.moves.length ?? 0)
+button('go-play-on').onclick = goPlayOn
+button('go-better').onclick = () => {
+  goImproving = !goImproving
+  showGo(true)
+}
+button('go-next-fault').onclick = () => {
+  const g = go
+  const review = goReview()
+  if (!g || !review) return
+  const all = goLessons(g, review)
+  const at = goViewed ?? g.moves.length
+  // from the end of the game it starts again with the first one
+  goLook(all.find((i) => i > at) ?? all[0])
+}
+button('go-pace').onclick = () => {
+  goHurried = !goHurried
+  if (go) showGo(false)
+}
+$('go-typed').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const input = $<HTMLInputElement>('go-typed-move')
+  const g = go
+  const text = input.value.trim()
+  if (!g || !text) return
+  const p = /^pass$/i.test(text) ? 'pass' : g.parse(text)
+  const before = g.moves.length
+  if (p === 'pass') button('go-pass').click()
+  else if (p !== null) playStone(p)
+  const ok = g.moves.length > before
+  if (p === null) say(`There is no point ${text.toUpperCase()} on a board of ${g.size} lines.`)
+  input.classList.toggle('wrong', !ok)
+  if (ok) input.value = ''
+})
 button('go-analysis').onclick = () => {
   const g = go
   const review = goReview()
@@ -2015,6 +2187,7 @@ button('go-pass').onclick = () => {
   g.play('pass')
   say(g.counting ? null : `${STONE_NAME[who]} passes.`)
   showGo(false)
+  goTurnBoard()
   if (!g.counting) return void goReply()
   if (g.settings.computer) void markDead(g)
   else openPanel(true)
@@ -2034,6 +2207,7 @@ button('go-back').onclick = () => {
   else while (computerToPlay(go) && go.moves.length) go.undo()
   say(null)
   showGo(false)
+  goTurnBoard()
   goReply()
 }
 button('go-resign').onclick = () => {

@@ -80,13 +80,25 @@
             <tbody></tbody>
           </table>
         </div>
-        <ol id="go-moves" class="go-only" aria-label="Moves"></ol>
+        <ol id="go-moves" class="go-only" aria-label="Moves. Arrow keys step through the game." tabindex="0"></ol>
+        <div id="go-steps" class="tools go-only">
+          <button id="go-first" aria-label="Start of the game">«</button>
+          <button id="go-prev" aria-label="Back one move">‹</button>
+          <button id="go-next" aria-label="Forward one move">›</button>
+          <button id="go-latest" aria-label="Latest position">»</button>
+        </div>
+        <button id="go-play-on" class="go-only" hidden>Play on from here</button>
         <div id="go-play" class="tools go-only">
           <button id="go-pass">Pass</button>
           <button id="go-back">Take back</button>
           <button id="go-resign">Resign</button>
           <button id="go-pause" hidden>Pause</button>
+          <button id="go-pace" aria-pressed="false" hidden>Faster</button>
         </div>
+        <form id="go-typed" class="go-only">
+          <label for="go-typed-move">Type a move</label>
+          <input id="go-typed-move" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="D4" />
+        </form>
         <div id="go-counting" class="tools go-only" hidden>
           <button id="go-resume">Resume play</button>
           <button id="go-done" class="primary">Done</button>
@@ -108,8 +120,8 @@
         <div id="go-review" class="go-only" hidden>
           <p id="go-why" role="status"></p>
           <div class="tools">
-            <button id="go-prev" aria-label="Move before">◀</button>
-            <button id="go-next" aria-label="Move after">▶</button>
+            <button id="go-better" aria-pressed="false" hidden>Show better</button>
+            <button id="go-next-fault" hidden>Next mistake</button>
             <button id="go-analysis">Analysis</button>
           </div>
         </div>
@@ -193,11 +205,13 @@
             <label><input type="radio" name="go-who" value="computer" checked /><span>Play the computer</span></label>
             <label><input type="radio" name="go-who" value="people" /><span>Two players</span></label>
           </fieldset>
+          <label id="go-turning-choice" class="check"><input id="go-turning" type="checkbox" /><span>Turn the board to whoever is to move</span></label>
           <div id="go-computer">
             <fieldset id="go-colours">
               <legend>You play</legend>
               <label><input type="radio" name="go-colour" value="b" checked /><span>Black</span></label>
               <label><input type="radio" name="go-colour" value="w" /><span>White</span></label>
+              <label><input type="radio" name="go-colour" value="random" /><span>Either</span></label>
               <label><input type="radio" name="go-colour" value="none" /><span>Watch</span></label>
             </fieldset>
             <label class="rank" for="go-rank"><span id="go-rank-label">Opponent’s rank</span> <output id="go-rank-name"></output></label>

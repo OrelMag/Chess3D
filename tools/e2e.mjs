@@ -301,6 +301,15 @@ for (const name of ['E5', 'D5', 'E5', 'C3']) {
 // the second E5 met a stone, and was no move
 assert.equal(await moves(), 'E5 D5 C3')
 step('go: click to place a stone')
+// looking back: the board shows move 2, a click plays nothing, and End comes back to the game
+await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(300)
+assert.match(await p.textContent('#go-summary'), /^Move 2 of 3/)
+assert.equal(await p.isVisible('#go-play-on'), true)
+await p.mouse.click(...(await point('G7'))); await p.waitForTimeout(250)
+assert.equal(await moves(), 'E5 D5 C3')
+await p.keyboard.press('End'); await p.waitForTimeout(300)
+assert.equal(await p.isVisible('#go-play-on'), false)
+step('go: looking back, the game waits')
 await p.click('#go-pass'); await p.click('#go-pass')
 assert.equal(await p.isVisible('#go-count'), true)
 await p.click('#go-done')

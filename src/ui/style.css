@@ -246,14 +246,16 @@ body {
   margin: 0 0 8px;
   overflow-wrap: anywhere;
 }
-#typed {
+#typed,
+#go-typed {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   color: var(--soft);
 }
-#typed input {
+#typed input,
+#go-typed input {
   width: 92px;
 }
 input:not([type='range'], [type='radio'], [type='checkbox']) {
@@ -294,7 +296,8 @@ textarea {
 .finished form > :is(.modes, section, #sides, #turning-choice, #clock-choice) {
   display: none;
 }
-#typed input.wrong {
+#typed input.wrong,
+#go-typed input.wrong {
   border-color: #d4634a;
 }
 
@@ -668,7 +671,7 @@ a {
     left: max(16px, env(safe-area-inset-left));
     width: auto;
   }
-  .past #panel > :not(#steps, #play-on, #evaluation, #advice, #reviewing) {
+  .past #panel > :not(#steps, #play-on, #evaluation, #advice, #reviewing, #go-steps, #go-play-on, #go-review) {
     display: none;
   }
   #panel-toggle {
@@ -969,6 +972,10 @@ body:not(.go) .go-only {
   width: 100%;
 }
 #go-section:not(.computer) #go-computer {
+  display: none;
+}
+/* turning the board is for two people at one screen */
+#go-section.computer #go-turning-choice {
   display: none;
 }
 #go-rank-white[hidden] {
