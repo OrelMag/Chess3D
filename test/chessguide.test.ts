@@ -70,7 +70,12 @@ describe("the chess guide's diagrams", () => {
         if (what === 'mate') expect(c.isCheckmate()).toBe(true)
         if (what === 'stalemate') expect(c.isStalemate()).toBe(true)
         if (what === 'check') expect(c.inCheck() && !c.isCheckmate()).toBe(true)
-        if (what === 'gain') expect(material(c, first) - before, `the first side wins ${n}`).toBe(Number(n))
+        if (what === 'gain') {
+          expect(material(c, first) - before, `the first side wins ${n}`).toBe(Number(n))
+          // and keeps it: the man that took last cannot be taken back
+          const last = c.history({ verbose: true }).at(-1)!.to
+          expect(c.moves({ verbose: true }).filter((m) => m.to === last).map((m) => m.san), 'nothing takes back').toEqual([])
+        }
         if (what === 'castled') expect([c.get('g1')?.type, c.get('f1')?.type]).toEqual(['k', 'r'])
         if (what === 'ep') expect([c.history({ verbose: true }).at(-1)?.flags, c.get('d5')]).toEqual(['e', undefined])
       }
