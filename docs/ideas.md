@@ -83,7 +83,7 @@ Nothing is in progress. Suggested order:
 - [x] Go review as chess has it: Show better, Next mistake, the sign beside the stone, how many of the level play a mistake too (`95139e1`)
 - [x] Go as chess has it, the small things: type a move, Either colour, Faster for a watched game, the board turning for two players (`95139e1`)
 - [x] Thinking time for the go computer, for stronger moves: 5 to 30 seconds a move (`01d1080`)
-- [ ] How to play Go: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules
+- [x] How to play Go: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`d42e908`)
 - [ ] How to play chess: the same for chess
 
 ## Upkeep
