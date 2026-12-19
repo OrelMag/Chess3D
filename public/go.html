@@ -109,7 +109,7 @@
           o o X . .
           o 1 . . .
         </pre>
-        <figcaption>In the corner it takes fewer stones. Black 1 captures all three.</figcaption>
+        <figcaption>In the corner fewer stones are needed to surround them. Black 1 captures all three.</figcaption>
       </figure>
     </div>
 
@@ -158,7 +158,7 @@
     <p>Instead of placing a stone you may pass. When both players pass one after the other the game stops. You pass when no move is left that gains anything: every border is closed and every point is someone's or nobody's. Either player may resign at any time instead.</p>
 
     <h3>Dead stones</h3>
-    <p>Stones left inside the other side's area that could not escape or make life are <em>dead</em>. There is no need to capture them one by one at the end: the players agree which stones are dead, and those are taken off and counted as prisoners. On this site, after both pass, tap a dead group to take it off and tap it again to bring it back, then press <strong>Done</strong>. If you disagree about a group, <strong>Resume play</strong> goes back to the game to settle it on the board. Against the computer it marks the stones it thinks dead first, for you to look over.</p>
+    <p>Stones left inside the other side's area that could not escape or make life are <em>dead</em>. There is no need to capture them one by one at the end: the players agree which stones are dead, and those are taken off. Under territory counting they count as prisoners; under area counting the points they stood on simply become the surrounder's. On this site, after both pass, tap a dead group to take it off and tap it again to bring it back, then press <strong>Done</strong>. If you disagree about a group, <strong>Resume play</strong> goes back to the game to settle it on the board. Against the computer it marks the stones it thinks dead first, for you to look over.</p>
 
     <h3>Counting</h3>
     <p>There are two ways to count. They nearly always give the same winner.</p>
@@ -191,10 +191,10 @@
     <p>Most beginners' games are decided by stones captured in a fight. These are the shapes to know first. In every diagram the moves are numbered in the order played.</p>
 
     <h3>Count liberties</h3>
-    <p>Before every move in a fight, count the liberties of the stones near it, yours and theirs. A chain with one liberty must be saved now or given up. A chain with two can be put in atari next move. Adding a stone to a chain in atari helps only if it gains at least two new liberties; otherwise you have only made the loss bigger.</p>
+    <p>Before every move in a fight, count the liberties of the stones near it, yours and theirs. A chain with one liberty must be saved now or given up. A chain with two can be put in atari next move. Running out of atari helps only if the chain then has at least two liberties. With only two, read whether it can be chased in a ladder (below); with three or more it is usually safe. With one you have only made the loss bigger.</p>
 
     <h3>The ladder</h3>
-    <p>A stone in atari that runs, but gains only two liberties each time, can be chased in a zigzag across the board. Each atari forces it to run again, until it reaches the edge or another black stone and is captured, the whole chain at once.</p>
+    <p>A stone in atari that runs, but is left with only two liberties each time, can be chased in a zigzag across the board. Each atari forces it to run again, until it reaches the edge or another black stone and is captured, the whole chain at once.</p>
     <figure class="go" data-edges="bl" data-check="took 15 8">
       <pre>
         . . . . . . .
@@ -207,7 +207,7 @@
       </pre>
       <figcaption>The ladder. Black 1 puts the white stone in atari, and every time White runs Black ataris again from the other side. Black 15 takes all eight.</figcaption>
     </figure>
-    <p>A ladder only works if nothing stands in its way. A stone of the running side on its path, a <em>ladder breaker</em>, lets the chain connect and escape. Then each atari has left a black stone that White can cut and capture. Read a ladder all the way to the edge before you start it.</p>
+    <p>A ladder only works if nothing stands in its way. A stone of the running side on its path, a <em>ladder breaker</em>, lets the chain connect and escape. Then the black stones left behind on the way are full of cutting points, and White's next moves attack them. Read a ladder all the way to the edge before you start it.</p>
     <figure class="go" data-edges="bl" data-check="libs 10 3">
       <pre>
         . . . . . . .
@@ -299,7 +299,7 @@
     <h2 id="life">Life and death</h2>
 
     <h3>Two eyes</h3>
-    <p>A group surrounded on the outside can still be safe for good. An <em>eye</em> is an empty point, or space, inside a group that the other side cannot fill without filling the group's last liberty. A group with two separate eyes can never be captured: White would have to play into both at once, and a stone played into either eye alone is suicide.</p>
+    <p>A group surrounded on the outside can still be safe for good. An <em>eye</em> is an empty point, or space, surrounded by one group. The other side may play into a one-point eye only when that takes the group's last liberty and captures it; otherwise the stone would have no liberties. A group with two separate eyes can never be captured: White would have to fill both at once, and a stone played into either eye alone is suicide.</p>
     <div class="pair">
       <figure class="go" data-edges="bl" data-first="w" data-check="illegal a suicide; illegal b suicide">
         <pre>
@@ -335,10 +335,10 @@
 
     <h3>Making life</h3>
     <ul>
-      <li>A group needs room. Along the side it needs about six points of space to make two eyes; the corner is easier, the centre hardest.</li>
+      <li>A group needs room. Living is easiest in the corner, harder on the side and hardest in the centre, where it takes the most stones to close a space.</li>
       <li>The vital point of a space is usually its middle. If you play it first you split the space into two eyes; if your opponent plays it, the space can hold only one.</li>
-      <li>Three empty points in a row inside a group, or a bent three, have one vital point: whoever plays the middle decides whether the group lives.</li>
-      <li>A space of four points in a line, or bent into an L, is alive already: if one side takes one of its middle points, the other takes the other.</li>
+      <li>When a group's only room is three empty points in a row, or bent, it has one vital point: whoever plays the middle decides whether the group lives.</li>
+      <li>A space of four points in a line, or bent into an L, is alive already: if one side takes one of its middle points, the other takes the other. A square of four, two by two, is dead: whatever is played inside it, it makes only one eye.</li>
       <li>Do not wait until a group is surrounded to think about its eyes. A group with a way out to open ground can run instead.</li>
     </ul>
 
@@ -380,7 +380,7 @@
         . . . . . . .
         . . . . . . .
       </pre>
-      <figcaption>The usual corner points: A, the star point (4-4); B, 3-4, the most common; C, 3-3, which takes the corner at once but low.</figcaption>
+      <figcaption>The usual corner points: A, the star point (4-4); B, 3-4, a little lower and more secure; C, 3-3, which takes the corner at once but low.</figcaption>
     </figure>
     <p>After the corners, approach your opponent's corners, enclose your own, and extend along the sides. An extension from a wall should be wider the stronger the wall, but not so wide that your opponent can live between.</p>
 
@@ -426,7 +426,7 @@
     <dl>
       <dt>Atari</dt><dd>A stone or chain with one liberty left, about to be captured.</dd>
       <dt>Dame</dt><dd>Empty points that belong to nobody at the end.</dd>
-      <dt>Eye</dt><dd>An empty space inside a group that the other side cannot fill.</dd>
+      <dt>Eye</dt><dd>An empty point or space surrounded by one group, which the other side cannot fill while the group has another eye.</dd>
       <dt>Gote</dt><dd>A move that ends a sequence and gives the other side the next move elsewhere.</dd>
       <dt>Hane</dt><dd>A move that bends round the head of the opponent's stones, diagonal to one's own.</dd>
       <dt>Joseki</dt><dd>A sequence of corner moves that is fair to both sides, learnt as a pattern.</dd>

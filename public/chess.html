@@ -81,7 +81,7 @@
     <p>The columns are <em>files</em>, lettered a to h from White's left; the rows are <em>ranks</em>, numbered 1 to 8 from White's side. Every square has a name, such as e4.</p>
 
     <h2 id="moves">How the men move</h2>
-    <p>A man moves to an empty square, or to a square held by an enemy man, which it captures and takes off the board. No man except the knight may jump over others. You may never capture your own men.</p>
+    <p>A man moves to an empty square, or to a square held by an enemy man, which it captures and takes off the board. No man except the knight may jump over others (the rook in castling aside). You may never capture your own men.</p>
     <div class="pair">
       <figure class="board" data-check="moves e4">
         <pre>
@@ -207,7 +207,7 @@
 
     <h2 id="special">Special moves</h2>
     <h3>Castling</h3>
-    <p>Once a game, each side may castle: the king moves two squares towards a rook, and that rook jumps to the square the king passed over. It brings the king to safety and the rook into play in one move. Castling is allowed only if neither the king nor that rook has moved, the squares between them are empty, and the king is not in check, does not pass over an attacked square and does not land on one.</p>
+    <p>Once a game, each side may castle: the king moves two squares towards a rook, and that rook comes round to the square the king passed over, on the king's other side. It brings the king to safety and the rook into play in one move. Castling is allowed only if neither the king nor that rook has moved, the squares between them are empty, and the king is not in check, does not pass over an attacked square and does not land on one.</p>
     <div class="pair">
       <figure class="board" data-moves="O-O" data-arrows="e1-g1 h1-f1" data-check="castled">
         <pre>
@@ -306,7 +306,7 @@
         P P . . . P P P
         . . . . . . K .
       </pre>
-      <figcaption>Ne7+ attacks the king and the queen. The king must move, Kh8, and Nxc6 wins the queen.</figcaption>
+      <figcaption>Ne7+ attacks the king and the queen. The king must move, for instance Kh8, and Nxc6 wins the queen.</figcaption>
     </figure>
 
     <h3>The pin</h3>
@@ -322,7 +322,7 @@
         P P P P . P P P
         R N B Q K . . R
       </pre>
-      <figcaption>After 1.e4 e5 2.Nf3 Nc6 3.Bb5 d6 the bishop on b5 pins the knight on c6 to the black king: the knight may not move. Bd7 would break the pin.</figcaption>
+      <figcaption>With Black to move, the bishop on b5 pins the knight on c6 to the black king: the knight may not move. Bd7 would break the pin.</figcaption>
     </figure>
 
     <h3>The skewer</h3>
@@ -371,7 +371,7 @@
     <p>A castled king behind three unmoved pawns has no escape square. A rook or queen landing on the back rank mates, as in the diagram under <a href="#check">Check</a>. Give your king a square in good time, with a move such as h3, once the queens and rooks come into play.</p>
 
     <h3>The four-move mate</h3>
-    <p>Many beginners lose this way, and many win this way against other beginners: the queen and bishop both aim at f7, which only the king defends.</p>
+    <p>Called <em>Scholar's mate</em>. Many beginners lose this way, and many win this way against other beginners: the queen and bishop both aim at f7, which only the king defends.</p>
     <figure class="board" data-moves="Qxf7#" data-arrows="h5-f7 c4-f7" data-check="mate">
       <pre>
         r . b q k b . r
@@ -383,7 +383,7 @@
         P P P P . P P P
         R N B . K . N R
       </pre>
-      <figcaption>After 1.e4 e5 2.Bc4 Nc6 3.Qh5 Nf6, Qxf7# is mate. Black should have answered 3.Qh5 with 3...g6, or 3...Qe7, and then attacked the queen.</figcaption>
+      <figcaption>After 1.e4 e5 2.Bc4 Nc6 3.Qh5 Nf6, Qxf7# is mate. Black should have stopped the threat on f7: 3...g6 blocks the queen's line and attacks it, and 3...Qe7 defends f7. Then the queen can be chased with gain of time.</figcaption>
     </figure>
 
     <h3>The smothered mate</h3>
@@ -453,7 +453,7 @@
     <h2 id="here">Learning here</h2>
     <ul>
       <li>Choose a level in <strong>New game</strong> from 600 up. Up to 1900 the opponent plays as people of that rating do, mistakes and all, so you can win the way you would against them. Win more than you lose, then go up a step.</li>
-      <li><strong>Hint</strong> shows a good move when you are stuck; <strong>Take back</strong> undoes your last move.</li>
+      <li><strong>Hint</strong> shows a good move when you are stuck; <strong>Take back</strong> takes back your last move and the reply to it.</li>
       <li>After the game, <strong>Review game</strong> names every move, from brilliant to blunder, and shows the better move after each mistake. <strong>Analysis</strong> gives each side's accuracy and the key moments. Look at your blunders first: nearly all are hanging men and missed tactics like those above.</li>
       <li><strong>Puzzles</strong> in New game are positions from real games where one side has a tactic. Ten minutes of puzzles a day is the quickest way to get better.</li>
       <li>Two people can play at one screen, and you can watch the computer play itself, or paste a game (PGN) or a position (FEN) to go over it.</li>
