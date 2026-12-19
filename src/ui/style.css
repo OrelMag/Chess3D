@@ -357,7 +357,12 @@ button:disabled {
 #go-explaining .tools button {
   white-space: normal;
 }
-#go-explaining .tools button:only-child {
+#go-explaining .tools + .tools {
+  margin-top: 6px;
+}
+/* a button alone in its row, the other hidden, takes the whole row */
+#go-explaining .tools button:only-child,
+#go-explaining .tools:has(> button[hidden]) button:not([hidden]) {
   grid-column: 1 / -1;
 }
 #panel-toggle {

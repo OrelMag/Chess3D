@@ -362,7 +362,8 @@ async function goReply() {
     const r = await goPlayer.think(g, rank)
     if (goPlayer.state === 'ready') say(null)
     // a moment's thought, as a person takes; longer when both sides are the computer's, to be followed
-    const wait = (watching(g) ? 900 + Math.random() * 900 : 400 + Math.random() * 800) - (performance.now() - began)
+    // (no need when it is about to read ahead for seconds)
+    const wait = seconds ? 0 : (watching(g) ? 900 + Math.random() * 900 : 400 + Math.random() * 800) - (performance.now() - began)
     if (wait > 0) await new Promise((done) => setTimeout(done, wait))
     if (!still()) return
     // people resign a game that is lost beyond doubt, once it is well under way
@@ -398,13 +399,16 @@ async function goReply() {
  * ahead through a strong player's eyes until the time is up, and the one that leaves it best placed.
  */
 async function readAhead(g: Go, r: Reading, until: number, still: () => boolean): Promise<number | 'pass'> {
+  let said = `${STONE_NAME[g.turn]} is reading ahead…`
+  say(said)
   // tried on a copy, so that a move taken back meanwhile changes nothing it reads
   const { move } = await lookAhead(copyGame(g), r, (position) => goPlayer.think(position, REVIEW_RANK), (tried) => {
-    if (still()) say(`${STONE_NAME[g.turn]} is reading ahead: ${tried} moves weighed…`)
+    if (still()) say((said = `${STONE_NAME[g.turn]} is reading ahead: ${tried} moves weighed…`))
     // a look takes about half a second; another is begun only if it should end in time
     return still() && performance.now() < until - 600
   })
-  if (still()) say(null)
+  // the note goes with the reading, even one given up when a move was taken back, unless something else was said since
+  if ($('advice').textContent === said) say(null)
   return move
 }
 /** When play stops in a game with the computer, it marks the stones it thinks dead, for the player to look over. */
