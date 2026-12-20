@@ -679,7 +679,7 @@ a {
     left: max(16px, env(safe-area-inset-left));
     width: auto;
   }
-  .past #panel > :not(#steps, #play-on, #evaluation, #advice, #reviewing, #go-steps, #go-play-on, #go-review) {
+  .past #panel > :not(#steps, #play-on, #evaluation, #advice, #reviewing, #explaining, #go-steps, #go-play-on, #go-review, #go-explaining) {
     display: none;
   }
   #panel-toggle {
@@ -918,6 +918,7 @@ body:not(.go) .go-only {
   margin-top: 0.7em;
 }
 #go-why,
+#explained,
 #go-explained,
 #go-suggested,
 #go-estimated {
@@ -926,11 +927,13 @@ body:not(.go) .go-only {
   line-height: 1.45;
 }
 #go-why strong,
+#explained strong,
 #go-explained strong,
 #go-suggested strong {
   font-weight: 600;
 }
 #go-why .mark,
+#explained .mark,
 #go-explained .mark {
   vertical-align: -0.2em;
 }

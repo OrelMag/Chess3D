@@ -86,6 +86,29 @@ export function sacrifice(m: Move): boolean {
   return WORTH[piece] - back - taken >= 1
 }
 
+type Search = (fen: string, o: SearchOptions) => Promise<Line[]>
+/** What the review finds of one position: its score for White, the engine's move, and the second line's score for the side to move. */
+interface Looked {
+  score: number
+  best: string | null
+  second: number | null
+}
+/** Searches one position as the review does, or takes the known end of the game; null when called off. */
+async function look(fen: string, known: number | null, search: Search, signal: AbortSignal): Promise<Looked | null> {
+  if (known !== null) return { score: known, best: null, second: null }
+  // a fixed depth from a clean slate: the same game always gets the same names
+  const [line, next] = await search(fen, { depth: DEPTH, movetime: CEILING, lines: 2, fresh: true, signal })
+  if (signal.aborted) return null
+  if (!line) throw new Error('the engine gave no answer')
+  return { score: fen.split(' ')[1] === 'w' ? line.score : -line.score, best: line.uci, second: next ? next.score : null }
+}
+/** The fault in a move named `verdict`, with the engine's better move; none when the move was the engine's own. */
+function faultOf(m: Move, ply: number, verdict: Label, uci: string | null): Fault | null {
+  if (!isFault(verdict) || !uci || uci === m.lan) return null
+  const better = new Chess(m.before).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+  return { ply, by: m.color, san: m.san, uci: m.lan, fen: m.before, verdict, better: { uci, san: better.san } }
+}
+
 /** Null when it was called off.  `inBook` says whether a position is a known opening. */
 export async function reviewGame(
   moves: readonly Move[],
@@ -101,31 +124,56 @@ export async function reviewGame(
   const second: (number | null)[] = []
   const fens = moves.length ? [moves[0].before, ...moves.map((m) => m.after)] : []
   for (const [i, fen] of fens.entries()) {
-    const known = i === moves.length ? ended(result) : null
-    if (known !== null) {
-      scores.push(known)
-      best.push(null)
-      second.push(null)
-    } else {
-      // a fixed depth from a clean slate: the same game always gets the same names
-      const [line, next] = await search(fen, { depth: DEPTH, movetime: CEILING, lines: 2, fresh: true, signal })
-      if (signal.aborted) return null
-      if (!line) throw new Error('the engine gave no answer')
-      scores.push(fen.split(' ')[1] === 'w' ? line.score : -line.score)
-      best.push(line.uci)
-      second.push(next ? next.score : null)
-    }
+    const found = await look(fen, i === moves.length ? ended(result) : null, search, signal)
+    if (!found) return null
+    scores.push(found.score)
+    best.push(found.best)
+    second.push(found.second)
     progress((i + 1) / fens.length)
   }
   const labels = name(moves, scores, best, second, inBook)
-  const faults = moves.flatMap((m, i): Fault[] => {
-    const verdict = labels[i]
-    const uci = best[i]
-    if (!isFault(verdict) || !uci || uci === m.lan) return []
-    const better = new Chess(m.before).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
-    return [{ ply: i + 1, by: m.color, san: m.san, uci: m.lan, fen: m.before, verdict, better: { uci, san: better.san } }]
-  })
+  const faults = moves.flatMap((m, i) => faultOf(m, i + 1, labels[i], best[i]) ?? [])
   return { scores, faults, labels }
+}
+
+/** What one move is called, as the review would call it, and its fault if it is one. */
+export interface Named {
+  label: Label
+  fault: Fault | null
+  /** the scores for White before the move and after it */
+  before: number
+  after: number
+}
+/**
+ * Names the move that brought the game to `ply` half-moves, during play or after, without going over the whole
+ * game: the review's names need only the positions before the move before it, before it and after it (a missed
+ * win is judged by the error it failed to punish). The same searches give the same names as the review. Null
+ * when it was called off.
+ */
+export async function nameMove(
+  moves: readonly Move[],
+  ply: number,
+  result: Result | null,
+  search: Search,
+  signal: AbortSignal,
+  inBook: (fen: string) => boolean = () => false,
+): Promise<Named | null> {
+  const i = ply - 1
+  const from = Math.max(0, i - 1)
+  const around = moves.slice(from, i + 1)
+  const fens = [around[0].before, ...around.map((m) => m.after)]
+  const found: Looked[] = []
+  for (const [k, fen] of fens.entries()) {
+    const f = await look(fen, from + k === moves.length ? ended(result) : null, search, signal)
+    if (!f) return null
+    found.push(f)
+  }
+  // the book holds only while every move before stayed in it
+  const stayed = moves.slice(0, from).every((m) => inBook(m.after))
+  const labels = name(around, found.map((f) => f.score), found.map((f) => f.best), found.map((f) => f.second), stayed ? inBook : () => false)
+  const label = labels[labels.length - 1]
+  const at = found.length - 2
+  return { label, fault: faultOf(moves[i], ply, label, found[at].best), before: found[at].score, after: found[at + 1].score }
 }
 
 /** Names every move.  Scores are for White, before each move and after the last; `second` is for the side to move. */

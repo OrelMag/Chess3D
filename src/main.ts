@@ -15,7 +15,7 @@ import { GoPlayer } from './engine/goai'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
-import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
+import { accuracy, chance, isFault, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
 import { copyGame, isThinking, lookAhead, search, THINKING } from './gosearch'
@@ -1064,22 +1064,111 @@ function explain() {
   if (!fault) return say(label && !isFault(label) ? `${game.history[ply - 1].san} ${PRAISE[label]}.` : null)
   const text = `${fault.san} ${LOSS[fault.verdict]}. Better is ${fault.better.san}.`
   say(text)
-  const elo = game.ratingOf(fault.by)
-  if (!elo || elo < MIN_ELO || elo > MAX_HUMAN_ELO || maia.state !== 'ready') return
   const asked = review
-  maia.predict(fault.fen, elo, Math.max(MIN_ELO, Math.min(game.ratingOf(other(fault.by)) ?? elo, MAX_HUMAN_ELO))).then(
-    ({ policy }) => {
-      if (review !== asked || shown() !== ply) return
-      const share = policy.find((c) => c.uci === fault.uci)?.p ?? 0
-      say(`${text} ${share < 0.01 ? `Hardly anyone rated ${elo} plays it.` : `About ${Math.round(share * 100)}% of players rated ${elo} play it too.`}`)
-    },
-    () => undefined, // the sentence above is enough without it
+  void othersPlay(fault).then((others) => others && review === asked && shown() === ply && say(`${text} ${others}`))
+}
+/** How many players of the mover's rating would play a mistake too, as Maia knows them; null when it cannot say. */
+async function othersPlay(fault: Fault): Promise<string | null> {
+  const elo = game.ratingOf(fault.by)
+  if (!elo || elo < MIN_ELO || elo > MAX_HUMAN_ELO || maia.state !== 'ready') return null
+  try {
+    const { policy } = await maia.predict(fault.fen, elo, Math.max(MIN_ELO, Math.min(game.ratingOf(other(fault.by)) ?? elo, MAX_HUMAN_ELO)))
+    const share = policy.find((c) => c.uci === fault.uci)?.p ?? 0
+    return share < 0.01 ? `Hardly anyone rated ${elo} plays it.` : `About ${Math.round(share * 100)}% of players rated ${elo} play it too.`
+  } catch {
+    return null // the sentence is whole without it
+  }
+}
+
+// ---- explaining a move during play ---------------------------------------------------
+/** the moves of the game up to `ply`: what an explanation is about, so that a move taken back and played otherwise is asked afresh */
+const playedKey = (ply: number) =>
+  game.history
+    .slice(0, ply)
+    .map((m) => m.lan)
+    .join(' ')
+/** the moves asked about in this game, the last or any earlier, each named as the review would name it */
+let explained: { game: Game; byMoves: Map<string, { named: Named; others?: string }> } | null = null
+let explaining: { game: Game; key: string; control: AbortController } | null = null
+/**
+ * Names the move on show, the last one or one looked back at, as the review would: the engine searches the
+ * positions around it at the review's depth, a few seconds, and the move is called best, a mistake and so on, with
+ * the better move and how the mover's chances changed.
+ */
+async function explainMove() {
+  const ply = shown()
+  if (!ply || explaining || improving) return
+  const mine = game
+  const key = playedKey(ply)
+  const mark = (explaining = { game: mine, key, control: new AbortController() })
+  showExplained()
+  try {
+    const named = await nameMove(
+      mine.history.slice(),
+      ply,
+      mine.result,
+      (fen, o) => adviser.search(fen, o),
+      mark.control.signal,
+      book ? (fen) => book!.has(positionKey(fen)) : undefined,
+    )
+    if (!named || game !== mine) return
+    if (explained?.game !== mine) explained = { game: mine, byMoves: new Map() }
+    const entry: { named: Named; others?: string } = { named }
+    explained.byMoves.set(key, entry)
+    if (named.fault)
+      void othersPlay(named.fault).then((others) => {
+        if (!others) return
+        entry.others = others
+        showExplained()
+      })
+  } catch (e) {
+    if (game === mine && !mark.control.signal.aborted) say(`The move could not be explained (${e instanceof Error ? e.message : e}). Try again.`)
+  } finally {
+    if (explaining === mark) explaining = null
+    showExplained()
+  }
+}
+const CHANCES: Record<Color, string> = { w: 'White’s', b: 'Black’s' }
+function showExplained() {
+  const ply = shown()
+  const key = playedKey(ply)
+  const busy = explaining?.game === game && explaining.key === key
+  const entry = explained?.game === game ? explained.byMoves.get(key) : undefined
+  // a review names every move already, a puzzle would be given away, and against a friend it would be help
+  $('explaining').hidden = !started || !!review || !!game.settings.puzzle || !!game.settings.online || improving
+  button('explain').hidden = !ply
+  button('explain').disabled = busy || !!entry || !!explaining
+  button('explain').textContent = busy ? 'Thinking…' : viewed !== null && viewed < game.ply ? 'Explain this move' : 'Explain last move'
+  $('explained').hidden = !entry
+  if (!entry) return
+  const { label, fault, before, after } = entry.named
+  const m = game.history[ply - 1]
+  const sign = m.color === 'w' ? 1 : -1
+  const said = fault
+    ? `${m.san} ${LOSS[fault.verdict]}. Better is ${fault.better.san}.`
+    : isFault(label)
+      ? `${m.san} ${LOSS[label]}.`
+      : `${m.san} ${PRAISE[label]}.`
+  const odds = `${CHANCES[m.color]} chances ${Math.round(chance(before * sign) * 100)}% → ${Math.round(chance(after * sign) * 100)}%.`
+  $('explained').replaceChildren(
+    Object.assign(document.createElement('strong'), { textContent: moveName(ply) }),
+    ' ',
+    icon(label),
+    ` ${NAME[label]}. ${said} ${odds}${entry.others ? ` ${entry.others}` : ''}`,
   )
+}
+/** A half-move as the list numbers it: "12. Nf3", "12… Nf6". */
+function moveName(ply: number) {
+  const m = game.history[ply - 1]
+  const skipped = game.first === 'b' ? 1 : 0
+  const n = Math.floor((ply - 1 + skipped) / 2) + game.opening().moveNumber()
+  return `${n}${m.color === 'w' ? '.' : '…'} ${m.san}`
 }
 
 // ---- the game -------------------------------------------------------------------
 function begin(settings: Settings, setup?: Setup) {
   if (peerFor && settings.online?.id !== peerFor) hangUp()
+  explaining?.control.abort()
   leaveGo()
   thinking?.abort()
   thinking = null // or the new game would wait for the old one's answer
@@ -1464,6 +1553,7 @@ function sync() {
   button('first').disabled = button('earlier').disabled = shown() === 0
   button('later').disabled = button('latest').disabled = viewed === null
   showReview()
+  showExplained()
 
   $('typed').hidden = watch || !!game.result || (!!game.settings.puzzle && stage() === 'solved')
   const online = !!game.settings.online
@@ -1835,6 +1925,7 @@ function startOnlineGo() {
 
 button('new').onclick = openNewGame
 button('hint').onclick = () => void hint()
+button('explain').onclick = () => void explainMove()
 button('solution').onclick = puzzleSolution
 button('next-puzzle').onclick = () => void startPuzzle()
 /** Changes the moves of the game, by taking back or playing on from an earlier one, and lets play go on from there. */

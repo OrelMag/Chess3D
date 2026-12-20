@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Game, type Settings } from '../src/game'
 import { Chess } from 'chess.js'
-import { accuracy, counts, judge, moments, reviewGame, sacrifice, tally } from '../src/review'
+import { accuracy, counts, judge, moments, nameMove, reviewGame, sacrifice, tally } from '../src/review'
 
 const settings: Settings = { elo: 1500, playerElo: 1500, player: 'w', time: null }
 const played = (moves: string) => {
@@ -92,5 +92,43 @@ describe('review', () => {
     const g = played('e2e4 e7e5')
     const search = async () => (control.abort(), [])
     expect(await reviewGame(g.history, null, search, () => {}, control.signal)).toBeNull()
+  })
+})
+
+describe('naming one move', () => {
+  // an engine that answers every position the same way each time: a score from the position, and its first or
+  // a later legal move as best, so that some moves played are the engine's own
+  const hash = (fen: string) => [...fen].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+  const engine = async (fen: string) => {
+    const h = hash(fen)
+    const legal = new Chess(fen).moves({ verbose: true })
+    const pick = (k: number) => legal[k % legal.length].lan
+    return [
+      { uci: pick(h % 3), pv: [], depth: 17, score: (h % 900) - 450 },
+      { uci: pick((h % 3) + 1), pv: [], depth: 17, score: (h % 900) - 450 - ((h >> 8) % 300) },
+    ]
+  }
+  it('gives every move the name the review gives it', async () => {
+    const g = played('e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5 d7d5 e4d5 c6a5 c4b5 c7c6 d5c6 b7c6 b5e2 h7h6 g5f3 e5e4 f3e5 f8d6')
+    const known = new Set(['e2e4', 'e2e4 e7e5', 'e2e4 e7e5 g1f3'].map((m) => played(m).chess.fen()))
+    const inBook = (fen: string) => known.has(fen)
+    const signal = new AbortController().signal
+    const whole = (await reviewGame(g.history, g.result, engine, () => {}, signal, inBook))!
+    for (let ply = 1; ply <= g.history.length; ply++) {
+      const one = (await nameMove(g.history, ply, g.result, engine, signal, inBook))!
+      expect([ply, one.label]).toEqual([ply, whole.labels[ply - 1]])
+      expect(one.fault).toEqual(whole.faults.find((f) => f.ply === ply) ?? null)
+      expect([one.before, one.after]).toEqual([whole.scores[ply - 1], whole.scores[ply]])
+    }
+    // the stand-in engine gives a spread of names, so the comparison means something
+    expect(new Set(whole.labels).size).toBeGreaterThan(3)
+  })
+  it('takes the end of a finished game as the review does', async () => {
+    const g = played('f2f3 e7e5 g2g4 d8h4')
+    const signal = new AbortController().signal
+    const whole = (await reviewGame(g.history, g.result, engine, () => {}, signal))!
+    const last = (await nameMove(g.history, 4, g.result, engine, signal))!
+    expect(last.after).toBe(-1e5)
+    expect(last.label).toBe(whole.labels[3])
   })
 })
