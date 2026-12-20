@@ -89,6 +89,7 @@ let listening = false
 export function graphicsStarting() {
   inUse = true
   remember(TRYING)
+  if (!looked) remember('0', LOOKS)
   if (listening) return
   listening = true
   // a page closed, left or put in the background did not crash, though iOS may drop it there and load it again later
@@ -101,6 +102,20 @@ export function graphicsDone(ran: boolean | null) {
   inUse = ran === true && watchful()
   remember(ran === null ? null : ran ? (inUse ? TRYING : 'ok') : 'refused')
 }
+/**
+ * The positions read on the card since this page began, kept as it goes on a phone: a page that dies there tells
+ * the next one how far it got, which says whether the card's memory grew look by look or ran out at once.
+ */
+const LOOKS = 'staunton.kataGpuLooks'
+let looked = 0
+export function graphicsLooked() {
+  if (!inUse) return
+  looked++
+  if (looked % 10 === 1) remember(String(looked), LOOKS)
+}
+/** How many positions the page that died had read on the card, about; null if it is not known. */
+export const crashedAfter = () => (graphicsCrashed() ? Number(remembered(LOOKS)) || null : null)
+
 /** The card failed during play and the network moved to the processor, or was let go: nothing crashed. */
 export function graphicsLeft() {
   if (!inUse) return

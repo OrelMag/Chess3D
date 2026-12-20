@@ -90,6 +90,18 @@ describe('where the go network runs', () => {
     expect(back.graphicsWanted()).toBe(false)
     expect(await back.useGraphics()).toBe(false)
   })
+  it('tells how far the page that died had read on the card', async () => {
+    device(IPHONE, 5)
+    const g = await page()
+    g.chooseGraphics(true)
+    g.graphicsStarting()
+    g.graphicsDone(true)
+    for (let i = 0; i < 250; i++) g.graphicsLooked()
+    const back = await page()
+    expect(back.crashedAfter()).toBe(241)
+    back.chooseGraphics(true)
+    expect(back.crashedAfter()).toBe(null)
+  })
   it('takes a card running in another tab of the site for no crash', async () => {
     device(IPHONE, 5)
     const g = await page()

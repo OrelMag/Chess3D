@@ -1,7 +1,7 @@
 import type { Go } from '../go'
 import { encode, read, type Reading } from './kata'
 import type { KataReply, KataRequest } from './kata.worker'
-import { appleMobile, graphicsDone, graphicsLeft, graphicsStarting, useGraphics } from './graphics'
+import { appleMobile, graphicsDone, graphicsLeft, graphicsLooked, graphicsStarting, useGraphics } from './graphics'
 
 // named anew when the network changes, so that a browser does not keep the old one from its cache
 const MODEL = 'kata/human-sized.onnx'
@@ -9,6 +9,8 @@ const MODEL_BYTES = 27_342_539
 
 /** A try that brings no news for this long is given up. Starting the network is silent, so be generous. */
 const SILENCE = 60_000
+/** looks on an iPhone's card after which the worker is started afresh (`freshen`) */
+const FRESHEN = 150
 /** `one` where onnxruntime's threads would not start, so that the network starts on one core at once */
 const CORES = 'staunton.kataCores'
 const remembered = (key: string) => {
@@ -146,6 +148,7 @@ export class GoPlayer {
             this.starting = false
             this.gpu = data.gpu
             this.cores = data.threads
+            this.looks = 0
             // the worker times a 9×9 board
             this.times = new Map([[9, data.ms]])
             clearTimeout(timer)
@@ -208,6 +211,27 @@ export class GoPlayer {
     this.onchange()
   }
   private stale = false
+  /** being started afresh by `freshen`: the card is let go only for a moment */
+  freshening = false
+  /** looks since the worker started */
+  private looks = 0
+  /**
+   * Starts the worker afresh, in the background, on an iPhone or iPad whose card it has used for a while: Safari
+   * there frees the card's memory only as its collector of JavaScript objects runs, which knows nothing of that memory,
+   * and a page that read some hundreds of positions there was reloaded. A worker ended frees all it held. Called once
+   * the computer has moved, so that the start is made while the player thinks.
+   */
+  freshen() {
+    if (!this.gpu || !appleMobile() || this.looks < FRESHEN || this.state !== 'ready') return
+    this.freshening = true
+    this.restart()
+    void this.load()
+      .catch(() => undefined)
+      .finally(() => {
+        this.freshening = false
+        this.onchange()
+      })
+  }
 
   /** What players of `rank` would think of the position, for the side to move. */
   async think(go: Go, rank: string, again = true): Promise<Reading> {
@@ -229,6 +253,8 @@ export class GoPlayer {
         ])
       })
       const reading = read(go, r.policy, r.value, r.lead, r.ownership)
+      this.looks++
+      if (this.gpu) graphicsLooked()
       this.times.set(go.size, 0.8 * this.lookAt(go.size) + 0.2 * (performance.now() - began))
       return reading
     } catch (e) {

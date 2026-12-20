@@ -12,7 +12,7 @@ import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { appleMobile, chooseGraphics, graphicsCrashed, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
+import { appleMobile, chooseGraphics, crashedAfter, graphicsCrashed, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -280,7 +280,7 @@ let goFailed: Go | null = null
 goPlayer.onchange = () => {
   // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
   // network is started there or runs there
-  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
+  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' || goPlayer.freshening ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
   if (goPlayer.state === 'ready' || goPlayer.state === 'idle') {
     showThinking()
     showGraphics()
@@ -503,6 +503,7 @@ async function goReply() {
     const move = seconds ? await (pro ? readDeep : readAhead)(g, r, until, still) : pro ? firstThought(g, r) : chooseStone(g, r)
     if (!still()) return
     g.play(move)
+    goPlayer.freshen()
     if (move !== 'pass') {
       showGo(true)
       return void goReply()
@@ -1703,7 +1704,7 @@ function showGraphics() {
   const text = $('go-gpu-row').hidden
     ? ''
     : graphicsCrashed()
-      ? 'Turned off: the page was reloaded while the computer’s go ran on the graphics card, as Safari does when memory runs out. It plays on the processor, slower. Turn it on to try again.'
+      ? `Turned off: the page was reloaded while the computer’s go ran on the graphics card${crashedAfter() ? `, after it had read about ${crashedAfter()} positions there` : ''}, as Safari does when memory runs out. It plays on the processor, slower. Turn it on to try again.`
       : goGpu.checked && goPlayer.state === 'ready' && !goPlayer.gpu
         ? 'The graphics card was tried here and answered wrongly, or slower than the processor, so the processor plays.'
         : appleMobile()
