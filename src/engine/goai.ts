@@ -3,8 +3,9 @@ import { encode, read, type Reading } from './kata'
 import type { KataReply, KataRequest } from './kata.worker'
 import { graphicsDone, graphicsStarting, useGraphics } from './graphics'
 
-const MODEL = 'kata/human-int8.onnx'
-const MODEL_BYTES = 27_313_862
+// named anew when the network changes, so that a browser does not keep the old one from its cache
+const MODEL = 'kata/human-sized.onnx'
+const MODEL_BYTES = 27_342_539
 
 /** A try that brings no news for this long is given up. Starting the network is silent, so be generous. */
 const SILENCE = 60_000
@@ -19,8 +20,18 @@ export class GoPlayer {
   reason = ''
   /** whether the network runs on the graphics card, ten times as fast as on the processor */
   gpu = false
-  /** how long a look takes on this device, in milliseconds, as the page waits for it: a running average */
-  look = 500
+  /** how long a look takes on this device, in milliseconds, as the page waits for it: a running average per board size */
+  private times = new Map<number, number>([[19, 500]])
+  /**
+   * How long a look at a board of `size` lines takes here. The network is shown only the board (`cut` in `kata.ts`): on
+   * the processor a 19×19 look costs some four 9×9 ones, while a graphics card does either in about the same time.
+   */
+  lookAt(size: number) {
+    const known = this.times.get(size)
+    if (known) return known
+    const [other, ms] = [...this.times][0]
+    return this.gpu ? ms : (ms * size * size) / (other * other)
+  }
   onchange: () => void = () => {}
   private worker?: Worker
   private loading?: Promise<void>
@@ -105,7 +116,8 @@ export class GoPlayer {
             this.wasReady = true
             this.starting = false
             this.gpu = data.gpu
-            this.look = data.ms
+            // the worker times a 9×9 board
+            this.times = new Map([[9, data.ms]])
             clearTimeout(timer)
             return resolve()
           case 'failed':
@@ -114,7 +126,7 @@ export class GoPlayer {
           case 'processor':
             this.gpu = false
             // the processor's speed is learnt again from its looks
-            this.look = Math.max(this.look, 500)
+            this.times = new Map([[19, Math.max(this.lookAt(19), 500)]])
             return
           case 'thought':
             this.waiting.get(data.id)?.resolve(data)
@@ -151,7 +163,7 @@ export class GoPlayer {
     try {
       const r = await new Promise<KataReply & { type: 'thought' }>((resolve, reject) => {
         // a look the worker never answers would leave the game waiting for good: the worker is started afresh
-        const timer = setTimeout(() => this.stop?.(UNANSWERED), Math.max(30_000, this.look * 40))
+        const timer = setTimeout(() => this.stop?.(UNANSWERED), Math.max(30_000, this.lookAt(go.size) * 40))
         const done = () => clearTimeout(timer)
         this.waiting.set(id, { resolve: (x) => (done(), resolve(x)), reject: (e) => (done(), reject(e)) })
         this.worker!.postMessage({ type: 'think', id, ...inputs } satisfies KataRequest, [
@@ -161,7 +173,7 @@ export class GoPlayer {
         ])
       })
       const reading = read(go, r.policy, r.value, r.lead, r.ownership)
-      this.look = 0.8 * this.look + 0.2 * (performance.now() - began)
+      this.times.set(go.size, 0.8 * this.lookAt(go.size) + 0.2 * (performance.now() - began))
       return reading
     } catch (e) {
       // once, on a fresh worker

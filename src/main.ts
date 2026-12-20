@@ -526,7 +526,7 @@ async function readAhead(g: Go, r: Reading, until: number, still: () => boolean)
   const { move } = await lookAhead(copyGame(g), r, (position) => goPlayer.think(position, REVIEW_RANK), (tried) => {
     if (still()) say((said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}: ${tried} moves weighed…`))
     // another look is begun only if it should end in time, at this device's speed
-    return still() && performance.now() < until - goPlayer.look * 1.2
+    return still() && performance.now() < until - goPlayer.lookAt(g.size) * 1.2
   })
   // the note goes with the reading, even one given up when a move was taken back, unless something else was said since
   if ($('advice').textContent === said) say(null)
@@ -543,7 +543,7 @@ async function readDeep(g: Go, r: Reading, until: number, still: () => boolean):
   const { move } = await search(g, r, (position) => goPlayer.think(position, PRO), (looks) => {
     if (still() && (looks % 10 === 0 || !goPlayer.gpu)) say((said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}: ${looks} position${looks === 1 ? '' : 's'}…`))
     // the last look is begun only if it should end in time, at this device's speed
-    return still() && performance.now() < until - goPlayer.look * 1.2
+    return still() && performance.now() < until - goPlayer.lookAt(g.size) * 1.2
   })
   if ($('advice').textContent === said) say(null)
   return move
@@ -1684,7 +1684,8 @@ void useGraphics().then((yes) => {
   showThinking()
 })
 /** how many positions the professional reads in `seconds` on this device, at the speed its looks have taken */
-const readable = (seconds: number) => Math.max(1, Math.round((seconds * 1000) / goPlayer.look))
+const readable = (seconds: number) =>
+  Math.max(1, Math.round((seconds * 1000) / goPlayer.lookAt(Number(chosen('go-size')))))
 /**
  * Fewer positions than this a move and reading barely beats the first thought: on a computer's processor, five a
  * move won 10 games of 18 on 9×9 against the same network playing at once.

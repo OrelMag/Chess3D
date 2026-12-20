@@ -212,6 +212,40 @@ function area(board: Int8Array, n: number): Int8Array {
   return owner
 }
 
+// ---- the board's own size -------------------------------------------------------
+/**
+ * The network takes a grid of any size (`tools/goai/export.py`), and a look costs about the points it is given, so it
+ * is shown only the board's corner of the grid: a 9×9 look then costs half a 19×19 one. Its answers are put back in
+ * their places on the grid, where everything else reads them, and are the same, as the mask hides the rest anyway.
+ */
+/** The board's size, from the mask (plane 0), which covers the corner the board takes. */
+export function boardIn(spatial: Float32Array) {
+  let n = 0
+  while (n < GRID && spatial[n] === 1) n++
+  return n
+}
+/** The planes cut to the `n`×`n` corner. */
+export function cut(spatial: Float32Array, n: number) {
+  if (n === GRID) return spatial
+  const out = new Float32Array(SPATIAL * n * n)
+  for (let c = 0; c < SPATIAL; c++)
+    for (let y = 0; y < n; y++)
+      out.set(spatial.subarray(c * GRID * GRID + y * GRID, c * GRID * GRID + y * GRID + n), c * n * n + y * n)
+  return out
+}
+/** An answer for the `n`×`n` corner put back on the grid: off the board nothing may be played, and nobody owns it. */
+export function widen(policy: Float32Array, ownership: Float32Array, n: number) {
+  if (n === GRID) return { policy, ownership }
+  const p = new Float32Array(PASS + 1).fill(-1e9)
+  const o = new Float32Array(GRID * GRID)
+  for (let q = 0; q < n * n; q++) {
+    p[toGrid(q, n)] = policy[q]
+    o[toGrid(q, n)] = ownership[q]
+  }
+  p[PASS] = policy[n * n]
+  return { policy: p, ownership: o }
+}
+
 // ---- the inputs -----------------------------------------------------------------
 /** Where a point of the game lies on the network's grid, and back. */
 export const toGrid = (p: number, n: number) => Math.floor(p / n) * GRID + (p % n)

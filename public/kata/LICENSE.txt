@@ -1,4 +1,4 @@
-human-int8.onnx is KataGo's Human SL network, b18c384nbt-humanv0
+human-sized.onnx is KataGo's Human SL network, b18c384nbt-humanv0
 (https://katagotraining.org/extra_networks/), converted to ONNX by tools/goai/export.py and stored with
 8-bit weights by tools/goai/quantize.py. It is under the KataGo Neural Network License
 (https://katagotraining.org/network_license/), not the GPL of this project:

@@ -1,6 +1,6 @@
 """Store the Go network's weights as int8, one scale per output channel, to make the download a quarter.
 
-python tools/goai/quantize.py human.onnx public/kata/human-int8.onnx
+python tools/goai/quantize.py human.onnx public/kata/human-sized.onnx
 Like tools/maia/quantize.py, but convolutions (four-dimensional weights) are scaled per output channel too.
 """
 import sys

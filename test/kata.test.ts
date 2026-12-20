@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Go } from '../src/go'
-import { choose, encode, fromGrid, GRID, inverseRank, ladders, metadata, PASS, rankName, read, toGrid } from '../src/engine/kata'
+import { boardIn, choose, cut, encode, fromGrid, GRID, inverseRank, ladders, metadata, PASS, rankName, read, SPATIAL, toGrid, widen } from '../src/engine/kata'
 
 const plane = (spatial: Float32Array, c: number) => spatial.subarray(c * GRID * GRID, (c + 1) * GRID * GRID)
 const count = (a: Float32Array) => a.reduce((s, v) => s + v, 0)
@@ -144,5 +144,30 @@ describe('choosing a move', () => {
     policy[toGrid(40, 9)] = 3.2
     const r = read(go, policy, new Float32Array([0, 0, -5]), 0, new Float32Array(GRID * GRID))
     expect(choose(go, r, () => 0)).toBe('pass')
+  })
+})
+
+describe('the board cut from the grid', () => {
+  it('finds the size, cuts the planes to it and puts the answer back on the grid', () => {
+    const go = new Go({ size: 9, scoring: 'area', komi: 7.5 })
+    go.play('E5')
+    go.play('C3')
+    const { spatial } = encode(go, '9d')
+    expect(boardIn(spatial)).toBe(9)
+    expect(boardIn(encode(new Go({ size: 19, scoring: 'area', komi: 7.5 }), '9d').spatial)).toBe(GRID)
+    const small = cut(spatial, 9)
+    expect(small.length).toBe(SPATIAL * 81)
+    // every plane, point by point, as the grid had it
+    for (let c = 0; c < SPATIAL; c++)
+      for (let p = 0; p < 81; p++) expect(small[c * 81 + p]).toBe(spatial[c * GRID * GRID + toGrid(p, 9)])
+    const policy = Float32Array.from({ length: 82 }, (_, i) => i)
+    const ownership = Float32Array.from({ length: 81 }, (_, i) => i / 100)
+    const wide = widen(policy, ownership, 9)
+    expect(wide.policy.length).toBe(PASS + 1)
+    expect(wide.policy[PASS]).toBe(81)
+    expect(wide.policy[toGrid(40, 9)]).toBe(40)
+    expect(wide.policy[10]).toBeLessThan(-1e8)
+    expect(wide.ownership[toGrid(80, 9)]).toBeCloseTo(0.8)
+    expect(wide.ownership[GRID * GRID - 1]).toBe(0)
   })
 })

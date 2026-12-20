@@ -8,7 +8,7 @@
  */
 import type * as Ort from 'onnxruntime-web'
 import { fetchModel } from './download'
-import { encode, GLOBAL, GRID, META, SPATIAL, type Inputs } from './kata'
+import { boardIn, cut, encode, GLOBAL, META, SPATIAL, widen, type Inputs } from './kata'
 import { Go } from '../go'
 import { hasGraphics } from './graphics'
 
@@ -44,11 +44,17 @@ const SLOW = 600
 const create = (buffer: ArrayBuffer, ep: 'wasm' | 'webgpu') =>
   // a view, not a copy: onnxruntime copies the network into its own memory, and phones have little to spare
   ort.InferenceSession.create(new Uint8Array(buffer), { graphOptimizationLevel: 'all', executionProviders: [ep] })
-const feeds = (i: Inputs) => ({
-  spatial: new ort.Tensor('float32', i.spatial, [1, SPATIAL, GRID, GRID]),
-  global: new ort.Tensor('float32', i.global, [1, GLOBAL]),
-  meta: new ort.Tensor('float32', i.meta, [1, META]),
-})
+/** One look at the board's own corner of the grid (see `cut`), the answer put back on the whole grid. */
+async function look(s: Ort.InferenceSession, i: Inputs) {
+  const n = boardIn(i.spatial)
+  const r = await s.run({
+    spatial: new ort.Tensor('float32', cut(i.spatial, n), [1, SPATIAL, n, n]),
+    global: new ort.Tensor('float32', i.global, [1, GLOBAL]),
+    meta: new ort.Tensor('float32', i.meta, [1, META]),
+  })
+  const { policy, ownership } = widen(r.policy.data as Float32Array, r.ownership.data as Float32Array, n)
+  return { policy, value: r.value.data as Float32Array, lead: (r.lead.data as Float32Array)[0], ownership }
+}
 
 /**
  * A position whose answer is known from WebAssembly: a graphics card's driver can be wrong without saying so, and
@@ -62,15 +68,14 @@ const REFERENCE = { moves: ['E5', 'C3', 'G7', 'C7', 'D6'], top: [97, 43], logits
 async function trial(s: Ort.InferenceSession, check: boolean): Promise<number> {
   const go = new Go({ size: 9, scoring: 'area', komi: 7.5 })
   for (const m of REFERENCE.moves) go.play(m)
-  await s.run(feeds(encode(go, '9d')))
+  await look(s, encode(go, '9d'))
   const began = performance.now()
-  const r = await s.run(feeds(encode(go, '9d')))
+  const r = await look(s, encode(go, '9d'))
   const ms = performance.now() - began
-  const policy = r.policy.data as Float32Array
   const ok =
-    REFERENCE.top.every((k, i) => Math.abs(policy[k] - REFERENCE.logits[i]) < 0.3) &&
-    Math.abs((r.value.data as Float32Array)[0] - REFERENCE.value) < 0.3 &&
-    Math.abs((r.lead.data as Float32Array)[0] - REFERENCE.lead) < 1
+    REFERENCE.top.every((k, i) => Math.abs(r.policy[k] - REFERENCE.logits[i]) < 0.3) &&
+    Math.abs(r.value[0] - REFERENCE.value) < 0.3 &&
+    Math.abs(r.lead - REFERENCE.lead) < 1
   if (!ok && check) throw new Error('its answers are wrong')
   if (!ok) console.warn('The Go network answers a known position differently on the processor')
   return ms
@@ -126,9 +131,9 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
   try {
     if (!session) throw new Error('the Go network is not loaded')
     const began = performance.now()
-    let r: Ort.InferenceSession.OnnxValueMapType
+    let r: Awaited<ReturnType<typeof look>>
     try {
-      r = await session.run(feeds(data))
+      r = await look(session, data)
     } catch (e) {
       // a graphics card can be lost during play, to a driver's reset or a sleep: the rest is played on the processor
       if (!model || !(onGpu || moving)) throw e
@@ -140,15 +145,12 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
         post({ type: 'processor' })
       }
       session = await moving
-      r = await session.run(feeds(data))
+      r = await look(session, data)
     }
     post({
       type: 'thought',
       id: data.id,
-      policy: r.policy.data as Float32Array,
-      value: r.value.data as Float32Array,
-      lead: (r.lead.data as Float32Array)[0],
-      ownership: r.ownership.data as Float32Array,
+      ...r,
       ms: performance.now() - began,
     })
   } catch (e) {
