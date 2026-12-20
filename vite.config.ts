@@ -52,9 +52,27 @@ function offline(): Plugin {
   }
 }
 
+/**
+ * onnxruntime asks for a shared memory that may grow to 4 GiB. A shared memory cannot move, so Safari on iPhones reserves
+ * all of it at once, and refuses ("RangeError: Out of memory") once the page holds other things. Maia uses 65 MiB and
+ * the go network 73 MiB, so 256 MiB is plenty. The build fails if a new version of onnxruntime is written differently.
+ */
+const ORT_MEMORY = 'maximum:65536,shared:!0'
+function smallMemory(): Plugin {
+  return {
+    name: 'small-memory',
+    apply: 'build',
+    transform(code, id) {
+      if (!/onnxruntime-web[\\/]dist[\\/]ort\.wasm\.bundle/.test(id)) return
+      if (!code.includes(ORT_MEMORY)) throw new Error(`onnxruntime no longer asks for its memory as ${ORT_MEMORY}`)
+      return { code: code.replaceAll(ORT_MEMORY, 'maximum:4096,shared:!0'), map: null }
+    },
+  }
+}
+
 export default defineConfig({
   base: './', // works at any path, so the repository can have any name
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [smallMemory()] },
   plugins: [offline()],
 })

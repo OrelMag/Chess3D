@@ -29,7 +29,10 @@ export class Peer {
   private constructor() {
     this.pc.onconnectionstatechange = () => {
       const s = this.pc.connectionState
-      if (s === 'failed' || s === 'closed') return this.end(!this.opened)
+      // Before the channel opens a failure is not the end. The friend's router turns away this browser's tries until the
+      // friend has pasted the reply, which takes longer than the half minute the browser tries for; the friend's tries,
+      // when they come, bring the connection back. The dialog says when it has waited too long.
+      if (s === 'closed' || (s === 'failed' && this.opened)) return this.end(!this.opened)
       const interrupted = s === 'disconnected'
       if (interrupted === this.interrupted || (s !== 'connected' && !interrupted)) return
       this.interrupted = interrupted

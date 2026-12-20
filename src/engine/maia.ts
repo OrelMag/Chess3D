@@ -60,10 +60,13 @@ export class Maia {
   }
 
   private async persist() {
+    // a runtime that could not start has nothing to do with the download, which need not be fetched again over mobile data
+    let downloaded = true
     for (let attempt = 0; ; attempt++)
       try {
-        return await this.start(attempt > 0)
+        return await this.start(attempt > 0 && !downloaded)
       } catch (e) {
+        downloaded = /memory|backend|wasm/i.test((e as Error).message)
         if (attempt === PATIENCE.length) throw e
         await new Promise((r) => setTimeout(r, PATIENCE[attempt]))
       }
