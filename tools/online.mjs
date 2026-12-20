@@ -1,14 +1,25 @@
-// node tools/online.mjs [url] [folder for screenshots]: two players in two separate browser contexts (so they keep separate games)
-// play chess and go online through the real dialogs: invitation, reply, moves, clocks, a draw offer, a reload and
-// reconnection, resignation, rematch, at go passes, dead stones and the count both agree to, and a friend whose browser is killed.
+// node tools/online.mjs [url] [folder for screenshots] [relay]: two players in two separate browser contexts (so they keep separate games)
+// play chess and go online through the real dialogs: invitation, the reply coming back by itself, moves, clocks, a draw offer,
+// a reload and reconnection, resignation, rematch, at go passes, dead stones and the count both agree to, and a friend whose
+// browser is killed. With `relay` the browsers are kept from reaching each other directly, so everything goes through the brokers.
 import { chromium } from 'playwright-core'
 import { inflateRawSync } from 'node:zlib'
 const url = process.argv[2] ?? 'http://localhost:5199/'
-const shots = process.argv[3]
+const shots = process.argv[3] || undefined
+const relayOnly = process.argv[4] === 'relay'
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })
 const open = async (name, browser = b) => {
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } })
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin })
+  // no way out but a relay, and no relay given: as two phones on mobile networks that let no direct connection through
+  if (relayOnly)
+    await ctx.addInitScript(() => {
+      const Real = RTCPeerConnection
+      window.RTCPeerConnection = function (config) {
+        return new Real({ ...config, iceTransportPolicy: 'relay' })
+      }
+      window.RTCPeerConnection.prototype = Real.prototype
+    })
   const p = await ctx.newPage()
   p.on('pageerror', (e) => console.log(name, 'PAGEERROR', e.message))
   p.on('console', (m) => m.type() === 'error' && console.log(name, 'console', m.text().slice(0, 300)))
@@ -25,7 +36,7 @@ await A.goto(`${url}#debug`)
 await A.waitForFunction(() => window.staunton)
 await A.locator('#new-game[open]').waitFor()
 
-async function connect(host, guest, stale) {
+async function connect(host, guest) {
   await host.locator('#online-link').waitFor()
   await host.waitForFunction(() => document.querySelector('#online-link').value.includes('#join='), null, { timeout: 15000 })
   const link = await host.inputValue('#online-link')
@@ -33,29 +44,19 @@ async function connect(host, guest, stale) {
   // two pages on one machine connect without STUN: the invitation shows whether its servers answered
   const code = link.split('#join=')[1].replace(/-/g, '+').replace(/_/g, '/')
   const sdp = JSON.parse(inflateRawSync(Buffer.from(code, 'base64')).toString()).sdp
-  ok(/typ srflx/.test(sdp), 'the invitation holds an address from the STUN servers')
+  if (!relayOnly) ok(/typ srflx/.test(sdp), 'the invitation holds an address from the STUN servers')
   await guest.goto(`${link}&debug`)
   await guest.waitForFunction(() => window.staunton)
   await guest.locator('#online[open]').waitFor()
   console.log('guest sees:', await guest.textContent('#online-what'))
+  const asked = Date.now()
   await guest.click('#online-accept')
-  await guest.waitForFunction(() => document.querySelector('#online-answer').value.length > 20, null, { timeout: 15000 })
-  // the reply, copied with the button as a player would
-  await guest.click('#online-copy-answer')
-  const answer = await guest.evaluate(() => navigator.clipboard.readText())
-  console.log('reply length', answer.length)
-  if (stale) {
-    // the friend's chat still holds the reply to the last invitation, which could never connect
-    await host.fill('#online-reply', stale)
-    await host.waitForFunction(() => /earlier invitation/.test(document.querySelector('#online-status').textContent), null, { timeout: 5000 })
-    ok(true, 'the reply to an earlier invitation is turned away')
-  }
-  await host.fill('#online-reply', answer)
+  // nobody pastes anything: the reply goes back through the brokers by itself
   await host.waitForFunction(() => !document.querySelector('#online').open, null, { timeout: 25000 })
   await guest.waitForFunction(() => !document.querySelector('#online').open, null, { timeout: 25000 })
   ok((await host.textContent('#online-state')) === 'Connected to your friend.', 'host connected')
   ok((await guest.textContent('#online-state')) === 'Connected to your friend.', 'guest connected')
-  return answer
+  console.log(`connected ${((Date.now() - asked) / 1000).toFixed(1)} s after Accept`)
 }
 const type = async (p, move) => {
   await p.fill('#typed-move', move)
@@ -70,7 +71,7 @@ await A.click('label:has(> input[name="side"][value="w"])')
 await A.click('label:has(> input[name="time"][value="3+2"])')
 if (shots) await A.screenshot({ path: shots + '/dialog.png' })
 await A.click('#new-start')
-const first = await connect(A, B)
+await connect(A, B)
 ok(await B.evaluate(() => staunton.game().settings.player) === 'b', 'guest plays black')
 // B cannot move out of turn
 ok(await B.isDisabled('#typed-move'), 'guest cannot type a move in white’s turn')
@@ -107,7 +108,7 @@ await A.waitForFunction(() => document.querySelector('#online-state').textConten
 ok(true, 'host sees the friend leave')
 ok(await A.isDisabled('#typed-move'), 'host cannot move while the friend is away')
 await A.click('#online-reconnect')
-await connect(A, B, first)
+await connect(A, B)
 ok(await B.evaluate(() => staunton.game().ply) === 6, 'guest kept the game through the reload')
 await type(A, 'd3')
 await plyIs(B, 7)
@@ -196,9 +197,8 @@ ok(await A.isDisabled('#typed-move'), 'no move while the friend is silent')
 const before = await A.evaluate(() => staunton.game().clock.w)
 await A.waitForTimeout(3000)
 ok((await A.evaluate(() => staunton.game().clock.w)) === before, 'the clocks wait')
-await A.waitForFunction(() => document.querySelector('#online-state').textContent === 'Not connected to your friend.', null, { timeout: 60000 })
-console.log(`given up after ${((Date.now() - killed) / 1000).toFixed(1)} s`)
-ok(!(await A.isHidden('#online-reconnect')), 'Reconnect is offered once the connection is given up')
+// the game waits for the friend, as for a phone gone to sleep, and a new invitation can be sent meanwhile
+ok(!(await A.isHidden('#online-reconnect')), 'Reconnect is offered while the friend is away')
 ok((await A.evaluate(() => staunton.game().result)) === null, 'the game is still on')
 
 console.log('ALL PASSED')

@@ -24,7 +24,7 @@ import { describeSetup, readSetup, type Setup } from './setup'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, wakeSound } from './sound'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
-import { Peer } from './net/peer'
+import { Link } from './net/link'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => $<HTMLButtonElement>(id)
@@ -2337,7 +2337,7 @@ button('go-done').onclick = () => {
 
 // ---- online ---------------------------------------------------------------------
 /** the connection to a friend's browser, while there is one or one is being made, and the game it is for */
-let peer: Peer | null = null
+let peer: Link | null = null
 let peerFor: string | null = null
 /** this side sent the invitation: when the two copies of a game cannot be put together, the inviter's stands */
 let hosting = false
@@ -2349,7 +2349,7 @@ let rematchOffered: 'mine' | 'theirs' | null = null
 /** go: the dead stones each side has said it agrees to, as `deadKey` writes them */
 let agreed: { mine: string | null; theirs: string | null } = { mine: null, theirs: null }
 const NO_ROUTE =
-  'Your two browsers could not reach each other. Some networks, often mobile ones, let no direct connection through: try again on another network, such as Wi-Fi at home.'
+  'Your two pages could not reach each other, directly or through the message brokers. Check that both devices are online, or try again on another network, such as Wi-Fi at home.'
 
 /** the online game on the table, chess or go, if it is one */
 const onlineId = (): string | null => (go ? go.settings.online?.id : started ? game.settings.online?.id : undefined) ?? null
@@ -2441,11 +2441,13 @@ async function invite() {
   d.showModal()
   showOnline()
   try {
-    const { peer: p, sdp } = await Peer.host()
+    const { link: p, sdp, room } = await Link.host()
     if (!d.open || onlineId() !== inv.id) return p.close()
     listen(p, inv.id)
+    // the reply comes through the room by itself, and is taken as if pasted
+    p.onanswer = (code) => void takeReply(code)
     lastCall = newId()
-    link.value = `${location.href.split('#')[0]}#join=${await encode({ v: ONLINE_VERSION, sdp, invite: inv, call: lastCall })}`
+    link.value = `${location.href.split('#')[0]}#join=${await encode({ v: ONLINE_VERSION, sdp, invite: inv, room, call: lastCall })}`
     button('online-copy-link').disabled = false
     button('online-share-link').hidden = !navigator.share
     showOnline()
@@ -2453,11 +2455,11 @@ async function invite() {
     onlineStatus(`No invitation could be made here (${(e as Error).message}).`, true)
   }
 }
-let answered: Peer | null = null
+let answered: Link | null = null
 /** the invitation this page sent last, which the reply must answer */
 let lastCall = ''
-$<HTMLTextAreaElement>('online-reply').oninput = async (e) => {
-  const text = (e.target as HTMLTextAreaElement).value
+$<HTMLTextAreaElement>('online-reply').oninput = (e) => void takeReply((e.target as HTMLTextAreaElement).value)
+async function takeReply(text: string) {
   const p = peer
   const id = peerFor
   if (!text.trim() || !p || !id || p.open || answered === p) return
@@ -2467,8 +2469,8 @@ $<HTMLTextAreaElement>('online-reply').oninput = async (e) => {
     answered = p
     onlineStatus('Connecting…')
     await p.accept(a.sdp)
-    // a connection is made in a second or two, or not at all
-    setTimeout(() => peer === p && !p.open && onlineStatus(NO_ROUTE, true), 20_000)
+    // a connection is made in a few seconds, or not at all
+    setTimeout(() => peer === p && !p.open && onlineStatus(NO_ROUTE, true), 30_000)
   } catch (e) {
     if (peer !== p) return
     // the connection still waits for an answer, so a good code pasted next can still make it
@@ -2501,16 +2503,20 @@ async function answerInvite(link: string) {
     button('online-share-answer').hidden = true
     try {
       hangUp()
-      const { peer: p, sdp } = await Peer.join(offer.sdp)
+      const { link: p, sdp } = await Link.join(offer.sdp, offer.room)
       if (!d.open) return p.close()
       hosting = false
       pendingInvite = offer.invite
       listen(p, offer.invite.id)
       answer.value = await encode({ v: ONLINE_VERSION, sdp, id: offer.invite.id, call: offer.call })
+      p.answer(answer.value)
       button('online-copy-answer').disabled = false
       button('online-share-answer').hidden = !navigator.share
-      onlineStatus('Waiting for your friend to paste the reply…')
-      setTimeout(() => peer === p && !p.open && onlineStatus(`Still waiting. If your friend has pasted the reply: ${NO_ROUTE}`, true), 60_000)
+      onlineStatus('Connecting to your friend…')
+      setTimeout(
+        () => peer === p && !p.open && onlineStatus(`Still not connected. Is your friend’s page still open? If it is, send them the reply code above to paste. ${NO_ROUTE}`, true),
+        30_000,
+      )
     } catch (e) {
       onlineStatus(`This page could not answer the invitation (${(e as Error).message}).`, true)
     }
@@ -2541,7 +2547,7 @@ for (const [what, input] of [['link', 'online-link'], ['answer', 'online-answer'
   }
 }
 
-function listen(p: Peer, id: string) {
+function listen(p: Link, id: string) {
   peer = p
   peerFor = id
   p.onopen = () => {
@@ -2790,6 +2796,8 @@ exporting('export-gltf', async (set) => {
 for (const id of ['settings', 'promotion']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
 addEventListener('pointerdown', wakeSound, { once: true })
 addEventListener('pagehide', () => started && keep())
+// the friend's page hears at once that this one left, rather than waiting for it to come back
+addEventListener('pagehide', () => peer && hangUp())
 
 maia.onchange = showMaia
 button('maia-retry').onclick = () => void maia.load(true).catch(() => undefined)

@@ -3,7 +3,7 @@ import { codeIn, deadKey, encode, ONLINE_VERSION, readAnswer, readMessage, readO
 import { Game } from '../src/game'
 
 const SDP = 'v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\na=candidate:1 1 udp 2122260223 192.168.1.20 54321 typ host\r\n'
-const offer: Offer = { v: ONLINE_VERSION, sdp: SDP, invite: { game: 'chess', id: 'abc12345', host: 'w', time: { minutes: 10, increment: 5 } }, call: 'first' }
+const offer: Offer = { v: ONLINE_VERSION, sdp: SDP, invite: { game: 'chess', id: 'abc12345', host: 'w', time: { minutes: 10, increment: 5 } }, room: { id: 'AAAAAAAAAAAAAAAA', key: 'BBBBBBBBBBBBBBBBBBBBBB' }, call: 'first' }
 
 describe('the codes', () => {
   it('carry an invitation there and back, in a link or alone', async () => {

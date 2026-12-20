@@ -30,6 +30,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/setup.ts` | Reads a pasted FEN or PGN, cleans it (chess.js trusts castling rights and kings in check) and explains what is wrong with it. No DOM |
 | `src/online.ts` | Playing a friend online: the invitation and reply codes (squeezed WebRTC descriptions), the messages between the two pages and their checks, and how two copies of a game are reconciled. No DOM |
 | `src/net/peer.ts` | One WebRTC connection and its data channel, described in full before it is sent, since no server passes candidates on |
+| `src/net/relay.ts`, `mqtt.ts` | A room on public MQTT brokers (`BROKERS`, all used at once) for one invitation: AES-GCM with the key in the link, hello and the broker's last will for presence, a goodbye sealed beforehand. `mqtt.ts` is the least of MQTT 3.1.1 over a WebSocket |
+| `src/net/link.ts` | What `main.ts` talks to: the WebRTC peer and the room together. Every message goes both ways, numbered, and is handed on once and in order. The joiner's reply comes back through the room, so pasting it is only a fallback |
 | `src/go.ts` | The rules of go: captures, ko (superko with area counting, simple ko with territory), passing, dead stones and counting, SGF. No DOM |
 | `src/scene/goban.ts` | The go board (a block of `GO_WOODS`, lines and star points painted into a canvas) and the stones (instanced lenses in the materials of `GO_STONES`, new or worn, their figure in the shader), with their contact shading and counting marks in the board's shader. Made the first time go is played |
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
@@ -110,4 +112,5 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - A built site, once opened, is served by its service worker until every tab of it closes: after a push the live site shows the old version until then, and a preview on a localhost port keeps its old files. Use a fresh port, or unregister the worker in DevTools.
 - The worker's version is a hash of the contents of the files it keeps, so a file that changes under the same name still reaches those who play offline. It never calls `skipWaiting`: Pages deletes the old hashed files, which an open tab may still ask for.
 - The site lives under `/Chess3D/`, so asset paths must be relative. Git Bash rewrites arguments such as `/Chess3D/`; set `MSYS_NO_PATHCONV=1`.
+- Online play needs the public brokers. `node tools/online.mjs <url> "" relay` keeps the browsers from reaching each other directly, as mobile networks do, so that everything goes through them.
 - If publishing fails with `No artifacts named "github-pages"`, GitHub had not listed the upload yet (the workflow waits for that, so it should be rare). Start a new run (`gh workflow run pages.yml --ref main`) instead of re-running the failed one.

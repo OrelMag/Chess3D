@@ -57,4 +57,23 @@ describe('a connection that stops answering', () => {
     pc.become('failed')
     expect(close).toHaveBeenCalledWith(false)
   })
+  it('keeps waiting through a failure before the channel opens, as while the friend has not yet pasted the reply', async () => {
+    vi.stubGlobal('RTCPeerConnection', FakeConnection)
+    const { Peer } = await import('../src/net/peer')
+    const { peer } = await Peer.host()
+    const pc = FakeConnection.last
+    const open = vi.fn()
+    const close = vi.fn()
+    peer.onopen = open
+    peer.onclose = close
+    pc.become('connecting')
+    pc.become('failed')
+    expect(close).not.toHaveBeenCalled()
+    // the friend's tries arrive, and the connection comes back
+    pc.become('connected')
+    pc.channel.readyState = 'open'
+    pc.channel.onopen()
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(peer.reachable).toBe(true)
+  })
 })

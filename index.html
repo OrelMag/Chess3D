@@ -323,7 +323,7 @@
           <input id="setup-file" type="file" accept=".pgn,.fen,.txt" hidden />
           <p id="setup-note" role="status"></p>
         </details>
-        <p id="online-note" class="note">Play a friend on another device. You send them a link, they send you back a code, and the two browsers then talk to each other directly, with no server between them.</p>
+        <p id="online-note" class="note">Play a friend on another device. You send them a link, and once they accept, the game begins. Moves go straight between the two browsers where the networks allow it, and through free public message brokers always, sealed so that only the two of you can read them.</p>
         <p id="chess-guide-note">New to chess? <a href="./chess.html" target="_blank" rel="noopener">How to play</a>: the rules, tactics and strategy, with diagrams.</p>
         <div class="actions">
           <button value="cancel" id="new-cancel" formnovalidate>Cancel</button>
@@ -344,13 +344,13 @@
             <button type="button" id="online-copy-link" disabled>Copy</button>
             <button type="button" id="online-share-link" hidden>Share</button>
           </div>
-          <p><strong>2.</strong> Opening it gives them a reply code to send back. Paste it here.</p>
+          <p><strong>2.</strong> Once they accept, the game begins here by itself. Only if it does not, ask them for the reply code their page shows, and paste it here.</p>
           <label class="sr" for="online-reply">Your friend’s reply</label>
           <textarea id="online-reply" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Paste your friend’s reply"></textarea>
           <p class="note">Keep this page open until you are connected: the invitation works only while it is. If the link opens the site without the invitation, your friend has an older copy of it: they should close every tab of the site, then open the link again.</p>
         </section>
         <section id="online-guest">
-          <p>Send this reply back to your friend, who pastes it into their page. The game begins once they do.</p>
+          <p>Your page answers your friend’s by itself, and the game begins once they connect. Only if it does not, send them this reply code to paste into their page.</p>
           <div class="code">
             <label class="sr" for="online-answer">Reply</label>
             <input id="online-answer" readonly placeholder="Making the reply…" />

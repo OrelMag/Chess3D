@@ -1,14 +1,16 @@
 /**
- * Playing a friend online, browser to browser. There is no server: the two browsers swap a connection offer and
- * its answer as codes the players send each other, then talk over WebRTC. This file holds what can be known
+ * Playing a friend online. There is no server of our own: the invitation link carries a connection offer and a
+ * room on public message brokers, the friend's page sends its answer back through that room, and the two pages
+ * then talk over WebRTC where their networks allow it, and through the room always (see `net/link.ts`). This file holds what can be known
  * without a browser: the codes, the invitation they carry, the messages, and how two copies of a game are
  * reconciled after a reconnection. No DOM.
  */
 import type { Color, Result, TimeControl } from './game'
 import type { GoResult, GoSettings, Stone } from './go'
+import { isRoom, type RoomKey } from './net/relay'
 
 /** Raised whenever what the two pages say to each other changes, so that an old page and a new one do not play on misunderstanding each other. */
-export const ONLINE_VERSION = 2
+export const ONLINE_VERSION = 3
 
 /** What a game is, as the host offers it: a fresh game, or one already under way when it is a reconnection. */
 export type Invite =
@@ -21,6 +23,8 @@ export interface Offer {
   v: number
   sdp: string
   invite: Invite
+  /** where the two pages meet on the brokers, and the key that seals what they say there */
+  room: RoomKey
   /** this invitation of the game, out of the several that reconnecting makes */
   call: string
 }
@@ -148,6 +152,7 @@ export async function readOffer(text: string): Promise<Offer> {
   const i = v.invite
   if (typeof v.call !== 'string') throw new Error('That is a reply code, not an invitation: paste it into the page that sent the invitation.')
   if (!isObject(i) || typeof i.id !== 'string' || !COLOURS.includes(i.host as string)) throw new Error('That is a reply code, not an invitation: paste it into the page that sent the invitation.')
+  if (!isRoom(v.room)) throw new Error('That invitation is damaged: ask your friend to send it again.')
   if (i.game === 'chess' && (i.time === null || (isObject(i.time) && typeof i.time.minutes === 'number' && typeof i.time.increment === 'number')) && (i.start === undefined || typeof i.start === 'string'))
     return v as unknown as Offer
   const s = i.settings
