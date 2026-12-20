@@ -33,6 +33,13 @@ export class Link {
   private early = new Map<number, string>()
   private gap?: ReturnType<typeof setTimeout>
   private wasReachable = false
+  /**
+   * The friend's page in the room, once known. Another page may answer the same invitation, as when a phone threw the
+   * friend's tab away and they opened the link again: the host then plays on with the newest, from its first message.
+   */
+  private friend: string | null = null
+  /** host: who sent the reply now being taken */
+  private answering: string | null = null
 
   private constructor(
     private peer: Peer,
@@ -44,7 +51,7 @@ export class Link {
     peer.onreach = () => this.reach()
     // the room still carries the game
     peer.onclose = () => this.reach()
-    room.onnote = (n) => this.note(n)
+    room.onnote = (n, from) => this.note(n, from)
     room.onchange = () => {
       // a page that comes back says hello again, and the other tells it once more where things stand
       if (this.room.present) this.remind()
@@ -75,7 +82,9 @@ export class Link {
   async accept(sdp: string) {
     await this.peer.accept(sdp)
     this.agreed = true
-    void this.room.say({ k: 'ready' })
+    // a pasted reply names nobody: the first page that then speaks is the friend
+    this.friend = this.answering
+    if (this.friend) void this.room.say({ k: 'ready', to: this.friend })
   }
 
   /** an invitation still waiting for its answer */
@@ -130,32 +139,61 @@ export class Link {
 
   /** what the friend may have missed while away */
   private remind() {
-    if (this.hosting && this.agreed) void this.room.say({ k: 'ready' })
+    if (this.hosting && this.agreed && this.friend) void this.room.say({ k: 'ready', to: this.friend })
     if (!this.hosting && this.reply && !this.agreed) void this.room.say({ k: 'answer', code: this.reply })
   }
 
-  private note(n: Note) {
+  private note(n: Note, from: string) {
     if (this.closed) return
+    // the host learns its friend from the first page to speak after a pasted reply
+    if (this.hosting && this.agreed && !this.friend && (n.k === 'ready' || n.k === 'data')) this.friend = from
     switch (n.k) {
       case 'bye':
         // the friend's page closed or left the game: a new invitation is needed
-        return this.end(false)
+        return from === this.friend && this.end(false)
       case 'answer':
         if (!this.hosting) return
-        if (this.agreed) return void this.room.say({ k: 'ready' })
-        return this.onanswer(n.code)
+        if (!this.agreed) {
+          this.answering = from
+          return this.onanswer(n.code)
+        }
+        if (from !== this.friend) this.another(from)
+        return void this.room.say({ k: 'ready', to: from })
       case 'ready':
-        if (this.hosting) return this.agreed && this.begin()
+        if (this.hosting) {
+          if (from !== this.friend) return
+          this.begin()
+          // after another page answered, this is when the two compare their games
+          return this.reach()
+        }
+        if (n.to !== this.room.me) return
         if (!this.agreed) {
           this.agreed = true
-          void this.room.say({ k: 'ready' })
+          this.friend = from
+          void this.room.say({ k: 'ready', to: from })
         }
         return this.begin()
       case 'data':
-        if (this.hosting && !this.agreed) return
+        if (from !== this.friend) return
         this.begin()
         return this.take(n.s, n.text)
     }
+  }
+
+  /** host: a new page answered the invitation, as when the friend opened the link again; play goes on with it */
+  private another(from: string) {
+    this.friend = from
+    // it numbers its messages afresh, and cannot use the direct connection made for the page before it
+    this.sent = 0
+    this.next = 1
+    this.early.clear()
+    clearTimeout(this.gap)
+    this.peer.onmessage = () => undefined
+    this.peer.onreach = () => undefined
+    this.peer.onclose = () => undefined
+    this.peer.close()
+    // once it answers, the two pages compare their games
+    this.wasReachable = false
   }
 
   private fromPeer(raw: string) {

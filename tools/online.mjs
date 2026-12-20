@@ -57,6 +57,7 @@ async function connect(host, guest) {
   ok((await host.textContent('#online-state')) === 'Connected to your friend.', 'host connected')
   ok((await guest.textContent('#online-state')) === 'Connected to your friend.', 'guest connected')
   console.log(`connected ${((Date.now() - asked) / 1000).toFixed(1)} s after Accept`)
+  return link
 }
 const type = async (p, move) => {
   await p.fill('#typed-move', move)
@@ -184,7 +185,7 @@ await A.click('label:has(> input[name="mode"][value="online"])')
 await A.click('label:has(> input[name="side"][value="w"])')
 await A.click('label:has(> input[name="time"][value="10+5"])')
 await A.click('#new-start')
-await connect(A, C)
+const lastLink = await connect(A, C)
 await type(A, 'e4')
 await plyIs(C, 1)
 await type(C, 'e5')
@@ -200,6 +201,22 @@ ok((await A.evaluate(() => staunton.game().clock.w)) === before, 'the clocks wai
 // the game waits for the friend, as for a phone gone to sleep, and a new invitation can be sent meanwhile
 ok(!(await A.isHidden('#online-reconnect')), 'Reconnect is offered while the friend is away')
 ok((await A.evaluate(() => staunton.game().result)) === null, 'the game is still on')
+
+// ---- the friend opens the same invitation again on a new page, as when a phone threw their tab away ----
+const D = await open('D')
+await D.goto(`${lastLink}&debug`)
+await D.waitForFunction(() => window.staunton)
+await D.locator('#online[open]').waitFor()
+await D.click('#online-accept')
+await A.waitForFunction(() => document.querySelector('#online-state').textContent === 'Connected to your friend.', null, { timeout: 20000 })
+await D.waitForFunction(() => !document.querySelector('#online').open, null, { timeout: 20000 })
+await plyIs(D, 2)
+ok(true, 'the new page takes up the game where it was')
+await type(A, 'Nf3')
+await plyIs(D, 3)
+await type(D, 'Nc6')
+await plyIs(A, 4)
+ok(true, 'moves go both ways with the new page')
 
 console.log('ALL PASSED')
 await b.close()

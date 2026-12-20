@@ -22,8 +22,8 @@ export type Note =
   | { k: 'bye' }
   /** the joining page's reply code, said until the host takes it */
   | { k: 'answer'; code: string }
-  /** the host took the reply, or the joiner heard that it did */
-  | { k: 'ready' }
+  /** the host took the reply of the page `to`, or the joiner heard that it did */
+  | { k: 'ready'; to?: string }
   | { k: 'data'; s: number; text: string }
 
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -65,8 +65,9 @@ function readNote(x: unknown): Note | null {
     case 'here':
     case 'gone':
     case 'bye':
-    case 'ready':
       return { k: n.k }
+    case 'ready':
+      return typeof n.to === 'string' ? { k: 'ready', to: n.to } : { k: 'ready' }
     case 'answer':
       return typeof n.code === 'string' && n.code.length < 20_000 ? { k: 'answer', code: n.code } : null
     case 'data':
@@ -84,13 +85,15 @@ export class Room {
   get up() {
     return this.lines.some((l) => l.up)
   }
-  onnote: (note: Note) => void = () => undefined
+  /** a note, and the page that said it */
+  onnote: (note: Note, from: string) => void = () => undefined
   /** the friend came or went, or this page's own lines did */
   onchange: () => void = () => undefined
   private lines: MqttLine[] = []
   /** the brokers on which the friend was last heard */
   private with = new Set<number>()
-  private me = b64(random(6))
+  /** this page's name in the room */
+  readonly me = b64(random(6))
 
   private constructor(
     private topic: string,
@@ -147,6 +150,6 @@ export class Room {
     else this.with.add(i)
     if (note.k === 'hello') void this.sayOn(i, { k: 'here' })
     if (was !== this.with.has(i)) this.onchange()
-    this.onnote(note)
+    this.onnote(note, topic.slice(this.topic.length + 1))
   }
 }

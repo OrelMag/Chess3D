@@ -2796,8 +2796,9 @@ exporting('export-gltf', async (set) => {
 for (const id of ['settings', 'promotion']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
 addEventListener('pointerdown', wakeSound, { once: true })
 addEventListener('pagehide', () => started && keep())
-// the friend's page hears at once that this one left, rather than waiting for it to come back
-addEventListener('pagehide', () => peer && hangUp())
+// the friend's page hears at once that this one left, rather than waiting for it to come back;
+// a page kept to come back to (the back-forward cache) is not leaving
+addEventListener('pagehide', (e) => !e.persisted && peer && hangUp())
 
 maia.onchange = showMaia
 button('maia-retry').onclick = () => void maia.load(true).catch(() => undefined)

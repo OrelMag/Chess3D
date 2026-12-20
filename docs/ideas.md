@@ -61,7 +61,7 @@ Nothing is in progress. Suggested order:
 - [x] Install as an app and play offline (`ede43b5`)
 - [x] Slide the view along the table, and back to the middle with the view buttons (`ca49873`)
 - [x] Play a friend online, at chess and go: WebRTC from browser to browser, connected by an invitation link and a reply code, with no server (`c1e1da2`)
-- [x] Online through mobile networks: every message also goes through free public MQTT brokers, sealed with a key in the invitation, so two phones on 5G connect, and the reply comes back by itself (`COMMIT`)
+- [x] Online through mobile networks: every message also goes through free public MQTT brokers, sealed with a key in the invitation, so two phones on 5G connect, and the reply comes back by itself
 - [x] Online: notice a connection that drops without closing: the game waits, clocks stopped, while the friend is silent, and Reconnect is offered once the connection is given up (`b51ea78`)
 
 ## Go

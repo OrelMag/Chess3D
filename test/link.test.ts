@@ -38,14 +38,15 @@ describe('a room', () => {
 })
 
 /** A link whose two ways are in the test's hands. */
-async function fakeLink() {
+async function fakeLink(hosting = false) {
   vi.resetModules()
   const peer = { onopen: () => {}, onmessage: (_: string) => {}, onreach: () => {}, onclose: () => {}, reachable: false, waiting: false, send: vi.fn(), close: vi.fn(), accept: vi.fn() }
-  const room = { onnote: (_: unknown) => {}, onchange: () => {}, present: true, say: vi.fn(), leave: vi.fn(), leaveQuietly: vi.fn() }
-  vi.doMock('../src/net/peer', () => ({ Peer: { join: async () => ({ peer, sdp: 'answer' }) } }))
+  const room = { onnote: (_n: unknown, _from: string) => {}, onchange: () => {}, me: 'me', present: true, say: vi.fn(), leave: vi.fn(), leaveQuietly: vi.fn() }
+  const made = { peer, sdp: 'sdp' }
+  vi.doMock('../src/net/peer', () => ({ Peer: { join: async () => made, host: async () => made } }))
   vi.doMock('../src/net/relay', () => ({ Room: { enter: async () => room }, newRoom: () => ({ id: 'x', key: 'y' }) }))
   const { Link } = await import('../src/net/link')
-  const { link } = await Link.join('offer', { id: 'x', key: 'y' })
+  const { link } = hosting ? await Link.host() : await Link.join('offer', { id: 'x', key: 'y' })
   return { link, peer, room }
 }
 
@@ -59,20 +60,20 @@ describe('a link to a friend', () => {
     // the host comes back on line: the reply is said again
     room.onchange()
     expect(room.say).toHaveBeenLastCalledWith({ k: 'answer', code: 'CODE' })
-    room.onnote({ k: 'ready' })
+    room.onnote({ k: 'ready', to: 'me' }, 'host')
     expect(open).toHaveBeenCalledTimes(1)
-    expect(room.say).toHaveBeenLastCalledWith({ k: 'ready' })
+    expect(room.say).toHaveBeenLastCalledWith({ k: 'ready', to: 'host' })
     expect(link.reachable).toBe(true)
   })
   it('hands on each message once and in order, whichever way it came', async () => {
     const { link, peer, room } = await fakeLink()
     const got: string[] = []
     link.onmessage = (t) => got.push(t)
-    room.onnote({ k: 'ready' })
-    room.onnote({ k: 'data', s: 2, text: 'b' })
+    room.onnote({ k: 'ready', to: 'me' }, 'host')
+    room.onnote({ k: 'data', s: 2, text: 'b' }, 'host')
     expect(got).toEqual([])
     peer.onmessage(JSON.stringify({ s: 1, text: 'a' }))
-    room.onnote({ k: 'data', s: 1, text: 'a' })
+    room.onnote({ k: 'data', s: 1, text: 'a' }, 'host')
     peer.onmessage(JSON.stringify({ s: 2, text: 'b' }))
     expect(got).toEqual(['a', 'b'])
   })
@@ -81,8 +82,8 @@ describe('a link to a friend', () => {
     const { link, room } = await fakeLink()
     const got: string[] = []
     link.onmessage = (t) => got.push(t)
-    room.onnote({ k: 'ready' })
-    room.onnote({ k: 'data', s: 3, text: 'c' })
+    room.onnote({ k: 'ready', to: 'me' }, 'host')
+    room.onnote({ k: 'data', s: 3, text: 'c' }, 'host')
     vi.advanceTimersByTime(3000)
     expect(got).toEqual(['c'])
     vi.useRealTimers()
@@ -91,12 +92,52 @@ describe('a link to a friend', () => {
     const { link, peer, room } = await fakeLink()
     const closed = vi.fn()
     link.onclose = closed
-    room.onnote({ k: 'ready' })
+    room.onnote({ k: 'ready', to: 'me' }, 'host')
     link.send({ t: 'resume' })
     expect(peer.send).toHaveBeenCalledWith({ s: 1, text: '{"t":"resume"}' })
     expect(room.say).toHaveBeenLastCalledWith({ k: 'data', s: 1, text: '{"t":"resume"}' })
-    room.onnote({ k: 'bye' })
+    room.onnote({ k: 'bye' }, 'stranger')
+    expect(closed).not.toHaveBeenCalled()
+    room.onnote({ k: 'bye' }, 'host')
     expect(closed).toHaveBeenCalledWith(false)
     expect(link.open).toBe(false)
+  })
+  it('waits for a ready meant for this page', async () => {
+    const { link, room } = await fakeLink()
+    link.answer('CODE')
+    room.onnote({ k: 'ready', to: 'someone else' }, 'host')
+    expect(link.open).toBe(false)
+  })
+})
+
+describe('the host', () => {
+  it('takes the reply that came through the room, and plays on with a page that answers again', async () => {
+    const { link, peer, room } = await fakeLink(true)
+    const got: string[] = []
+    const reach = vi.fn()
+    link.onmessage = (t) => got.push(t)
+    link.onreach = reach
+    link.onanswer = () => void link.accept('their sdp')
+    room.onnote({ k: 'answer', code: 'CODE' }, 'first')
+    await Promise.resolve()
+    expect(peer.accept).toHaveBeenCalledWith('their sdp')
+    expect(room.say).toHaveBeenLastCalledWith({ k: 'ready', to: 'first' })
+    room.onnote({ k: 'ready', to: 'host' }, 'first')
+    expect(link.open).toBe(true)
+    room.onnote({ k: 'data', s: 1, text: 'a' }, 'first')
+    room.onnote({ k: 'data', s: 2, text: 'b' }, 'first')
+    link.send({ t: 'x' })
+    // the friend's tab was thrown away, and they opened the link again
+    room.onnote({ k: 'answer', code: 'CODE2' }, 'second')
+    expect(room.say).toHaveBeenLastCalledWith({ k: 'ready', to: 'second' })
+    expect(peer.close).toHaveBeenCalled()
+    room.onnote({ k: 'ready', to: 'host' }, 'second')
+    // the two pages are told to compare their games
+    expect(reach).toHaveBeenCalled()
+    room.onnote({ k: 'data', s: 1, text: 'c' }, 'second')
+    room.onnote({ k: 'data', s: 3, text: 'old' }, 'first')
+    expect(got).toEqual(['a', 'b', 'c'])
+    link.send({ t: 'y' })
+    expect(room.say).toHaveBeenLastCalledWith({ k: 'data', s: 1, text: '{"t":"y"}' })
   })
 })
