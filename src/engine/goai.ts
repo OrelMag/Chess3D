@@ -8,6 +8,8 @@ const MODEL_BYTES = 27_313_862
 /** A try that brings no news for this long is given up. Starting the network is silent, so be generous. */
 const SILENCE = 60_000
 
+const UNANSWERED = 'the network stopped answering'
+
 /** Main-thread handle on the worker that runs KataGo's human-like network. Loading starts on first use. */
 export class GoPlayer {
   progress = 0
@@ -23,6 +25,8 @@ export class GoPlayer {
   private loading?: Promise<void>
   private waiting = new Map<number, { resolve: (r: KataReply & { type: 'thought' }) => void; reject: (e: Error) => void }>()
   private next = 0
+  /** stops the worker running now, failing every look it owes */
+  private stop?: (message: string) => void
 
   load(): Promise<void> {
     if (this.loading) return this.loading
@@ -65,6 +69,7 @@ export class GoPlayer {
         if (ready) this.loading = undefined
         else reject(error)
       }
+      this.stop = fail
       worker.onerror = (e) => fail(e.message || 'part of the page is missing, reloading it may help')
       worker.onmessage = ({ data }: MessageEvent<KataReply>) => {
         switch (data.type) {
@@ -107,18 +112,27 @@ export class GoPlayer {
   }
 
   /** What players of `rank` would think of the position, for the side to move. */
-  async think(go: Go, rank: string): Promise<Reading> {
+  async think(go: Go, rank: string, again = true): Promise<Reading> {
     await this.load()
     const inputs = encode(go, rank)
     const id = this.next++
-    const r = await new Promise<KataReply & { type: 'thought' }>((resolve, reject) => {
-      this.waiting.set(id, { resolve, reject })
-      this.worker!.postMessage({ type: 'think', id, ...inputs } satisfies KataRequest, [
-        inputs.spatial.buffer,
-        inputs.global.buffer,
-        inputs.meta.buffer,
-      ])
-    })
-    return read(go, r.policy, r.value, r.lead, r.ownership)
+    try {
+      const r = await new Promise<KataReply & { type: 'thought' }>((resolve, reject) => {
+        // a look the worker never answers would leave the game waiting for good: the worker is started afresh
+        const timer = setTimeout(() => this.stop?.(UNANSWERED), Math.max(30_000, this.look * 40))
+        const done = () => clearTimeout(timer)
+        this.waiting.set(id, { resolve: (x) => (done(), resolve(x)), reject: (e) => (done(), reject(e)) })
+        this.worker!.postMessage({ type: 'think', id, ...inputs } satisfies KataRequest, [
+          inputs.spatial.buffer,
+          inputs.global.buffer,
+          inputs.meta.buffer,
+        ])
+      })
+      return read(go, r.policy, r.value, r.lead, r.ownership)
+    } catch (e) {
+      // once, on a fresh worker
+      if (again && e instanceof Error && e.message === UNANSWERED) return this.think(go, rank, false)
+      throw e
+    }
   }
 }

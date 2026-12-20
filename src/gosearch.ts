@@ -173,7 +173,14 @@ export async function search(
         idle++
         break
       }
-      go.play(e.move)
+      // the same line always reaches the same position, so a move read there is legal there again; were it not, the
+      // move is dropped from the tree rather than taking back one that was never played
+      if (!go.play(e.move)) {
+        node.edges.splice(node.edges.indexOf(e), 1)
+        worth = node.worth / Math.max(1, node.visits)
+        idle++
+        break
+      }
       played++
       if (!e.node) {
         const r = await think(go)
@@ -203,7 +210,9 @@ export async function search(
   const tried = top.edges
     .filter((e) => e.node?.visits)
     .map((e) => ({ move: e.move, visits: e.node!.visits, worth: e.node!.worth / e.node!.visits }))
-    .sort((a, b) => b.visits - a.visits || b.worth - a.worth)
+    // a tie goes to the move the network likes better, which the edges are in order of: with only a few looks,
+    // as on a phone's processor, one look's worth is too noisy to overrule it
+    .sort((a, b) => b.visits - a.visits)
   if (!tried.length) return { move: root.moves[0]?.move ?? 'pass', looks, win: root.win, moves: [] }
   let best = tried[0]
   if (g.moves.length < g.size) {

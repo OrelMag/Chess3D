@@ -101,3 +101,16 @@ describe('reading deep', () => {
     expect(behind.move).toBe(b)
   })
 })
+
+describe('reading deep, when the network gives a move the rules refuse', () => {
+  it('drops the move and reads on, leaving the game as it was', async () => {
+    const g = new Go(settings)
+    g.play('E5')
+    const taken = g.parse('E5')!
+    const free = g.parse('C3')!
+    // the reading offers the occupied E5 first: playing it fails, and nothing may be taken back for it
+    const r = await search(g, reading([[taken, 0.9], [free, 0.1]]), async () => reading([['pass', 1]], 0.5), (looks) => looks < 3)
+    expect(r.move).toBe(free)
+    expect(g.moves).toEqual(['E5'])
+  })
+})

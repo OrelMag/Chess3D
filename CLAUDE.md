@@ -34,7 +34,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/net/link.ts` | What `main.ts` talks to: the WebRTC peer and the room together. Every message goes both ways, numbered, and is handed on once and in order. The joiner's reply comes back through the room, so pasting it is only a fallback |
 | `src/go.ts` | The rules of go: captures, ko (superko with area counting, simple ko with territory), passing, dead stones and counting, SGF. No DOM |
 | `src/scene/goban.ts` | The go board (a block of `GO_WOODS`, lines and star points painted into a canvas) and the stones (instanced lenses in the materials of `GO_STONES`, new or worn, their figure in the shader), with their contact shading and counting marks in the board's shader. Made the first time go is played |
-| `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
+| `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. `nameMove` names one move during play from the positions around it, by the same rules. No DOM |
 | `src/ui/analysis.ts` | The signs of the kinds of move, and the Analysis report: accuracy, graph, key moments, counts. `drawGraph` serves go too |
 | `src/goreview.ts` | Goes over a finished game of go with KataGo's network at 9 dan: points lost, the better move, and a sentence on why from captures, atari and ownership; `explainLast` does one move during play, `suggestMove` the move to play and why. No DOM |
 | `src/gosearch.ts` | Reading ahead at go. `lookAhead`, for Suggest a move and a rank given time to think: tries the network's likely moves on copies of the game and keeps the one that leaves the mover best placed. `search`, for the professional given time: a tree search (PUCT) as KataGo's. No DOM |
@@ -47,7 +47,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/engine/{maia,maia.worker,encoding}.ts` | Maia-3 in a worker through onnxruntime-web |
 | `src/engine/download.ts` | Downloads a network once and keeps it in the browser's cache, for both workers |
 | `src/engine/kata.ts` | The go opponent's inputs (KataGo's features: liberties, ko, ladders, area, komi, and a rank as metadata) and its choice of move from the network's answer. No DOM |
-| `src/engine/{goai,kata.worker}.ts` | KataGo's Human SL network (`public/kata`, its own licence) in a worker, on the graphics card through WebGPU where there is one (ten times faster), else in WebAssembly |
+| `src/engine/{goai,kata.worker}.ts` | KataGo's Human SL network (`public/kata`, its own licence) in a worker, on the graphics card through WebGPU where there is one (ten times faster; checked against a known answer and timed at load), else in WebAssembly. Only one onnxruntime build is loaded. `goPlayer.look` is the measured time of a look |
 | `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, carrying the last picture over while something moves (`follow`), photographs (`pose`, `photograph`) |
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
 | `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |

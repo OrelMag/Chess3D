@@ -1676,6 +1676,13 @@ function showGame() {
   showSetup()
 }
 document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"], input[name="go-think"]').forEach((i) => (i.onchange = showGame))
+/** how many positions the professional reads in `seconds` on this device, at the speed its looks have taken */
+const readable = (seconds: number) => Math.max(1, Math.round((seconds * 1000) / goPlayer.look))
+/**
+ * Fewer positions than this a move and reading barely beats the first thought: on a computer's processor, five a
+ * move won 10 games of 18 on 9×9 against the same network playing at once.
+ */
+const FEW = 20
 /** What the thinking time chosen does, for the ranks chosen: a professional reads deep, people of a rank one step. */
 function showThinking() {
   const think = chosen('go-think')
@@ -1684,10 +1691,12 @@ function showThinking() {
   $('go-think-note').textContent = pro
     ? seconds
       ? `A professional reads ahead as KataGo does, down the lines that look best, for up to ${seconds} seconds a move. ${
-          goPlayer.state === 'ready'
-            ? `Here it runs ${goPlayer.where}: about ${Math.max(1, Math.round((seconds * 1000) / goPlayer.look))} positions a move.`
-            : 'On a computer’s graphics card that is some hundred positions in 5 seconds; on the processor a tenth as many.'
-        } This is its strongest play.`
+          goPlayer.state !== 'ready'
+            ? 'On a computer’s graphics card that is some hundred positions in 5 seconds, its strongest play; on the processor a tenth as many.'
+            : readable(seconds) >= FEW
+              ? `Here it runs ${goPlayer.where}: about ${readable(seconds)} positions a move. This is its strongest play.`
+              : `Here it runs ${goPlayer.where}: about ${readable(seconds)} positions a move, too few to read far, so it plays much as at once. Longer, or a device with a graphics card, reads more.`
+        }`
       : 'A professional plays its first thought at once, the move most professionals would choose. Give it time and it reads ahead, and plays far stronger.'
     : seconds
       ? `It reads each likely move one step ahead, for up to ${seconds} seconds a move, and so plays above its rank: the same kind of moves, fewer of them blunders.`
