@@ -78,6 +78,9 @@ export class GoPlayer {
             return resolve()
           case 'failed':
             return fail(data.message)
+          case 'processor':
+            this.gpu = false
+            return
           case 'thought':
             this.waiting.get(data.id)?.resolve(data)
             this.waiting.delete(data.id)
