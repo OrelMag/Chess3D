@@ -67,7 +67,7 @@ Nothing is in progress. Suggested order:
 ## Go
 
 - [x] Go for two players: 9×9, 13×13 and 19×19 boards, area or territory counting, dead stones marked by tap, SGF out (`14bedde`); stones in slate and shell, marble, or ebony and ivory, new or worn, and a deep red board (`12ac815`)
-- [x] A go opponent: KataGo's Human SL network on the device, playing as people of a chosen rank, 20 kyu to 9 dan (`8738043`, `48b3578`)
+- [x] A go opponent: KataGo's Human SL network on the device, playing as people of a chosen rank, 20 kyu to 9 dan, and professional (`8738043`, `48b3578`)
 - [x] Bowls for the stones beside the board, with the stones taken in their lids (`1b45cbc`)
 - [x] Open an SGF file (`1b45cbc`)
 - [x] Handicap stones (`1b45cbc`)
@@ -86,7 +86,7 @@ Nothing is in progress. Suggested order:
 - [x] Go review as chess has it: Show better, Next mistake, the sign beside the stone, how many of the level play a mistake too (`95139e1`)
 - [x] Go as chess has it, the small things: type a move, Either colour, Faster for a watched game, the board turning for two players (`95139e1`)
 - [x] Thinking time for the go computer, for stronger moves: 5 to 30 seconds a move (`01d1080`)
-- [ ] A professional go opponent above 9 dan: KataGo's professional profile, reading ahead with a tree search on the graphics card (WebGPU) when given thinking time
+- [x] A professional go opponent above 9 dan: KataGo's professional profile, reading ahead with a tree search on the graphics card (WebGPU) when given thinking time (`b71bb00`, `2e240de`)
 - [x] How to play Go: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`d42e908`)
 - [x] How to play chess: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`9a4da2e`)
 
