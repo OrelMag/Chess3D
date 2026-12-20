@@ -1,7 +1,7 @@
 import type { Go } from '../go'
 import { encode, read, type Reading } from './kata'
 import type { KataReply, KataRequest } from './kata.worker'
-import { graphicsDone, graphicsLeft, graphicsStarting, useGraphics } from './graphics'
+import { appleMobile, graphicsDone, graphicsLeft, graphicsStarting, useGraphics } from './graphics'
 
 // named anew when the network changes, so that a browser does not keep the old one from its cache
 const MODEL = 'kata/human-sized.onnx'
@@ -74,7 +74,9 @@ export class GoPlayer {
     this.onchange()
     // a second try goes past what the browser kept, in case that is what is broken; but a network that came down
     // whole and would not start is not fetched again, which on a phone's data would cost 27 MB for nothing
-    const threads = remembered(CORES) !== 'one'
+    // not on iPhones and iPads: there the go page crashed once the network was given several cores, as Safari ran out
+    // of memory (each thread loads onnxruntime anew, and a refused start leaves a second worker loading meanwhile)
+    const threads = remembered(CORES) !== 'one' && !appleMobile()
     this.loading = this.start(false, threads)
       .catch(async (e: Error & { downloaded?: boolean }) => {
         const many = this.many
