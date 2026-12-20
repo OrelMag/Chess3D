@@ -277,6 +277,7 @@ let goThinking: { g: Go; at: number } | null = null
 /** the game whose computer could not play its last turn */
 let goFailed: Go | null = null
 goPlayer.onchange = () => {
+  if (goPlayer.state === 'ready') showThinking()
   if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
     say(`Fetching the computer’s network… ${Math.round(goPlayer.progress * 100)}%`)
   if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
@@ -286,19 +287,29 @@ goPlayer.onchange = () => {
 }
 /** the moves of a game so far, to know whether an explanation is still about its last move */
 const movesKey = (g: Go) => g.moves.join(' ')
-/** the sentence on the last move, asked for during play, with the game and moves it is about */
-let goExplained: { g: Go; key: string; m: GoMoveReview } | null = null
+/** the moves of a game up to the one on show: what an explanation is about */
+const shownKey = (g: Go) => g.moves.slice(0, goViewed ?? g.moves.length).join(' ')
+/**
+ * The sentences on moves asked about during play, the last one or any earlier, each kept under the moves up to it:
+ * stepping back and forth shows them again at once, and a move taken back and played otherwise is asked afresh.
+ */
+let goExplained: { g: Go; byMoves: Map<string, GoMoveReview> } | null = null
 let goExplaining: { g: Go; key: string } | null = null
-/** Says what the last move was worth, as strong players see it, while the game goes on. */
+/** Says what the move on show was worth, the last or one looked back at, as strong players see it. */
 async function explainGo() {
   const g = go
-  if (!g || !g.moves.length || goExplaining) return
-  const key = movesKey(g)
+  const n = g ? (goViewed ?? g.moves.length) : 0
+  if (!g || !n || goExplaining) return
+  const moves = g.moves.slice(0, n)
+  const key = moves.join(' ')
   const mark = (goExplaining = { g, key })
   showGo(false)
   try {
-    const m = await explainLast(g.settings, g.moves.slice(), (position) => goPlayer.think(position, REVIEW_RANK))
-    if (go === g && movesKey(g) === key) goExplained = { g, key, m }
+    const m = await explainLast(g.settings, moves, (position) => goPlayer.think(position, REVIEW_RANK))
+    if (go === g) {
+      if (goExplained?.g !== g) goExplained = { g, byMoves: new Map() }
+      goExplained.byMoves.set(key, m)
+    }
   } catch (e) {
     if (go === g) say(`The move could not be explained (${e instanceof Error ? e.message : e}). Try again.`)
   } finally {
@@ -508,13 +519,13 @@ async function goReply() {
  * ahead through a strong player's eyes until the time is up, and the one that leaves it best placed.
  */
 async function readAhead(g: Go, r: Reading, until: number, still: () => boolean): Promise<number | 'pass'> {
-  let said = `${STONE_NAME[g.turn]} is reading ahead…`
+  let said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}…`
   say(said)
   // tried on a copy, so that a move taken back meanwhile changes nothing it reads
   const { move } = await lookAhead(copyGame(g), r, (position) => goPlayer.think(position, REVIEW_RANK), (tried) => {
-    if (still()) say((said = `${STONE_NAME[g.turn]} is reading ahead: ${tried} moves weighed…`))
-    // a look takes about half a second; another is begun only if it should end in time
-    return still() && performance.now() < until - 600
+    if (still()) say((said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}: ${tried} moves weighed…`))
+    // another look is begun only if it should end in time, at this device's speed
+    return still() && performance.now() < until - goPlayer.look * 1.2
   })
   // the note goes with the reading, even one given up when a move was taken back, unless something else was said since
   if ($('advice').textContent === said) say(null)
@@ -522,17 +533,16 @@ async function readAhead(g: Go, r: Reading, until: number, still: () => boolean)
 }
 /**
  * A professional's move when it has time to think: a tree of positions read down the lines that look best, as
- * KataGo reads, for as long as it may. On a graphics card a look takes a twentieth of a second, so a move gets
- * hundreds of them; on the processor ten times fewer.
+ * KataGo reads, for as long as it may. On a computer's graphics card a look takes a twentieth of a second, so a
+ * move gets a hundred or more of them; on the processor ten times fewer. The note says where it reads and how far.
  */
 async function readDeep(g: Go, r: Reading, until: number, still: () => boolean): Promise<number | 'pass'> {
-  let said = `${STONE_NAME[g.turn]} is reading ahead…`
+  let said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}…`
   say(said)
-  // the last look is begun only if it should end in time
-  const look = goPlayer.gpu ? 80 : 600
   const { move } = await search(g, r, (position) => goPlayer.think(position, PRO), (looks) => {
-    if (still() && looks % 10 === 0) say((said = `${STONE_NAME[g.turn]} is reading ahead: ${looks} positions…`))
-    return still() && performance.now() < until - look
+    if (still() && (looks % 10 === 0 || !goPlayer.gpu)) say((said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}: ${looks} position${looks === 1 ? '' : 's'}…`))
+    // the last look is begun only if it should end in time, at this device's speed
+    return still() && performance.now() < until - goPlayer.look * 1.2
   })
   if ($('advice').textContent === said) say(null)
   return move
@@ -719,18 +729,19 @@ function showGo(animate: boolean) {
   button('go-done').disabled = !!g.settings.online && (agreed.mine !== null || !connected())
   button('go-done').textContent = g.settings.online && agreed.mine !== null ? 'Waiting for your friend' : 'Done'
   button('go-resume').disabled = !!g.settings.online && !connected()
-  // an explanation belongs to the move it was asked about, and goes when another is played or it is taken back
-  const explaining = goExplaining?.g === g && goExplaining.key === key
-  const explained = goExplained?.g === g && goExplained.key === key ? goExplained.m : null
-  // advice from the computer would be help against a friend
-  $('go-explaining').hidden = !!review || !!r || looking || !!g.settings.online
-  button('go-explain').hidden = !g.moves.length
-  button('go-explain').disabled = explaining || !!explained
-  if (!explaining || goPlayer.state !== 'loading') button('go-explain').textContent = explaining ? 'Thinking…' : 'Explain last move'
+  // an explanation belongs to the move on show it was asked about, the last or one looked back at
+  const shown = shownKey(g)
+  const explaining = goExplaining?.g === g && goExplaining.key === shown
+  const explained = goExplained?.g === g ? (goExplained.byMoves.get(shown) ?? null) : null
+  // advice from the computer would be help against a friend; looking back, only the move on show is explained
+  $('go-explaining').hidden = !!review || !!r || !!better || !!g.settings.online
+  button('go-explain').hidden = !at
+  button('go-explain').disabled = explaining || !!explained || !!goExplaining
+  if (!explaining || goPlayer.state !== 'loading') button('go-explain').textContent = explaining ? 'Thinking…' : looking ? 'Explain this move' : 'Explain last move'
   $('go-explained').hidden = !explained
   if (explained)
     $('go-explained').replaceChildren(
-      Object.assign(document.createElement('strong'), { textContent: `${g.moves.length}. ${STONE_NAME[explained.colour]} ${explained.move === 'pass' ? 'passes' : explained.move}` }),
+      Object.assign(document.createElement('strong'), { textContent: `${at}. ${STONE_NAME[explained.colour]} ${explained.move === 'pass' ? 'passes' : explained.move}` }),
       ' ',
       icon(explained.label),
       ` ${NAME[explained.label]}. ${explained.why}`,
@@ -738,16 +749,16 @@ function showGo(animate: boolean) {
   // a finished game can be reviewed once it has moves enough, and saved at once
   const advising = goAdvising?.g === g && goAdvising.key === key
   // a suggestion is for a person whose turn it is
-  button('go-suggest').hidden = g.counting || !!r || computerToPlay(g)
+  button('go-suggest').hidden = g.counting || !!r || computerToPlay(g) || looking
   button('go-suggest').disabled = advising || !!advice
   if (!advising || goPlayer.state !== 'loading') button('go-suggest').textContent = advising ? 'Thinking…' : 'Suggest a move'
-  $('go-suggested').hidden = !advice
+  $('go-suggested').hidden = !advice || looking
   if (advice)
     $('go-suggested').replaceChildren(
       Object.assign(document.createElement('strong'), { textContent: advice.move === 'pass' ? `${STONE_NAME[advice.colour]} should pass.` : `${STONE_NAME[advice.colour]} could play ${advice.move}.` }),
       ` ${advice.why}`,
     )
-  button('go-estimate').hidden = g.counting || !!r
+  button('go-estimate').hidden = g.counting || !!r || looking
   button('go-estimate').setAttribute('aria-pressed', String(goEstimateOn))
   if (!goEstimating || goPlayer.state !== 'loading') button('go-estimate').textContent = goEstimateOn && !estimate ? 'Looking…' : 'Who is ahead'
   $('go-estimated').hidden = !estimate
@@ -1582,7 +1593,11 @@ function showThinking() {
   const pro = goRank.rank === PRO || (chosen('go-colour') === 'none' && goRankW.rank === PRO)
   $('go-think-note').textContent = pro
     ? seconds
-      ? `A professional reads ahead as KataGo does, down the lines that look best, for up to ${seconds} seconds a move: some ${seconds * 25} positions on a graphics card, a tenth as many on the processor. This is its strongest play.`
+      ? `A professional reads ahead as KataGo does, down the lines that look best, for up to ${seconds} seconds a move. ${
+          goPlayer.state === 'ready'
+            ? `Here it runs ${goPlayer.where}: about ${Math.max(1, Math.round((seconds * 1000) / goPlayer.look))} positions a move.`
+            : 'On a computer’s graphics card that is some hundred positions in 5 seconds; on the processor a tenth as many.'
+        } This is its strongest play.`
       : 'A professional plays its first thought at once, the move most professionals would choose. Give it time and it reads ahead, and plays far stronger.'
     : seconds
       ? `It reads each likely move one step ahead, for up to ${seconds} seconds a move, and so plays above its rank: the same kind of moves, fewer of them blunders.`

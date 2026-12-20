@@ -16,6 +16,8 @@ export class GoPlayer {
   reason = ''
   /** whether the network runs on the graphics card, ten times as fast as on the processor */
   gpu = false
+  /** how long a look takes on this device, in milliseconds: a running average, from the first looks on */
+  look = 500
   onchange: () => void = () => {}
   private worker?: Worker
   private loading?: Promise<void>
@@ -74,14 +76,18 @@ export class GoPlayer {
           case 'ready':
             ready = true
             this.gpu = data.gpu
+            this.look = data.ms
             clearTimeout(timer)
             return resolve()
           case 'failed':
             return fail(data.message)
           case 'processor':
             this.gpu = false
+            // the processor's speed is learnt again from its looks
+            this.look = Math.max(this.look, 500)
             return
           case 'thought':
+            this.look = 0.8 * this.look + 0.2 * data.ms
             this.waiting.get(data.id)?.resolve(data)
             this.waiting.delete(data.id)
             return
@@ -93,6 +99,11 @@ export class GoPlayer {
       const model = new URL(import.meta.env.BASE_URL + MODEL, location.href).href
       worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh } satisfies KataRequest)
     })
+  }
+
+  /** Where the network runs, for people: "on the graphics card" or "on the processor". */
+  get where() {
+    return this.gpu ? 'on the graphics card' : 'on the processor'
   }
 
   /** What players of `rank` would think of the position, for the side to move. */
