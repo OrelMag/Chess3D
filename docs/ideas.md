@@ -87,9 +87,9 @@ Nothing is in progress. Suggested order:
 - [x] Go as chess has it, the small things: type a move, Either colour, Faster for a watched game, the board turning for two players (`95139e1`)
 - [x] Thinking time for the go computer, for stronger moves: 5 to 30 seconds a move (`01d1080`)
 - [x] A professional go opponent above 9 dan: KataGo's professional profile, reading ahead with a tree search on the graphics card (WebGPU) when given thinking time (`b71bb00`, `2e240de`)
-- [ ] Go on iPhones and computers without a graphics card: the network checked at load, its speed measured, and where it runs shown
-- [ ] Explain any earlier move of a go game during play, not only the last
-- [ ] Explain a chess move during play, the last or any earlier, as the review names moves
+- [x] Go on iPhones and computers without a graphics card: the network checked at load, its speed measured, and where it runs shown (`aab1e6b`, `6ba2534`, `d7407a2`)
+- [x] Explain any earlier move of a go game during play, not only the last (`aab1e6b`)
+- [x] Explain a chess move during play, the last or any earlier, as the review names moves (`a83c063`)
 - [x] How to play Go: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`d42e908`)
 - [x] How to play chess: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`9a4da2e`)
 
