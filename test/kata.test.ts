@@ -13,6 +13,26 @@ describe('the network inputs', () => {
     expect(inverseRank('1k')).toBe(10)
     expect(inverseRank('20k')).toBe(29)
     expect(rankName('5k')).toBe('5 kyu')
+    expect(inverseRank('pro')).toBe(1)
+    expect(rankName('pro')).toBe('professional')
+  })
+
+  it('describes a professional game as the proyear_2023 profile of KataGo does', () => {
+    const m = metadata('pro', 361)
+    expect(count(m.subarray(6, 40))).toBe(1)
+    expect(count(m.subarray(40, 74))).toBe(1)
+    // rated, time control unknown, from Go4Go
+    expect(m[74]).toBe(0)
+    expect(m[75]).toBe(1)
+    expect(m[79]).toBe(0)
+    expect(m[82]).toBeCloseTo(0.4 * (Math.log(60) - 6.5))
+    expect(m[83]).toBeCloseTo(-0.9)
+    expect(m[157]).toBe(1)
+    expect(m[153]).toBe(0)
+    // 1 June 2023: 19509 days, and a week is the first wave
+    expect(m[87]).toBeCloseTo(Math.cos((19509 / 7) * 2 * Math.PI), 5)
+    // the same rank thermometer as 9 dan, told apart by the rest
+    expect(metadata('9d', 361).subarray(6, 74)).toEqual(m.subarray(6, 74))
   })
 
   it('tells the rank as a thermometer for both players', () => {

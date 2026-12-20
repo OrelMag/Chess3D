@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Go, KOMI, type GoSettings } from '../src/go'
 import type { Reading } from '../src/engine/kata'
-import { candidates, copyGame, lookAhead } from '../src/gosearch'
+import { candidates, copyGame, lookAhead, search } from '../src/gosearch'
 
 const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
 const reading = (moves: [number | 'pass', number][], win = 0.5, lead = 0): Reading => ({
@@ -47,5 +47,57 @@ describe('reading one move ahead', () => {
     copy.play('C3')
     expect(g.moves).toEqual(['E5'])
     expect(copy.moves).toEqual(['E5', 'C3'])
+  })
+})
+
+describe('reading deep', () => {
+  const go = new Go(settings)
+  const [a, b, x, y, z] = ['E5', 'C3', 'G7', 'C7', 'G3'].map((n) => go.parse(n)!)
+  // A looks better a move ahead, but the reply X refutes it; B holds up after its reply Y
+  const after: Record<string, Reading> = {
+    '': reading([[a, 0.6], [b, 0.4]]),
+    E5: reading([[x, 0.9], [z, 0.1]], 0.3),
+    'E5 G7': reading([[z, 1]], 0.1),
+    'E5 G3': reading([[y, 1]], 0.7),
+    C3: reading([[y, 0.9], [z, 0.1]], 0.45),
+    'C3 C7': reading([[z, 1]], 0.55),
+    'C3 G3': reading([[x, 1]], 0.55),
+  }
+  // further down a line keeps the verdict it reached: lost for Black after the refutation, a little better otherwise
+  const empty = (g: Go) => [...g.board.keys()].filter((p) => g.legal(p)).slice(0, 2)
+  const later = (g: Go) => {
+    const black = g.moves.join(' ').startsWith('E5 G7') ? 0.1 : 0.55
+    const [p, q] = empty(g)
+    return reading([[p, 0.6], [q, 0.4]], g.turn === 'b' ? black : 1 - black)
+  }
+  const think = async (g: Go) => after[g.moves.join(' ')] ?? later(g)
+
+  it('sees past a move that only looks good, to the reply that refutes it', async () => {
+    const one = await lookAhead(go, after[''], think, () => true)
+    expect(one.move).toBe(a)
+    const deep = await search(go, after[''], think, (looks) => looks < 60, () => 0)
+    expect(deep.move).toBe(b)
+    expect(deep.looks).toBe(60)
+    expect(deep.moves[0].move).toBe(b)
+  })
+  it('leaves the game alone and stops when told', async () => {
+    const g = new Go(settings)
+    g.play('A1')
+    const r = await search(g, reading([[a, 1]]), async (h) => later(h), (looks) => looks < 3)
+    expect(g.moves).toEqual(['A1'])
+    expect(r.looks).toBe(3)
+    const none = await search(g, reading([[a, 1]]), think, () => false)
+    expect(none).toMatchObject({ move: a, looks: 0 })
+  })
+  it('ends the game with a second pass only when the count is in its favour', async () => {
+    const g = new Go(settings)
+    g.play('E5')
+    g.play('pass')
+    // Black, to move after White's pass, leads by 5 and wins by passing; play on gains nothing
+    const ahead = await search(g, reading([['pass', 0.5], [b, 0.5]], 0.5, 5), async () => reading([['pass', 1]], 0.5, 0), (l) => l < 40)
+    expect(ahead.move).toBe('pass')
+    // behind by 5, passing loses: it plays on
+    const behind = await search(g, reading([['pass', 0.5], [b, 0.5]], 0.5, -5), async () => reading([['pass', 1]], 0.5, 0), (l) => l < 40)
+    expect(behind.move).toBe(b)
   })
 })

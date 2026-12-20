@@ -1,8 +1,8 @@
 /**
  * Reading ahead at go, for a computer that may take longer over a move, and for a suggested move. No DOM.
  *
- * One look of the network costs about half a second in the browser, whatever the size of the board, so a search
- * of thousands of positions, as KataGo makes on a graphics card, is out of reach. What fits is one step: play each
+ * One look of the network costs about half a second on the processor, whatever the size of the board, so for the
+ * ranks, which should play like people of the rank and not far above it, what fits is one step: play each
  * move the network thinks likely, the likeliest first, ask the network about the position it leaves, and keep the
  * one that leaves the mover best placed. It still plays the moves people of the rank play, but no longer the one
  * of them that loses a group outright.
@@ -71,4 +71,145 @@ export async function lookAhead(
   if (!tried.length) return { move: pool[0].move, tried }
   const best = tried.reduce((a, b) => (worth(b, pool[0].p) > worth(a, pool[0].p) ? b : a))
   return { move: best.move, tried }
+}
+
+// ---- reading deep, for a professional ---------------------------------------------
+/*
+ * On a graphics card a look costs a twentieth of a second, and a professional's few likely moves leave the network
+ * time to read deep, as KataGo does: a tree of positions, grown one look at a time down the line that looks best
+ * so far, or that has been looked at least for how likely it is (PUCT, as AlphaGo and KataGo choose). Each new
+ * position's worth is the network's opinion of it, carried back up the line, so that a move is judged by the
+ * replies it meets and the replies to those. On the processor, a few seconds give only a few looks, and the tree
+ * stays shallow: it then plays much as the professional's first thought.
+ */
+
+/** A position reached in the reading, and what was found below it, for the side that moved into it. */
+interface Node {
+  visits: number
+  /** summed worth, from -1 to 1, for the side that played the move leading here */
+  worth: number
+  /** the moves from here, the network's chance of each, and where each leads once looked at; empty until looked at */
+  edges: { move: number | 'pass'; p: number; node?: Node }[]
+  /** the game ends here, both sides having passed: this worth, every time */
+  end?: number
+}
+
+/** how much a little more exploring is worth against what has been found; KataGo uses about the same */
+const EXPLORE = 1.1
+/** a move not yet looked at is taken to be this much worse than the position, more so as more are looked at */
+const UNSEEN = 0.2
+
+/**
+ * What a reading is worth to the side to move, from -1 to 1. Chances first; a little for points, so that a game
+ * won or lost beyond doubt is still played for points, as professionals do, not given away or thrown about.
+ */
+export const value = (win: number, lead: number) => 2 * win - 1 + 0.15 * (2 / Math.PI) * Math.atan(lead / 10)
+
+/** The moves of a reading worth a place in the tree: all but those the network gives next to no chance. */
+function edgesOf(r: Reading): Node['edges'] {
+  const best = r.moves[0]?.p ?? 0
+  return r.moves.filter((m) => m.p >= best * 0.001).slice(0, 60).map((m) => ({ move: m.move, p: m.p }))
+}
+
+/** The move to go down from `node`: the best found so far, unless another has been looked at too little for its chance. */
+function descend(node: Node): Node['edges'][number] {
+  const mine = node.visits ? -node.worth / node.visits : 0
+  let seen = 0
+  for (const e of node.edges) if (e.node?.visits) seen += e.p
+  const unseen = mine - UNSEEN * Math.sqrt(seen)
+  const root = Math.sqrt(node.visits)
+  let pick = node.edges[0]
+  let top = -Infinity
+  for (const e of node.edges) {
+    const n = e.node?.visits ?? 0
+    const q = n ? e.node!.worth / n : unseen
+    const score = q + (EXPLORE * e.p * root) / (1 + n)
+    if (score > top) (top = score), (pick = e)
+  }
+  return pick
+}
+
+/** What came of a reading: the move, how many positions were looked at, and the visits of each move tried. */
+export interface Searched {
+  move: number | 'pass'
+  looks: number
+  /** about the side to move's winning chances after the move, as the reading found them */
+  win: number
+  moves: { move: number | 'pass'; visits: number; worth: number }[]
+}
+
+/**
+ * Reads ahead from `g`, whose reading is `root`, a look at a time while `more(looks)` allows, and returns the move
+ * the reading went down most. In the first moves of a game a move read nearly as much may be played instead, so that
+ * two games do not open the same way. The game given is not touched.
+ */
+export async function search(
+  g: Go,
+  root: Reading,
+  think: (g: Go) => Promise<Reading>,
+  more: (looks: number) => boolean,
+  random = Math.random,
+): Promise<Searched> {
+  const go = copyGame(g)
+  const top: Node = { visits: 1, worth: -value(root.win, root.lead), edges: edgesOf(root) }
+  // the lead each position was read with, for ending a game by passing in it
+  const leads = new WeakMap<Node, number>([[top, root.lead]])
+  let looks = 0
+  // lines that end in two passes cost no look; once nothing else is left to read, the reading is over
+  let idle = 0
+  while (top.edges.length && more(looks) && idle < 200) {
+    const line: Node[] = [top]
+    let node = top
+    let played = 0
+    let worth: number
+    for (;;) {
+      const e = descend(node)
+      // a pass after a pass ends the game, counted as the network sees the board
+      if (e.move === 'pass' && go.moves.at(-1) === 'pass') {
+        const lead = leads.get(node) ?? 0
+        e.node ??= { visits: 0, worth: 0, edges: [], end: Math.sign(lead) + 0.15 * (2 / Math.PI) * Math.atan(lead / 10) }
+        line.push(e.node)
+        worth = e.node.end!
+        idle++
+        break
+      }
+      go.play(e.move)
+      played++
+      if (!e.node) {
+        const r = await think(go)
+        looks++
+        idle = 0
+        e.node = { visits: 0, worth: 0, edges: edgesOf(r) }
+        leads.set(e.node, r.lead)
+        line.push(e.node)
+        // the new position's worth to the side that moved into it
+        worth = -value(r.win, r.lead)
+        break
+      }
+      node = e.node
+      line.push(node)
+      if (!node.edges.length) {
+        worth = node.worth / Math.max(1, node.visits)
+        break
+      }
+    }
+    // carried back up the line, for each side in turn
+    for (let i = line.length - 1, w = worth; i >= 0; i--, w = -w) {
+      line[i].visits++
+      line[i].worth += w
+    }
+    for (; played; played--) go.undo()
+  }
+  const tried = top.edges
+    .filter((e) => e.node?.visits)
+    .map((e) => ({ move: e.move, visits: e.node!.visits, worth: e.node!.worth / e.node!.visits }))
+    .sort((a, b) => b.visits - a.visits || b.worth - a.worth)
+  if (!tried.length) return { move: root.moves[0]?.move ?? 'pass', looks, win: root.win, moves: [] }
+  let best = tried[0]
+  if (g.moves.length < g.size) {
+    const close = tried.filter((t) => t.move !== 'pass' && t.visits >= best.visits * 0.7)
+    let x = random() * close.reduce((s, t) => s + t.visits, 0)
+    best = close.find((t) => (x -= t.visits) <= 0) ?? best
+  }
+  return { move: best.move, looks, win: (best.worth + 1) / 2, moves: tried }
 }

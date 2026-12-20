@@ -12,13 +12,13 @@ import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { choose as chooseStone, deadStones, RANKS, rankName, type Reading } from './engine/kata'
+import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { accuracy, isFault, NAME, reviewGame, tally, type Fault, type Label, type Review } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
-import { copyGame, isThinking, lookAhead, THINKING } from './gosearch'
+import { copyGame, isThinking, lookAhead, search, THINKING } from './gosearch'
 import { explainLast, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
@@ -456,11 +456,16 @@ async function goReply() {
   if (goThinking?.g === g && goThinking.at === at) return
   const mark = (goThinking = { g, at })
   const still = () => go === g && g.moves.length === at && goThinking === mark && computerToPlay(g) && !(goPaused && watching(g))
-  const began = performance.now()
+  let began = performance.now()
   const think = g.settings.think
   const seconds = think && isThinking(think) ? THINKING[think].seconds : 0
   goFailed = null
   try {
+    // the time to think runs from when the network is there: fetching it the first time takes seconds of its own
+    if (goPlayer.state !== 'ready') {
+      await goPlayer.load()
+      began = performance.now()
+    }
     const r = await goPlayer.think(g, rank)
     if (goPlayer.state === 'ready') say(null)
     // a moment's thought, as a person takes; longer when both sides are the computer's, to be followed
@@ -475,7 +480,9 @@ async function goReply() {
       showGo(false)
       return openPanel(true)
     }
-    const move = seconds ? await readAhead(g, r, began + seconds * 1000, still) : chooseStone(g, r)
+    const until = began + seconds * 1000
+    const pro = rank === PRO
+    const move = seconds ? await (pro ? readDeep : readAhead)(g, r, until, still) : pro ? firstThought(g, r) : chooseStone(g, r)
     if (!still()) return
     g.play(move)
     if (move !== 'pass') {
@@ -510,6 +517,23 @@ async function readAhead(g: Go, r: Reading, until: number, still: () => boolean)
     return still() && performance.now() < until - 600
   })
   // the note goes with the reading, even one given up when a move was taken back, unless something else was said since
+  if ($('advice').textContent === said) say(null)
+  return move
+}
+/**
+ * A professional's move when it has time to think: a tree of positions read down the lines that look best, as
+ * KataGo reads, for as long as it may. On a graphics card a look takes a twentieth of a second, so a move gets
+ * hundreds of them; on the processor ten times fewer.
+ */
+async function readDeep(g: Go, r: Reading, until: number, still: () => boolean): Promise<number | 'pass'> {
+  let said = `${STONE_NAME[g.turn]} is reading ahead…`
+  say(said)
+  // the last look is begun only if it should end in time
+  const look = goPlayer.gpu ? 80 : 600
+  const { move } = await search(g, r, (position) => goPlayer.think(position, PRO), (looks) => {
+    if (still() && looks % 10 === 0) say((said = `${STONE_NAME[g.turn]} is reading ahead: ${looks} positions…`))
+    return still() && performance.now() < until - look
+  })
   if ($('advice').textContent === said) say(null)
   return move
 }
@@ -1546,16 +1570,25 @@ function showGame() {
   const watch = chosen('go-colour') === 'none'
   $('go-rank-white').hidden = !watch
   $('go-rank-label').textContent = watch ? 'Black’s rank' : 'Opponent’s rank'
-  const think = chosen('go-think')
-  $('go-think-note').textContent =
-    think === 'instinct'
-      ? 'It plays at once, as people of its rank play by feel.'
-      : `It reads each likely move one step ahead, for up to ${THINKING[think as keyof typeof THINKING].seconds} seconds a move, and so plays above its rank: the same kind of moves, fewer of them blunders.`
+  showThinking()
   showGoFile()
   showSetup()
 }
 document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"], input[name="go-think"]').forEach((i) => (i.onchange = showGame))
-/** A rank slider, from 20 kyu at the left to 9 dan at the right. */
+/** What the thinking time chosen does, for the ranks chosen: a professional reads deep, people of a rank one step. */
+function showThinking() {
+  const think = chosen('go-think')
+  const seconds = THINKING[think as keyof typeof THINKING]?.seconds ?? 0
+  const pro = goRank.rank === PRO || (chosen('go-colour') === 'none' && goRankW.rank === PRO)
+  $('go-think-note').textContent = pro
+    ? seconds
+      ? `A professional reads ahead as KataGo does, down the lines that look best, for up to ${seconds} seconds a move: some ${seconds * 25} positions on a graphics card, a tenth as many on the processor. This is its strongest play.`
+      : 'A professional plays its first thought at once, the move most professionals would choose. Give it time and it reads ahead, and plays far stronger.'
+    : seconds
+      ? `It reads each likely move one step ahead, for up to ${seconds} seconds a move, and so plays above its rank: the same kind of moves, fewer of them blunders.`
+      : 'It plays at once, as people of its rank play by feel.'
+}
+/** A rank slider, from 20 kyu at the left to professional at the right. */
 function rankSlider(id: string) {
   const input = $<HTMLInputElement>(id)
   const show = () => {
@@ -1571,7 +1604,10 @@ function rankSlider(id: string) {
       show()
     },
   }
-  input.oninput = show
+  input.oninput = () => {
+    show()
+    showThinking()
+  }
   return slider
 }
 /** the computer's rank, or Black's when it plays both sides; and White's then */

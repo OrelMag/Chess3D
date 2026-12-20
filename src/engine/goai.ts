@@ -14,6 +14,8 @@ export class GoPlayer {
   state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
   /** why the last try failed */
   reason = ''
+  /** whether the network runs on the graphics card, ten times as fast as on the processor */
+  gpu = false
   onchange: () => void = () => {}
   private worker?: Worker
   private loading?: Promise<void>
@@ -71,6 +73,7 @@ export class GoPlayer {
             return this.onchange()
           case 'ready':
             ready = true
+            this.gpu = data.gpu
             clearTimeout(timer)
             return resolve()
           case 'failed':

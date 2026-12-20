@@ -20,11 +20,15 @@ export const META = 192
 /** the pass, after the 361 points */
 export const PASS = GRID * GRID
 
-/** Ranks the network imitates, from 20 kyu to 9 dan, as KataGo numbers them: 1 is 9 dan, 29 is 20 kyu. */
-export const RANKS = Array.from({ length: 29 }, (_, i) => (i < 9 ? `${9 - i}d` : `${i - 8}k`))
-export const inverseRank = (rank: string) => RANKS.indexOf(rank) + 1
-/** A rank for people: "5 kyu", "2 dan". */
-export const rankName = (rank: string) => rank.replace(/(\d+)k/, '$1 kyu').replace(/(\d+)d/, '$1 dan')
+/**
+ * Ranks the network imitates, strongest first: professionals, then 9 dan to 20 kyu on KGS. KataGo numbers them from
+ * 1, for 9 dan, to 29, for 20 kyu; professionals are 1 too, and told apart by where their games come from.
+ */
+export const PRO = 'pro'
+export const RANKS = [PRO, ...Array.from({ length: 29 }, (_, i) => (i < 9 ? `${9 - i}d` : `${i - 8}k`))]
+export const inverseRank = (rank: string) => Math.max(1, RANKS.indexOf(rank))
+/** A rank for people: "5 kyu", "2 dan", "professional". */
+export const rankName = (rank: string) => (rank === PRO ? 'professional' : rank.replace(/(\d+)k/, '$1 kyu').replace(/(\d+)d/, '$1 dan'))
 
 export interface Inputs {
   spatial: Float32Array
@@ -217,34 +221,42 @@ export const fromGrid = (g: number, n: number) => {
   return x < n && y < n ? y * n + x : -1
 }
 
-/** KataGo's description of a game of people of one rank on KGS, in its version 1 encoding. */
+/** The days from 1970 to a date, which KataGo gives the network as waves of many lengths. */
+const daysTo = (y: number, m: number, d: number) => (Date.UTC(y, m - 1, d) - Date.UTC(1970, 0, 1)) / 86_400_000
+
+/**
+ * KataGo's description of a game between two players of `rank`, in its version 1 encoding: for a rank, a game on
+ * KGS in 2020, after AlphaGo changed the openings people play (its profile `rank_9d`); for professionals, a game of
+ * 2023 from Go4Go's records of professional games (its profile `proyear_2023`).
+ */
 export function metadata(rank: string, area: number): Float32Array {
   const m = new Float32Array(META)
+  const pro = rank === PRO
   const inv = inverseRank(rank)
   // both players are people, ranked, of the same rank
   m[0] = m[1] = 1
   for (let i = 0; i < Math.min(inv, 34); i++) m[6 + i] = m[6 + 34 + i] = 1
-  // KGS does not say whether a game was rated
-  m[74] = 0.5
-  // byo-yomi: 20 minutes, then five periods of 30 seconds
-  m[79] = 1
-  m[82] = 0.4 * (Math.log(1200 + 60) - 6.5)
-  m[83] = 0.3 * (Math.log(30 + 1) - 3)
-  m[84] = 0.5 * (Math.log(5 + 2) - 1.5)
+  // KGS does not say whether a game was rated; a professional game is
+  m[74] = pro ? 0 : 0.5
+  // professional records give no time control; on KGS, 20 minutes, then five periods of 30 seconds
+  const [main, period, periods] = pro ? [0, 0, 0] : [1200, 30, 5]
+  m[pro ? 75 : 79] = 1
+  m[82] = 0.4 * (Math.log(main + 60) - 6.5)
+  m[83] = 0.3 * (Math.log(period + 1) - 3)
+  m[84] = 0.5 * (Math.log(periods + 2) - 1.5)
   m[85] = 0.25 * (Math.log(0 + 2) - 1.5)
   m[86] = 0.5 * Math.log(area / 361)
-  // games of 2020, after AlphaGo changed the openings people play
-  const days = (Date.UTC(2020, 2, 1) - Date.UTC(1970, 0, 1)) / 86_400_000
-  let period = 7
+  const days = pro ? daysTo(2023, 6, 1) : daysTo(2020, 3, 1)
+  let wave = 7
   const factor = Math.pow(80000, 1 / 31)
   for (let i = 0; i < 32; i++) {
-    const turns = days / period
+    const turns = days / wave
     m[87 + i * 2] = Math.cos(turns * 2 * Math.PI)
     m[87 + i * 2 + 1] = Math.sin(turns * 2 * Math.PI)
-    period *= factor
+    wave *= factor
   }
-  // the source: KGS
-  m[151 + 2] = 1
+  // the source: KGS is 2, Go4Go 6
+  m[151 + (pro ? 6 : 2)] = 1
   return m
 }
 
@@ -366,6 +378,19 @@ export function choose(go: Go, r: Reading, random = Math.random): number | 'pass
   let x = random() * total
   for (const m of pool) if ((x -= m.p) <= 0) return m.move
   return pool[0].move
+}
+
+/**
+ * A professional's first thought: the move the network gives most professionals. In the first moves of a game,
+ * where several are as good, one of those it gives nearly as much, so that two games do not open the same way.
+ */
+export function firstThought(go: Go, r: Reading, random = Math.random): number | 'pass' {
+  if (passes(go, r)) return 'pass'
+  const pool = r.moves.filter((m) => m.move !== 'pass')
+  if (!pool.length) return 'pass'
+  const close = go.moves.length < go.size ? pool.filter((m) => m.p >= pool[0].p * 0.5) : [pool[0]]
+  let x = random() * close.reduce((s, m) => s + m.p, 0)
+  return (close.find((m) => (x -= m.p) <= 0) ?? close[0]).move
 }
 
 /** Stones the network thinks dead when play stops: those it gives firmly to the other side. */

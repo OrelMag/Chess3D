@@ -37,7 +37,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. No DOM |
 | `src/ui/analysis.ts` | The signs of the kinds of move, and the Analysis report: accuracy, graph, key moments, counts. `drawGraph` serves go too |
 | `src/goreview.ts` | Goes over a finished game of go with KataGo's network at 9 dan: points lost, the better move, and a sentence on why from captures, atari and ownership; `explainLast` does one move during play, `suggestMove` the move to play and why. No DOM |
-| `src/gosearch.ts` | Reads one move ahead at go: tries the network's likely moves on copies of the game and keeps the one that leaves the mover best placed, for Suggest a move and for a computer given time to think. No DOM |
+| `src/gosearch.ts` | Reading ahead at go. `lookAhead`, for Suggest a move and a rank given time to think: tries the network's likely moves on copies of the game and keeps the one that leaves the mover best placed. `search`, for the professional given time: a tree search (PUCT) as KataGo's. No DOM |
 | `public/go.html` | How to play Go: rules, tactics, strategy. Its diagrams are text grids drawn by the page's script; `test/guide.test.ts` plays each one's `data-check` through `go.ts` |
 | `public/chess.html` | How to play chess, built the same way; `test/chessguide.test.ts` plays its diagrams through chess.js. Its men are `public/pieces/staunty` (CC BY-NC-SA 4.0) and `public/pieces/governor` (AGPL-3.0+), Lichess's files unchanged, credited in `credits.html` |
 | `src/ui/goanalysis.ts` | The go Analysis report, in the same dialog as the chess one |
@@ -47,7 +47,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/engine/{maia,maia.worker,encoding}.ts` | Maia-3 in a worker through onnxruntime-web |
 | `src/engine/download.ts` | Downloads a network once and keeps it in the browser's cache, for both workers |
 | `src/engine/kata.ts` | The go opponent's inputs (KataGo's features: liberties, ko, ladders, area, komi, and a rank as metadata) and its choice of move from the network's answer. No DOM |
-| `src/engine/{goai,kata.worker}.ts` | KataGo's Human SL network (`public/kata`, its own licence) in a worker |
+| `src/engine/{goai,kata.worker}.ts` | KataGo's Human SL network (`public/kata`, its own licence) in a worker, on the graphics card through WebGPU where there is one (ten times faster), else in WebAssembly |
 | `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, carrying the last picture over while something moves (`follow`), photographs (`pose`, `photograph`) |
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
 | `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |
@@ -73,7 +73,7 @@ With two people (`settings.local`) nobody is "you": ask `game.personal` before w
 A puzzle (`settings.puzzle`) is a game from `start`: `reply()` hands it to `puzzleTurn()`, which plays the line instead of asking an engine, and `stage()` says where it stands.
 A game need not begin at the usual position: use `game.opening()`, never `new Chess()`, and `game.first` for who began.
 
-Go (`go` in `main.ts`, not null) takes the table: `Table.playGo` hides the chess board, men and clock and puts the goban there, and `body.go` swaps the panel's `.chess` controls for the `.go-only` ones. Chess code must not run meanwhile: `sync`, `showRival`, `showClocks` and `reply` return early. A go game is kept in `staunton.go`, never in `staunton.game`. `settings.computer` gives the rank the computer plays each side at (`{ b?, w? }`); both set means the player watches, and nobody is "you". The table, its shading and the camera follow whichever board stands there (`Board.makeWay`, `Stage.frameBoard`).
+Go (`go` in `main.ts`, not null) takes the table: `Table.playGo` hides the chess board, men and clock and puts the goban there, and `body.go` swaps the panel's `.chess` controls for the `.go-only` ones. Chess code must not run meanwhile: `sync`, `showRival`, `showClocks` and `reply` return early. A go game is kept in `staunton.go`, never in `staunton.game`. `settings.computer` gives the rank the computer plays each side at (`{ b?, w? }`; `pro` is the professional, above 9 dan); both set means the player watches, and nobody is "you". The table, its shading and the camera follow whichever board stands there (`Board.makeWay`, `Stage.frameBoard`).
 
 Online (`settings.online` at chess, with `player` the side played here; `settings.online.me` at go) a friend plays the other side from their own page. `reply()` and the go computer do nothing; moves go to the friend in `perform`, `playStone` and Pass, and arrive in `hearChess` and `hearGo`. While the friend is not connected, or connected but silent (`peer.reachable` false: WebRTC's `disconnected`), `game.away` stops play and the clocks. Whatever the friend sends is checked before it is used.
 
