@@ -46,8 +46,27 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== location.origin) return
   // "Try again" goes past every copy kept, in case that is what is broken; and Maia's network is kept by her worker
   if (request.cache === 'reload' || url.pathname.endsWith('.onnx')) return
-  event.respondWith(answer(request))
+  event.respondWith(answer(request).then(isolated))
 })
+
+/**
+ * The headers that isolate the site from other origins, which GitHub Pages cannot send: with them a page and its
+ * workers may share memory between threads, and the go network runs on several of the processor's cores. They take
+ * effect from the visit after this worker is installed, and a page without them plays on one core. The site loads
+ * nothing from another origin (online play's sockets and peers are not affected), so nothing is refused for them.
+ */
+function isolated(response) {
+  if (response.type === 'opaque' || response.type === 'opaqueredirect' || response.status === 0) return response
+  const headers = new Headers(response.headers)
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin')
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp')
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin')
+  try {
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+  } catch {
+    return response // a status that may carry no body
+  }
+}
 
 async function answer(request) {
   // the page is kept as `./`, and is the one this worker came with, so that it always matches the files kept with it

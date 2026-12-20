@@ -59,7 +59,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/export.ts` | The pieces as files: closed STL solids in a zip for printing, a glTF scene for Blender. Read from the downloaded model in millimetres, not from `Pieces` (board units, no colour data wanted) |
 | `src/scene/pile.ts` | The go bowls and lids in millimetres, and the stones heaped in them, let fall one at a time. A bowl holds a set for its board (`stonesInSet`) and shows the first of its heap, so stones leave from the top. No DOM |
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS`. A `BoardLook` (woods, border, coordinates, lacquer) is painted into one canvas, redrawn only when a painted part changes |
-| `src/offline/sw.js` | The service worker for installing and offline play. `vite.config.ts` writes it into the build with the build's files |
+| `src/offline/sw.js` | The service worker for installing and offline play. `vite.config.ts` writes it into the build with the build's files. It adds the headers that isolate the site (COOP, COEP), so that the go network may use several cores; anything loaded from another origin would now need CORS or CORP |
 | `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |
 | `tools/pieces` | Python sculpting of the sets in `public/models` (`lewis_scan.py` re-meshes the British Museum's scans for the Lewis set) |
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
@@ -110,6 +110,7 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - The table top is at `-thickness.value` (`layout.ts`), not `-BOARD_H`: the roll-up board is 2 mm thick and the table comes up to meet it. Anything that stands on the table reads `thickness`, and shaders take it as a uniform.
 - A matt board has no clearcoat, so three compiles its shader without one: board shader code that reads `material.clearcoat*` stays inside `#ifdef USE_CLEARCOAT`. The stage skips drawing the mirror while `board.mirror.on` is 0.
 - `.shots/` is git-ignored scratch space.
+- The site is isolated from other origins by its service worker (from the second visit): a script, image or worker from another origin is refused unless it sends CORS or CORP headers. A worker started from a worker is not served by the service worker in WebKit, so it gets no headers there and is refused: the go network falls back to one core for that reason.
 - A built site, once opened, is served by its service worker until every tab of it closes: after a push the live site shows the old version until then, and a preview on a localhost port keeps its old files. Use a fresh port, or unregister the worker in DevTools.
 - The worker's version is a hash of the contents of the files it keeps, so a file that changes under the same name still reaches those who play offline. It never calls `skipWaiting`: Pages deletes the old hashed files, which an open tab may still ask for.
 - The site lives under `/Chess3D/`, so asset paths must be relative. Git Bash rewrites arguments such as `/Chess3D/`; set `MSYS_NO_PATHCONV=1`.

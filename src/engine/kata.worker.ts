@@ -13,15 +13,15 @@ import { Go } from '../go'
 import { hasGraphics } from './graphics'
 
 export type KataRequest =
-  /** `gpu`: the page allows the graphics card on this device */
-  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean }
+  /** `gpu`: the page allows the graphics card on this device; `threads`: several of the processor's cores */
+  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean }
   | ({ type: 'think'; id: number } & Inputs)
 export type KataReply =
   | { type: 'progress'; fraction: number }
   /** downloaded, and starting: a step of it is done */
   | { type: 'starting' }
-  /** where the network runs, and how long its first looks took */
-  | { type: 'ready'; gpu: boolean; ms: number }
+  /** where the network runs, on how many of the processor's cores, and how long its first looks took */
+  | { type: 'ready'; gpu: boolean; ms: number; threads: number }
   /** the graphics card failed during play, and the network has moved to the processor */
   | { type: 'processor' }
   /** `downloaded` when the network had come down whole, so that a second try need not fetch it again */
@@ -82,13 +82,40 @@ async function trial(s: Ort.InferenceSession, check: boolean): Promise<number> {
 }
 
 
+/**
+ * The processor's cores the network may use: several once the page is isolated from other origins, which the service
+ * worker does from the second visit (`isolated` in `sw.js`), else one. Four cores make a 19×19 look three times
+ * faster on a computer; a phone has two fast cores. More than four gain little and take memory from the page.
+ */
+const cores = (allowed: boolean) =>
+  allowed && self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 1) - 1)) : 1
+/**
+ * onnxruntime's threads are workers started from this one, and a browser may refuse them: WebKit, as tried, does not
+ * let them pass through the service worker that isolates the site, and refuses their scripts. onnxruntime would then
+ * wait for them for good; the error they raise is passed on instead, and the page starts the network on one core.
+ */
+function watchThreads() {
+  const refused = () => post({ type: 'failed', message: 'its threads could not start', downloaded: true })
+  // a worker refused says so only to the one that made it, and onnxruntime keeps that to itself
+  const Native = self.Worker
+  self.Worker = class extends Native {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(url, options)
+      this.addEventListener('error', refused)
+    }
+  }
+  return () => {
+    self.Worker = Native
+  }
+}
+
 /** Each step of starting the network can take seconds on a phone: the page is told, so it does not think it stalled. */
 const step = () => post({ type: 'starting' })
 
-async function load(buffer: ArrayBuffer, allowed: boolean): Promise<{ gpu: boolean; ms: number }> {
+async function load(buffer: ArrayBuffer, allowed: boolean, threads: boolean): Promise<{ gpu: boolean; ms: number; threads: number }> {
   if (allowed && (await hasGraphics())) {
     ort = await import('onnxruntime-web/webgpu')
-    // GitHub Pages cannot send the headers that shared memory needs
+    // the card needs no threads, and on a phone every one takes memory the card wants; should the card fail, one core
     ort.env.wasm.numThreads = 1
     step()
     try {
@@ -96,19 +123,25 @@ async function load(buffer: ArrayBuffer, allowed: boolean): Promise<{ gpu: boole
       step()
       const ms = await trial(session, true)
       if (ms > SLOW) throw new Error(`it takes ${Math.round(ms)} ms a look`)
-      return { gpu: true, ms }
+      return { gpu: true, ms, threads: 1 }
     } catch (e) {
       console.warn(`The Go network runs on the processor, as the graphics card would not: ${e instanceof Error ? e.message : e}`)
       await session?.release().catch(() => undefined)
     }
   } else {
     ort = await import('onnxruntime-web/wasm')
-    ort.env.wasm.numThreads = 1
+    ort.env.wasm.numThreads = cores(threads)
   }
-  step()
-  session = await create(buffer, 'wasm')
-  step()
-  return { gpu: false, ms: await trial(session, false) }
+  const many = (ort.env.wasm.numThreads ?? 1) > 1
+  const unwatch = many ? watchThreads() : () => {}
+  try {
+    step()
+    session = await create(buffer, 'wasm')
+    step()
+    return { gpu: false, ms: await trial(session, false), threads: ort.env.wasm.numThreads ?? 1 }
+  } finally {
+    unwatch()
+  }
 }
 
 self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
@@ -117,11 +150,11 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       const buffer = await fetchModel(CACHE, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
       model = buffer
       step()
-      const { gpu, ms } = await load(buffer, data.gpu)
+      const { gpu, ms, threads } = await load(buffer, data.gpu, data.threads)
       onGpu = gpu
       // the file is kept only to move to the processor should the card fail
       if (!gpu) model = undefined
-      post({ type: 'ready', gpu, ms })
+      post({ type: 'ready', gpu, ms, threads })
     } catch (e) {
       post({ type: 'failed', message: e instanceof Error ? e.message : String(e), downloaded: !!model })
       model = undefined

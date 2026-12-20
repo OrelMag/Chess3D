@@ -9,6 +9,22 @@ const MODEL_BYTES = 27_342_539
 
 /** A try that brings no news for this long is given up. Starting the network is silent, so be generous. */
 const SILENCE = 60_000
+/** `one` where onnxruntime's threads would not start, so that the network starts on one core at once */
+const CORES = 'staunton.kataCores'
+const remembered = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+const remember = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // tried again next time
+  }
+}
 
 const UNANSWERED = 'the network stopped answering'
 
@@ -58,8 +74,15 @@ export class GoPlayer {
     this.onchange()
     // a second try goes past what the browser kept, in case that is what is broken; but a network that came down
     // whole and would not start is not fetched again, which on a phone's data would cost 27 MB for nothing
-    this.loading = this.start(false)
-      .catch((e: Error & { downloaded?: boolean }) => this.start(!e.downloaded))
+    const threads = remembered(CORES) !== 'one'
+    this.loading = this.start(false, threads)
+      .catch(async (e: Error & { downloaded?: boolean }) => {
+        const many = this.many
+        // the second try is on one core: a browser may refuse onnxruntime's threads, and with them the start
+        await this.start(!e.downloaded, false)
+        // one that came down whole and would not start on several cores does not try them again here
+        if (many && e.downloaded) remember(CORES, 'one')
+      })
       .then(
         () => {
           this.state = 'ready'
@@ -77,7 +100,11 @@ export class GoPlayer {
     return this.loading
   }
 
-  private start(fresh: boolean): Promise<void> {
+  /** whether the last start asked for several cores and the page could give them */
+  private many = false
+
+  private start(fresh: boolean, threads: boolean): Promise<void> {
+    this.many = threads && crossOriginIsolated
     return new Promise((resolve, reject) => {
       this.worker?.terminate()
       const worker = (this.worker = new Worker(new URL('./kata.worker.ts', import.meta.url), { type: 'module' }))
@@ -116,6 +143,7 @@ export class GoPlayer {
             this.wasReady = true
             this.starting = false
             this.gpu = data.gpu
+            this.cores = data.threads
             // the worker times a 9×9 board
             this.times = new Map([[9, data.ms]])
             clearTimeout(timer)
@@ -125,6 +153,7 @@ export class GoPlayer {
             return fail(data.message, data.downloaded)
           case 'processor':
             graphicsLeft()
+            this.cores = 1
             this.gpu = false
             // the processor's speed is learnt again from its looks
             this.times = new Map([[19, Math.max(this.lookAt(19), 500)]])
@@ -144,14 +173,16 @@ export class GoPlayer {
       let card = false
       void useGraphics().then((gpu) => {
         card = gpu
-        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads } satisfies KataRequest)
       })
     })
   }
 
-  /** Where the network runs, for people: "on the graphics card" or "on the processor". */
+  /** the processor's cores the network runs on, when it is not on the graphics card */
+  cores = 1
+  /** Where the network runs, for people: "on the graphics card", "on the processor" or "on 3 of the processor's cores". */
   get where() {
-    return this.gpu ? 'on the graphics card' : 'on the processor'
+    return this.gpu ? 'on the graphics card' : this.cores > 1 ? `on ${this.cores} of the processor’s cores` : 'on the processor'
   }
 
   /**
