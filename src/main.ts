@@ -12,7 +12,7 @@ import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { hasGraphics } from './engine/graphics'
+import { useGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -1679,7 +1679,7 @@ function showGame() {
 document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"], input[name="go-think"]').forEach((i) => (i.onchange = showGame))
 /** whether the browser offers a graphics card for the network, before it is loaded; null until it has said */
 let graphics: boolean | null = null
-void hasGraphics().then((yes) => {
+void useGraphics().then((yes) => {
   graphics = yes
   showThinking()
 })

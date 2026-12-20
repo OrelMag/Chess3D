@@ -48,6 +48,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/engine/download.ts` | Downloads a network once and keeps it in the browser's cache, for both workers |
 | `src/engine/kata.ts` | The go opponent's inputs (KataGo's features: liberties, ko, ladders, area, komi, and a rank as metadata) and its choice of move from the network's answer. No DOM |
 | `src/engine/{goai,kata.worker}.ts` | KataGo's Human SL network (`public/kata`, its own licence) in a worker, on the graphics card through WebGPU where there is one (ten times faster; checked against a known answer and timed at load), else in WebAssembly. Only one onnxruntime build is loaded. `goPlayer.look` is the measured time of a look |
+| `src/engine/graphics.ts` | Whether the go network may use the graphics card: never on iPhones and iPads (it crashed Safari), nor where a start never finished (`staunton.kataGpu`) |
 | `src/scene/stage.ts` | Renderer, camera, mirror in the lacquer, averaging of frames when still, carrying the last picture over while something moves (`follow`), photographs (`pose`, `photograph`) |
 | `src/scene/shadow.ts` | Soft window shadow for moving frames, matched to the averaged still picture. Replaces three's lookup in `ShaderChunk` |
 | `src/scene/backdrop.ts` | The backgrounds to choose from. Settings are built from this list |

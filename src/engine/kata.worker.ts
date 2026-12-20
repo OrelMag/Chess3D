@@ -13,7 +13,8 @@ import { Go } from '../go'
 import { hasGraphics } from './graphics'
 
 export type KataRequest =
-  | { type: 'load'; model: string; bytes: number; fresh: boolean }
+  /** `gpu`: the page allows the graphics card on this device */
+  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean }
   | ({ type: 'think'; id: number } & Inputs)
 export type KataReply =
   | { type: 'progress'; fraction: number }
@@ -41,7 +42,8 @@ let moving: Promise<Ort.InferenceSession> | undefined
 const SLOW = 600
 
 const create = (buffer: ArrayBuffer, ep: 'wasm' | 'webgpu') =>
-  ort.InferenceSession.create(buffer.slice(0), { graphOptimizationLevel: 'all', executionProviders: [ep] })
+  // a view, not a copy: onnxruntime copies the network into its own memory, and phones have little to spare
+  ort.InferenceSession.create(new Uint8Array(buffer), { graphOptimizationLevel: 'all', executionProviders: [ep] })
 const feeds = (i: Inputs) => ({
   spatial: new ort.Tensor('float32', i.spatial, [1, SPATIAL, GRID, GRID]),
   global: new ort.Tensor('float32', i.global, [1, GLOBAL]),
@@ -78,8 +80,8 @@ async function trial(s: Ort.InferenceSession, check: boolean): Promise<number> {
 /** Each step of starting the network can take seconds on a phone: the page is told, so it does not think it stalled. */
 const step = () => post({ type: 'starting' })
 
-async function load(buffer: ArrayBuffer): Promise<{ gpu: boolean; ms: number }> {
-  if (await hasGraphics()) {
+async function load(buffer: ArrayBuffer, allowed: boolean): Promise<{ gpu: boolean; ms: number }> {
+  if (allowed && (await hasGraphics())) {
     ort = await import('onnxruntime-web/webgpu')
     // GitHub Pages cannot send the headers that shared memory needs
     ort.env.wasm.numThreads = 1
@@ -110,11 +112,14 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       const buffer = await fetchModel(CACHE, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
       model = buffer
       step()
-      const { gpu, ms } = await load(buffer)
+      const { gpu, ms } = await load(buffer, data.gpu)
       onGpu = gpu
+      // the file is kept only to move to the processor should the card fail
+      if (!gpu) model = undefined
       post({ type: 'ready', gpu, ms })
     } catch (e) {
       post({ type: 'failed', message: e instanceof Error ? e.message : String(e), downloaded: !!model })
+      model = undefined
     }
     return
   }

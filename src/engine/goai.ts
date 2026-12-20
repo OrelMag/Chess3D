@@ -1,6 +1,7 @@
 import type { Go } from '../go'
 import { encode, read, type Reading } from './kata'
 import type { KataReply, KataRequest } from './kata.worker'
+import { graphicsDone, graphicsStarting, useGraphics } from './graphics'
 
 const MODEL = 'kata/human-int8.onnx'
 const MODEL_BYTES = 27_313_862
@@ -92,11 +93,14 @@ export class GoPlayer {
             this.progress = data.fraction
             return this.onchange()
           case 'starting':
+            if (card && !this.starting) graphicsStarting()
             clearTimeout(timer)
             timer = setTimeout(() => fail('starting the network stalled', true), SILENCE)
             this.starting = true
             return this.onchange()
           case 'ready':
+            // only a device that tried the card learns from it; a crash stays remembered
+            if (card) graphicsDone(data.gpu)
             ready = true
             this.wasReady = true
             this.starting = false
@@ -105,6 +109,7 @@ export class GoPlayer {
             clearTimeout(timer)
             return resolve()
           case 'failed':
+            if (card) graphicsDone(null)
             return fail(data.message, data.downloaded)
           case 'processor':
             this.gpu = false
@@ -121,7 +126,13 @@ export class GoPlayer {
         }
       }
       const model = new URL(import.meta.env.BASE_URL + MODEL, location.href).href
-      worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh } satisfies KataRequest)
+      // whether the card is allowed: marked as being started once the download is done, so that a page closed
+      // while downloading is not taken for one that crashed
+      let card = false
+      void useGraphics().then((gpu) => {
+        card = gpu
+        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu } satisfies KataRequest)
+      })
     })
   }
 
