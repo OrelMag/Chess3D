@@ -33,8 +33,11 @@ const CACHE = 'staunton-kata'
 const post = (m: KataReply) => postMessage(m)
 let ort: typeof Ort
 let session: Ort.InferenceSession | undefined
-/** the network's file, kept for moving to the processor if the graphics card fails */
-let model: ArrayBuffer | undefined
+/**
+ * Where the network's file is, to move to the processor should the graphics card fail: read again from the browser's
+ * cache then, rather than kept here meanwhile, as 27 MB more beside the card's own copy would crowd a phone.
+ */
+let model: { url: string; bytes: number } | undefined
 let onGpu = false
 /** the move to the processor, once begun, which every look that failed with the graphics card waits for */
 let moving: Promise<Ort.InferenceSession> | undefined
@@ -146,17 +149,17 @@ async function load(buffer: ArrayBuffer, allowed: boolean, threads: boolean): Pr
 
 self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
   if (data.type === 'load') {
+    let downloaded = false
     try {
       const buffer = await fetchModel(CACHE, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
-      model = buffer
+      downloaded = true
       step()
       const { gpu, ms, threads } = await load(buffer, data.gpu, data.threads)
       onGpu = gpu
-      // the file is kept only to move to the processor should the card fail
-      if (!gpu) model = undefined
+      model = gpu ? { url: data.model, bytes: data.bytes } : undefined
       post({ type: 'ready', gpu, ms, threads })
     } catch (e) {
-      post({ type: 'failed', message: e instanceof Error ? e.message : String(e), downloaded: !!model })
+      post({ type: 'failed', message: e instanceof Error ? e.message : String(e), downloaded })
       model = undefined
     }
     return
@@ -174,7 +177,12 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
         console.warn(`The Go network moves to the processor, as the graphics card failed: ${e instanceof Error ? e.message : e}`)
         onGpu = false
         const dead = session
-        moving = dead.release().catch(() => undefined).then(() => create(model!, 'wasm'))
+        const { url, bytes } = model
+        moving = dead
+          .release()
+          .catch(() => undefined)
+          .then(() => fetchModel(CACHE, url, bytes, false, () => {}))
+          .then((buffer) => create(buffer, 'wasm'))
         post({ type: 'processor' })
       }
       session = await moving

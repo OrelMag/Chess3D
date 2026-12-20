@@ -278,6 +278,9 @@ let goThinking: { g: Go; at: number } | null = null
 /** the game whose computer could not play its last turn */
 let goFailed: Go | null = null
 goPlayer.onchange = () => {
+  // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
+  // network is started there or runs there
+  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
   if (goPlayer.state === 'ready' || goPlayer.state === 'idle') {
     showThinking()
     showGraphics()

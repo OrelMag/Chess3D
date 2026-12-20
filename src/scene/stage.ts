@@ -446,12 +446,28 @@ export class Stage {
     this.refresh()
   }
 
+  /** at most this many pixels a point of the screen: see `thrift` */
+  private cap = Infinity
+  /**
+   * Fewer pixels, to leave a phone's memory to the go network on its graphics card: an iPhone's card shares the
+   * phone's memory, Safari reloads a page that takes too much, and the pictures the stage keeps (the frame, its
+   * averages, the pictures it fades between) grow with the pixels, some 160 MB at an iPhone's 1.75 a point and a third
+   * of that at 1. The picture is a little softer meanwhile.
+   */
+  thrift(on: boolean) {
+    const cap = on ? 1 : Infinity
+    if (cap === this.cap) return
+    this.cap = cap
+    this.resize()
+    this.refresh()
+  }
+
   resize() {
     const canvas = this.renderer.domElement
     const { w, h } = this.film ?? { w: canvas.clientWidth, h: canvas.clientHeight }
     if (!w || !h) return
     const before = this.camera.aspect
-    this.renderer.setPixelRatio(this.film ? 1 : this.scale)
+    this.renderer.setPixelRatio(this.film ? 1 : Math.min(this.scale, this.cap))
     this.renderer.setSize(w, h, false)
     const size = this.renderer.getDrawingBufferSize(new Vector2())
     this.frame.setSize(size.x, size.y)
