@@ -12,6 +12,7 @@ import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
+import { hasGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -279,11 +280,11 @@ let goFailed: Go | null = null
 goPlayer.onchange = () => {
   if (goPlayer.state === 'ready') showThinking()
   if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
-    say(`Fetching the computer’s network… ${Math.round(goPlayer.progress * 100)}%`)
-  if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
-  if (goPlayer.state === 'loading' && goExplaining) button('go-explain').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
-  if (goPlayer.state === 'loading' && goAdvising) button('go-suggest').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
-  if (goPlayer.state === 'loading' && goEstimating) button('go-estimate').textContent = `Fetching the network… ${Math.round(goPlayer.progress * 100)}%`
+    say(goPlayer.loadingText)
+  if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = goPlayer.loadingText
+  if (goPlayer.state === 'loading' && goExplaining) button('go-explain').textContent = goPlayer.loadingText
+  if (goPlayer.state === 'loading' && goAdvising) button('go-suggest').textContent = goPlayer.loadingText
+  if (goPlayer.state === 'loading' && goEstimating) button('go-estimate').textContent = goPlayer.loadingText
 }
 /** the moves of a game so far, to know whether an explanation is still about its last move */
 const movesKey = (g: Go) => g.moves.join(' ')
@@ -1676,6 +1677,12 @@ function showGame() {
   showSetup()
 }
 document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"], input[name="go-think"]').forEach((i) => (i.onchange = showGame))
+/** whether the browser offers a graphics card for the network, before it is loaded; null until it has said */
+let graphics: boolean | null = null
+void hasGraphics().then((yes) => {
+  graphics = yes
+  showThinking()
+})
 /** how many positions the professional reads in `seconds` on this device, at the speed its looks have taken */
 const readable = (seconds: number) => Math.max(1, Math.round((seconds * 1000) / goPlayer.look))
 /**
@@ -1685,6 +1692,13 @@ const readable = (seconds: number) => Math.max(1, Math.round((seconds * 1000) / 
 const FEW = 20
 /** What the thinking time chosen does, for the ranks chosen: a professional reads deep, people of a rank one step. */
 function showThinking() {
+  // where the network runs, once it has run here; before that, where it should
+  $('go-where').textContent =
+    goPlayer.state === 'ready'
+      ? ` On this device it runs ${goPlayer.where}.`
+      : graphics === null
+        ? ''
+        : ` On this device it should run ${graphics ? 'on the graphics card' : 'on the processor'}.`
   const think = chosen('go-think')
   const seconds = THINKING[think as keyof typeof THINKING]?.seconds ?? 0
   const pro = goRank.rank === PRO || (chosen('go-colour') === 'none' && goRankW.rank === PRO)

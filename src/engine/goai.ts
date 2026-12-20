@@ -18,7 +18,7 @@ export class GoPlayer {
   reason = ''
   /** whether the network runs on the graphics card, ten times as fast as on the processor */
   gpu = false
-  /** how long a look takes on this device, in milliseconds: a running average, from the first looks on */
+  /** how long a look takes on this device, in milliseconds, as the page waits for it: a running average */
   look = 500
   onchange: () => void = () => {}
   private worker?: Worker
@@ -27,15 +27,27 @@ export class GoPlayer {
   private next = 0
   /** stops the worker running now, failing every look it owes */
   private stop?: (message: string) => void
+  /** downloaded, and being started */
+  private starting = false
+  /** the network has run here before: loading again is a restart, not a download */
+  private wasReady = false
+
+  /** What loading is doing, for people. */
+  get loadingText() {
+    if (this.wasReady) return 'Starting the network again…'
+    if (this.starting) return 'Starting the network…'
+    return `Fetching the network… ${Math.round(this.progress * 100)}%`
+  }
 
   load(): Promise<void> {
     if (this.loading) return this.loading
     this.state = 'loading'
     this.progress = 0
     this.onchange()
-    // a second try goes past what the browser kept, in case that is what is broken
+    // a second try goes past what the browser kept, in case that is what is broken; but a network that came down
+    // whole and would not start is not fetched again, which on a phone's data would cost 27 MB for nothing
     this.loading = this.start(false)
-      .catch(() => this.start(true))
+      .catch((e: Error & { downloaded?: boolean }) => this.start(!e.downloaded))
       .then(
         () => {
           this.state = 'ready'
@@ -59,8 +71,9 @@ export class GoPlayer {
       const worker = (this.worker = new Worker(new URL('./kata.worker.ts', import.meta.url), { type: 'module' }))
       let ready = false
       let timer = setTimeout(() => fail('the download stalled'), SILENCE)
-      const fail = (message: string) => {
-        const error = new Error(message)
+      this.starting = false
+      const fail = (message: string, downloaded = false) => {
+        const error = Object.assign(new Error(message), { downloaded })
         clearTimeout(timer)
         worker.terminate()
         for (const w of this.waiting.values()) w.reject(error)
@@ -78,21 +91,27 @@ export class GoPlayer {
             timer = setTimeout(() => fail('the download stalled'), SILENCE)
             this.progress = data.fraction
             return this.onchange()
+          case 'starting':
+            clearTimeout(timer)
+            timer = setTimeout(() => fail('starting the network stalled', true), SILENCE)
+            this.starting = true
+            return this.onchange()
           case 'ready':
             ready = true
+            this.wasReady = true
+            this.starting = false
             this.gpu = data.gpu
             this.look = data.ms
             clearTimeout(timer)
             return resolve()
           case 'failed':
-            return fail(data.message)
+            return fail(data.message, data.downloaded)
           case 'processor':
             this.gpu = false
             // the processor's speed is learnt again from its looks
             this.look = Math.max(this.look, 500)
             return
           case 'thought':
-            this.look = 0.8 * this.look + 0.2 * data.ms
             this.waiting.get(data.id)?.resolve(data)
             this.waiting.delete(data.id)
             return
@@ -114,6 +133,8 @@ export class GoPlayer {
   /** What players of `rank` would think of the position, for the side to move. */
   async think(go: Go, rank: string, again = true): Promise<Reading> {
     await this.load()
+    // the time a look costs the game, as the page sees it: the inputs made, the network's answer and its reading
+    const began = performance.now()
     const inputs = encode(go, rank)
     const id = this.next++
     try {
@@ -128,7 +149,9 @@ export class GoPlayer {
           inputs.meta.buffer,
         ])
       })
-      return read(go, r.policy, r.value, r.lead, r.ownership)
+      const reading = read(go, r.policy, r.value, r.lead, r.ownership)
+      this.look = 0.8 * this.look + 0.2 * (performance.now() - began)
+      return reading
     } catch (e) {
       // once, on a fresh worker
       if (again && e instanceof Error && e.message === UNANSWERED) return this.think(go, rank, false)
