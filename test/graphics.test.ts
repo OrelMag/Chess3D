@@ -1,48 +1,119 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { appleMobile, graphicsDone, graphicsStarting, useGraphics } from '../src/engine/graphics'
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1'
 const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15'
 const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0 Safari/537.36'
 
+/** A page: the module fresh, as a page loaded again has it, over the storage that outlives it. */
+const page = async () => {
+  vi.resetModules()
+  return import('../src/engine/graphics')
+}
+
 describe('where the go network runs', () => {
-  it('knows an iPhone, and an iPad that calls itself a Mac by its touch screen', () => {
+  const store = new Map<string, string>()
+  let session = new Map<string, string>()
+  const storage = (m: () => Map<string, string>) => ({ getItem: (k: string) => m().get(k) ?? null, setItem: (k: string, v: string) => m().set(k, v), removeItem: (k: string) => m().delete(k) })
+  const listeners = new Map<string, () => void>()
+  const doc = { hidden: false, addEventListener: (k: string, f: () => void) => listeners.set(k, f) }
+  const device = (ua: string, touch: number, fallback = false) =>
+    vi.stubGlobal('navigator', { userAgent: ua, maxTouchPoints: touch, gpu: { requestAdapter: async () => ({ info: { isFallbackAdapter: fallback } }) } })
+  beforeEach(() => {
+    store.clear()
+    listeners.clear()
+    doc.hidden = false
+    session = new Map()
+    vi.stubGlobal('localStorage', storage(() => store))
+    // the tab's own, kept when the tab loads the page again
+    vi.stubGlobal('sessionStorage', storage(() => session))
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('addEventListener', (k: string, f: () => void) => listeners.set(k, f))
+    device(WINDOWS, 0)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('knows an iPhone, and an iPad that calls itself a Mac by its touch screen', async () => {
+    const { appleMobile } = await page()
     expect(appleMobile(IPHONE, 5)).toBe(true)
     expect(appleMobile(IPAD, 5)).toBe(true)
     expect(appleMobile(IPAD, 0)).toBe(false) // a Mac
     expect(appleMobile(WINDOWS, 10)).toBe(false)
   })
-
-  const store = new Map<string, string>()
-  beforeEach(() => {
-    store.clear()
-    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) })
-    vi.stubGlobal('navigator', { userAgent: WINDOWS, maxTouchPoints: 0, gpu: { requestAdapter: async () => ({ info: { isFallbackAdapter: false } }) } })
-    vi.stubGlobal('addEventListener', () => {})
-  })
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('uses a real graphics card on a computer, never on an iPhone', async () => {
-    expect(await useGraphics()).toBe(true)
-    vi.stubGlobal('navigator', { userAgent: IPHONE, maxTouchPoints: 5, gpu: { requestAdapter: async () => ({}) } })
-    expect(await useGraphics()).toBe(false)
-  })
-  it('leaves the card for good on a device where starting it never finished', async () => {
-    graphicsStarting()
-    // the page died here; the one that comes back finds the mark
-    expect(await useGraphics()).toBe(false)
-    expect(await useGraphics()).toBe(false)
-  })
-  it('keeps the card once it ran, and leaves it once the worker refused it', async () => {
-    graphicsStarting()
-    graphicsDone(true)
-    expect(await useGraphics()).toBe(true)
-    graphicsStarting()
-    graphicsDone(false)
-    expect(await useGraphics()).toBe(false)
+  it('uses a real graphics card on a computer; on an iPhone only once the player chooses it', async () => {
+    let g = await page()
+    expect(await g.useGraphics()).toBe(true)
+    device(IPHONE, 5)
+    g = await page()
+    expect(g.graphicsWanted()).toBe(false)
+    expect(await g.useGraphics()).toBe(false)
+    g.chooseGraphics(true)
+    expect(await g.useGraphics()).toBe(true)
   })
   it('does not count a software card', async () => {
-    vi.stubGlobal('navigator', { userAgent: WINDOWS, maxTouchPoints: 0, gpu: { requestAdapter: async () => ({ info: { isFallbackAdapter: true } }) } })
-    expect(await useGraphics()).toBe(false)
+    device(WINDOWS, 0, true)
+    expect(await (await page()).useGraphics()).toBe(false)
+  })
+  it('leaves the card where starting it never finished, until the player turns it on again', async () => {
+    let g = await page()
+    g.graphicsStarting()
+    // the page died here; the one that comes back finds the mark
+    g = await page()
+    expect(await g.useGraphics()).toBe(false)
+    expect(g.graphicsCrashed()).toBe(true)
+    expect(g.graphicsWanted()).toBe(false)
+    g.chooseGraphics(true)
+    expect(g.graphicsCrashed()).toBe(false)
+    expect(await g.useGraphics()).toBe(true)
+  })
+  it('on a computer, the card once running is not watched, so a browser closed by force is no crash', async () => {
+    let g = await page()
+    g.graphicsStarting()
+    g.graphicsDone(true)
+    g = await page()
+    expect(await g.useGraphics()).toBe(true)
+  })
+  it('on an iPhone, watches the card the whole time it runs, but not while the page is away', async () => {
+    device(IPHONE, 5)
+    const g = await page()
+    g.chooseGraphics(true)
+    g.graphicsStarting()
+    g.graphicsDone(true)
+    // put in the background: iOS may drop it there, which is no crash
+    doc.hidden = true
+    listeners.get('visibilitychange')!()
+    expect(await (await page()).useGraphics()).toBe(true)
+    // back in front, and the page dies during play
+    doc.hidden = false
+    listeners.get('visibilitychange')!()
+    const back = await page()
+    expect(back.graphicsCrashed()).toBe(true)
+    expect(back.graphicsWanted()).toBe(false)
+    expect(await back.useGraphics()).toBe(false)
+  })
+  it('takes a card running in another tab of the site for no crash', async () => {
+    device(IPHONE, 5)
+    const g = await page()
+    g.chooseGraphics(true)
+    g.graphicsStarting()
+    g.graphicsDone(true)
+    session = new Map()
+    const other = await page()
+    expect(other.graphicsCrashed()).toBe(false)
+    expect(await other.useGraphics()).toBe(true)
+  })
+  it('leaves a card the worker refused, and takes no move to the processor for a crash', async () => {
+    let g = await page()
+    g.graphicsStarting()
+    g.graphicsDone(false)
+    expect(await g.useGraphics()).toBe(false)
+    device(IPHONE, 5)
+    store.clear()
+    g = await page()
+    g.chooseGraphics(true)
+    g.graphicsStarting()
+    g.graphicsDone(true)
+    g.graphicsLeft()
+    g = await page()
+    expect(g.graphicsCrashed()).toBe(false)
   })
 })

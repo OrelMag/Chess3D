@@ -1,7 +1,7 @@
 import type { Go } from '../go'
 import { encode, read, type Reading } from './kata'
 import type { KataReply, KataRequest } from './kata.worker'
-import { graphicsDone, graphicsStarting, useGraphics } from './graphics'
+import { graphicsDone, graphicsLeft, graphicsStarting, useGraphics } from './graphics'
 
 // named anew when the network changes, so that a browser does not keep the old one from its cache
 const MODEL = 'kata/human-sized.onnx'
@@ -124,6 +124,7 @@ export class GoPlayer {
             if (card) graphicsDone(null)
             return fail(data.message, data.downloaded)
           case 'processor':
+            graphicsLeft()
             this.gpu = false
             // the processor's speed is learnt again from its looks
             this.times = new Map([[19, Math.max(this.lookAt(19), 500)]])
@@ -153,6 +154,28 @@ export class GoPlayer {
     return this.gpu ? 'on the graphics card' : 'on the processor'
   }
 
+  /**
+   * Starts the network afresh at the next look, as Settings › Graphics card for go changed: a worker holds one build
+   * of onnxruntime, for the card or for the processor. The network comes from the browser's cache, not downloaded.
+   * A look under way finishes first.
+   */
+  restart() {
+    if (!this.loading) return
+    if (this.waiting.size) {
+      this.stale = true
+      return
+    }
+    this.stale = false
+    this.worker?.terminate()
+    this.worker = undefined
+    this.loading = undefined
+    this.stop = undefined
+    graphicsLeft()
+    this.state = 'idle'
+    this.onchange()
+  }
+  private stale = false
+
   /** What players of `rank` would think of the position, for the side to move. */
   async think(go: Go, rank: string, again = true): Promise<Reading> {
     await this.load()
@@ -179,6 +202,9 @@ export class GoPlayer {
       // once, on a fresh worker
       if (again && e instanceof Error && e.message === UNANSWERED) return this.think(go, rank, false)
       throw e
+    } finally {
+      // a restart asked for while this look was under way
+      if (this.stale && !this.waiting.size) this.restart()
     }
   }
 }

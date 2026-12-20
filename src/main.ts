@@ -12,7 +12,7 @@ import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { useGraphics } from './engine/graphics'
+import { appleMobile, chooseGraphics, graphicsCrashed, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -278,7 +278,10 @@ let goThinking: { g: Go; at: number } | null = null
 /** the game whose computer could not play its last turn */
 let goFailed: Go | null = null
 goPlayer.onchange = () => {
-  if (goPlayer.state === 'ready') showThinking()
+  if (goPlayer.state === 'ready' || goPlayer.state === 'idle') {
+    showThinking()
+    showGraphics()
+  }
   if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
     say(goPlayer.loadingText)
   if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = goPlayer.loadingText
@@ -1677,12 +1680,45 @@ function showGame() {
   showSetup()
 }
 document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"], input[name="go-think"]').forEach((i) => (i.onchange = showGame))
-/** whether the browser offers a graphics card for the network, before it is loaded; null until it has said */
+/** whether the network should run on the graphics card here, before it is loaded; null until the browser has said */
 let graphics: boolean | null = null
-void useGraphics().then((yes) => {
-  graphics = yes
-  showThinking()
+const askGraphics = () =>
+  void useGraphics().then((yes) => {
+    graphics = yes
+    showThinking()
+    showGraphics()
+  })
+askGraphics()
+/**
+ * Settings › Graphics card for the computer's go, where the browser has a card. Off at first on iPhones and iPads,
+ * where it once ran Safari out of memory; turned off by a page that died while the network ran there.
+ */
+const goGpu = $<HTMLInputElement>('go-gpu')
+function showGraphics() {
+  goGpu.checked = graphicsWanted()
+  const note = $('go-gpu-note')
+  const text = $('go-gpu-row').hidden
+    ? ''
+    : graphicsCrashed()
+      ? 'Turned off: the page was reloaded while the computer’s go ran on the graphics card, as Safari does when memory runs out. It plays on the processor, slower. Turn it on to try again.'
+      : goGpu.checked && goPlayer.state === 'ready' && !goPlayer.gpu
+        ? 'The graphics card was tried here and answered wrongly, or slower than the processor, so the processor plays.'
+        : appleMobile()
+          ? 'Ten times faster than the processor, but it needs some 200 MB more memory. If Safari runs out, it reloads the page, and this is turned off again.'
+          : ''
+  note.textContent = text
+  note.hidden = !text
+}
+void hasGraphics().then((yes) => {
+  $('go-gpu-row').hidden = !yes
+  showGraphics()
 })
+goGpu.onchange = () => {
+  chooseGraphics(goGpu.checked)
+  // the worker holds one build of onnxruntime: it is started afresh for the other at the next look
+  goPlayer.restart()
+  askGraphics()
+}
 /** how many positions the professional reads in `seconds` on this device, at the speed its looks have taken */
 const readable = (seconds: number) =>
   Math.max(1, Math.round((seconds * 1000) / goPlayer.lookAt(Number(chosen('go-size')))))

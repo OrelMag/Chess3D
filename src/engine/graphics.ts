@@ -2,12 +2,14 @@
  * Whether the go network may run on the graphics card. The page decides, and tells the worker; the worker can still
  * refuse a card that answers wrongly or slowly.
  *
- * Not on iPhones and iPads: Safari there has WebGPU, but starting the network on it, beside the 3D scene, ran the
- * page out of memory and Safari reloaded it. Nor on a device where it was begun and never finished, which is how
- * such a crash looks from the page that comes back.
+ * Settings › Graphics card for go chooses. It is on at first, except on iPhones and iPads: Safari there has WebGPU, but
+ * the network on it, beside the 3D scene, once ran the page out of memory (the card holds some 200 MB more than the
+ * processor) and Safari reloaded it. There it is the player's to try. A page that dies while the card runs is how
+ * such a crash looks from the page that comes back: the card is left, the setting turned off, and the player told.
  */
 
 const KEY = 'staunton.kataGpu'
+const CHOICE = 'staunton.kataGpuChoice'
 
 /** Whether the browser has a real graphics card for WebGPU: one drawn in software is slower than WebAssembly. */
 export async function hasGraphics(gpu = (navigator as unknown as { gpu?: GpuLike }).gpu): Promise<boolean> {
@@ -22,34 +24,86 @@ interface GpuLike {
 export const appleMobile = (ua = navigator.userAgent, touch = navigator.maxTouchPoints) =>
   /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1)
 
-const remembered = () => {
+const remembered = (key = KEY) => {
   try {
-    return localStorage.getItem(KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
-const remember = (value: string | null) => {
+const remember = (value: string | null, key = KEY) => {
   try {
-    if (value === null) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, value)
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
   } catch {
     // a browser that keeps nothing tries the card each time
   }
 }
 
+/**
+ * This tab, as the mark names it: a tab Safari loads again after a crash keeps its session, while another tab of the
+ * site, open meanwhile, has its own and must not take a card running in this one for a crash.
+ */
+const TAB = (() => {
+  try {
+    let id = sessionStorage.getItem('staunton.tab')
+    if (!id) sessionStorage.setItem('staunton.tab', (id = Math.random().toString(36).slice(2)))
+    return id
+  } catch {
+    return 'tab'
+  }
+})()
+const TRYING = `trying ${TAB}`
+/** The mark found by a page that comes back: the page before it, in this tab, died while the card ran. */
+const discover = () => !inUse && remembered() === TRYING && remember('crashed')
+
+/** Whether the player wants the card, as Settings shows it: off after a crash, until turned on again. */
+export function graphicsWanted() {
+  discover()
+  if (remembered() === 'crashed') return false
+  const choice = remembered(CHOICE)
+  return choice ? choice === 'on' : !appleMobile()
+}
+/** Whether the card was left because the page died on it. */
+export const graphicsCrashed = () => (discover(), remembered() === 'crashed')
+/** The player's choice. Turning it on tries the card again, whatever happened before. */
+export function chooseGraphics(on: boolean) {
+  remember(on ? 'on' : 'off', CHOICE)
+  if (on) remember(null)
+}
+
 /** Whether the network should run on the graphics card on this device. Page only. */
 export async function useGraphics(): Promise<boolean> {
-  // begun and never finished: the page died starting it
-  if (remembered() === 'trying') remember('crashed')
-  if (appleMobile() || remembered() === 'crashed' || remembered() === 'refused') return false
+  if (!graphicsWanted() || remembered() === 'refused') return false
   return hasGraphics()
 }
-/** The network is being started on the card: until `graphicsDone`, a page that dies here is remembered. */
+
+/**
+ * Whether the mark stays while the card runs, not only while it starts. On a phone memory runs out in play too, and
+ * Safari reloads; on a computer a browser closed by force, or a laptop gone flat, would be taken for a crash.
+ */
+const watchful = () => appleMobile()
+let inUse = false
+let listening = false
+/** The network is being started on the card: until `graphicsDone`, and on a phone until the page leaves, a page that dies here is remembered. */
 export function graphicsStarting() {
-  remember('trying')
-  // a page closed or left in the meantime did not crash
-  addEventListener('pagehide', () => remembered() === 'trying' && remember(null), { once: true })
+  inUse = true
+  remember(TRYING)
+  if (listening) return
+  listening = true
+  // a page closed, left or put in the background did not crash, though iOS may drop it there and load it again later
+  const away = () => inUse && remember('ok')
+  addEventListener('pagehide', away)
+  document.addEventListener('visibilitychange', () => (document.hidden ? away() : inUse && remember(TRYING)))
 }
-/** It ran there, or the worker refused the card (wrong or slow), or the start failed for another reason (null). */
-export const graphicsDone = (ran: boolean | null) => remember(ran === null ? null : ran ? 'ok' : 'refused')
+/** It ran there (true), or the worker refused the card, wrong or slow (false), or the start failed for another reason (null). */
+export function graphicsDone(ran: boolean | null) {
+  inUse = ran === true && watchful()
+  remember(ran === null ? null : ran ? (inUse ? TRYING : 'ok') : 'refused')
+}
+/** The card failed during play and the network moved to the processor, or was let go: nothing crashed. */
+export function graphicsLeft() {
+  if (!inUse) return
+  inUse = false
+  remember('ok')
+}

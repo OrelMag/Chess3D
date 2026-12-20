@@ -90,6 +90,7 @@ Nothing is in progress. Suggested order:
 - [x] Go on iPhones and computers without a graphics card: the network checked at load, its speed measured, and where it runs shown (`aab1e6b`, `6ba2534`, `d7407a2`)
 - [x] Go on iPhones without Safari reloading the page: the processor there, and a device whose start on the card never finished keeps to the processor (`67e50ac`)
 - [x] The go network shown only the board, so 9×9 and 13×13 look four and two times faster on the processor (iPhones, the review) (`e82c3a6`)
+- [ ] Settings › Graphics card for the computer's go: on iPhones and iPads off at first, the player's to try, turned off again with a sentence if Safari reloads the page
 - [x] Explain any earlier move of a go game during play, not only the last (`aab1e6b`)
 - [x] Explain a chess move during play, the last or any earlier, as the review names moves (`a83c063`)
 - [x] How to play Go: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`d42e908`)
