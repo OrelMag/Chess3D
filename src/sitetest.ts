@@ -13,6 +13,9 @@
  * the scene's still picture has settled, and `&slow` waits 0.3 s between looks: they
  * tell whether the page dies at a number of looks or at a time after it loads.
  *
+ * `&game` reads at a game's pace: 100 looks, then 3 s in which the scene is drawn again, as between the moves of a game,
+ * where the stage lets go of its memory on the card for each reading and takes it back after.
+ *
  * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
  * (`staunton.siteTest`). Start turns the card on and loads the page again, so that the network is started once in it,
  * as a second start had Safari reload the page. The saved go game is not restored meanwhile (`main.ts`), so the test's
@@ -37,6 +40,7 @@ interface Run {
   startedAt?: number
   settle?: boolean
   slow?: boolean
+  game?: boolean
   /** the files fetched once the run had begun */
   fetched?: string
   looks: number
@@ -71,7 +75,7 @@ const keep = (r: Run) => {
   }
 }
 const describe = (r: Run) =>
-  `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}${r.settle ? ', the network started once the picture had settled' : r.late ? ', the network started late' : ''}${r.startedAt !== undefined ? ` (${r.startedAt.toFixed(1)} s after the page loaded)` : ''}${r.slow ? ', 0.3 s between looks' : ''}, ` +
+  `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}${r.settle ? ', the network started once the picture had settled' : r.late ? ', the network started late' : ''}${r.startedAt !== undefined ? ` (${r.startedAt.toFixed(1)} s after the page loaded)` : ''}${r.slow ? ', 0.3 s between looks' : ''}${r.game ? ', at a game’s pace (the scene drawn again every 100 looks)' : ''}, ` +
   `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms` +
   (r.starts ? `, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network, at most ${r.most} look${r.most === 1 ? '' : 's'} asked at once` : '') +
   (r.sinceLoad !== undefined ? `, last look ${(r.sinceLoad / 1000).toFixed(1)} s after the page loaded` : '') +
@@ -89,6 +93,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   const lateSeconds = Number(lateMatch?.[1] ?? 60)
   const settle = /(^#|&)settle\b/.test(location.hash)
   const slow = /(^#|&)slow\b/.test(location.hash)
+  const game = /(^#|&)game\b/.test(location.hash)
   // a dialog of its own, shown over the site's, which are closed: the page opens New game at first, over everything
   const box = document.createElement('dialog')
   box.id = 'site-test'
@@ -110,7 +115,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   }
   if (last && !last.done && reason && !last.left) last.left = `the site: ${reason}`
   const before = last ? `<p style="margin:0 0 10px">Last run ${last.done ? 'finished' : 'was cut short, most likely by the page being reloaded'}: ${describe(last)}.</p>` : ''
-  box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${bare ? 'with the 3D scene and its canvases given up first' : lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}${settle ? ', starting once the picture has settled' : late ? `, starting ${lateSeconds} s after the page loads` : ''}${slow ? ', waiting 0.3 s between looks' : ''}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
+  box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${bare ? 'with the 3D scene and its canvases given up first' : lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}${settle ? ', starting once the picture has settled' : late ? `, starting ${lateSeconds} s after the page loads` : ''}${slow ? ', waiting 0.3 s between looks' : ''}${game ? ', at a game’s pace: 100 looks, then the scene drawn again for 3 s' : ''}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
   document.body.append(box)
   let run = false
   try {
@@ -169,7 +174,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
       o.table.stage.renderer.forceContextLoss()
       if (bare) empty(o.table)
     }
-    const r: Run = { lost, bare, late, settle, slow, startedAt: performance.now() / 1000, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
+    const r: Run = { lost, bare, late, settle, slow, game, startedAt: performance.now() / 1000, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
     let g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
     const ticking = setInterval(() => {
@@ -208,6 +213,11 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         const move = firstThought(g, reading)
         if (!g.play(move) || g.moves.length > 400 || (g.moves.at(-1) === 'pass' && g.moves.at(-2) === 'pass')) g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
         if (slow) await new Promise((done) => setTimeout(done, 300))
+        // the stage is let go 0.4 s after the last look of a reading, and drawn again from scratch
+        if (game && r.looks % 100 === 0) {
+          o.table.stage.disturb()
+          await new Promise((done) => setTimeout(done, 3000))
+        }
       }
       state.textContent = `Finished: ${describe(r)}.`
     } catch (e) {

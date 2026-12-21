@@ -30,7 +30,8 @@ const UNANSWERED = 'the network stopped answering'
 /**
  * On an iPhone or iPad the network starts on the card only once the page is this old (from its loading, in ms). Started
  * in the site's first seconds, while the scene is first drawn and its memory is at its height, Safari ended the page some
- * 150 looks later; started 15 s after loading it read past 500, and a minute after past 1000 (`sitetest.ts`).
+ * 150 looks later; started 15 s after loading it read past 500, and a minute after past 1000 (`sitetest.ts`). A new go
+ * board on the table has first pictures of its own, so the wait runs from that too (`calmFrom`).
  */
 const SETTLING = 20_000
 
@@ -67,6 +68,12 @@ export class GoPlayer {
   private starting = false
   /** waiting for the page to be old enough to start the network on an iPhone's card (`SETTLING`) */
   settling = false
+  /** when the page last put something new and heavy on show, in its own time: a go board set on the table */
+  calmFrom = 0
+  /** how long the network must still wait on an iPhone's card, in ms (`SETTLING`) */
+  private calm() {
+    return appleMobile() ? Math.max(0, Math.max(0, this.calmFrom) + SETTLING - performance.now()) : 0
+  }
   /** the network has run here before: loading again is a restart, not a download */
   private wasReady = false
 
@@ -82,6 +89,8 @@ export class GoPlayer {
     if (this.loading) return this.loading
     this.state = 'loading'
     this.progress = 0
+    // the wait on an iPhone (`SETTLING`) is known before the page hears of the loading, so its scene is not held meanwhile
+    this.settling = this.calm() > 0
     this.onchange()
     // a second try goes past what the browser kept, in case that is what is broken; but a network that came down
     // whole and would not start is not fetched again, which on a phone's data would cost 27 MB for nothing
@@ -192,9 +201,15 @@ export class GoPlayer {
       // whether the card is allowed: marked as being started once the download is done, so that a page closed
       // while downloading is not taken for one that crashed
       let card = false
+      // known at once, before the card is asked about, so that the page does not hold its scene meanwhile
+      this.settling = this.calm() > 0
       void useGraphics().then(async (gpu) => {
         card = gpu
-        const wait = gpu && appleMobile() ? SETTLING - performance.now() : 0
+        const wait = gpu ? this.calm() : 0
+        if (wait <= 0 && this.settling) {
+          this.settling = false
+          this.onchange()
+        }
         if (wait > 0) {
           clearTimeout(timer)
           this.settling = true
@@ -273,6 +288,15 @@ export class GoPlayer {
 
   private async once(go: Go, rank: string): Promise<Reading> {
     await this.load()
+    // a network already running waits too while a new go board is first drawn
+    const wait = this.gpu ? this.calm() : 0
+    if (wait > 0) {
+      this.settling = true
+      this.onchange()
+      await new Promise((done) => setTimeout(done, wait))
+      this.settling = false
+      this.onchange()
+    }
     // the time a look costs the game, as the page sees it: the inputs made, the network's answer and its reading
     const began = performance.now()
     const inputs = encode(go, rank)

@@ -308,10 +308,14 @@ let unhold = 0
 /** what the page is doing while the network runs on a phone's card, kept for the note after a crash (`graphicsPhase`) */
 let phase = ''
 let settling = 0
+/** when the go board on the table was last set up, in the page's time: a new board's first pictures take memory too */
+let goSetAt = 0
 const doing = (what: string) => {
   if (what === phase) return
   phase = what
-  graphicsPhase(what)
+  // when it happened, to tell a crash in the page's first moments, or a new board's, from one later in a game
+  const age = (ms: number) => `${Math.round(ms / 1000)} s`
+  graphicsPhase(`${what} (the page ${age(performance.now())} old, the go board set up ${age(performance.now() - goSetAt)} before, ${go ? `at move ${go.moves.length + 1}` : 'no game'})`)
 }
 /** On an iPhone or iPad the scene stops drawing and lets go of the card while the network starts or reads there. */
 function spareCard() {
@@ -344,7 +348,7 @@ goPlayer.onchange = () => {
     showThinking()
     showGraphics()
   }
-  if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
+  if ((goPlayer.state === 'loading' || goPlayer.settling) && goThinking && go === goThinking.g)
     say(goPlayer.loadingText)
   if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = goPlayer.loadingText
   if (goPlayer.state === 'loading' && goExplaining) button('go-explain').textContent = goPlayer.loadingText
@@ -636,6 +640,8 @@ function enterGo(g: Go, animate = true) {
   goViewed = null
   present()
   go = g
+  goSetAt = performance.now()
+  goPlayer.calmFrom = goSetAt
   // on an iPhone or iPad, Maia's memory goes to the go network: Safari ended the page with both there
   if (appleMobile()) maia.unload()
   prefs.game = 'go'
