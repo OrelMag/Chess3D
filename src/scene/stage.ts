@@ -63,6 +63,15 @@ const ABOVE = new Plane(new Vector3(0, 1, 0), 0)
 const LENS = 0.0024
 /** samples in a photograph */
 const EXPOSURE = 256
+/**
+ * Most still samples drawn in one display frame, on a phone and elsewhere. One at a time, a shadow took over a second
+ * to settle after every move, and longer on slow screens; a card with time to spare draws more, and the picture
+ * settles in a fraction of that.
+ */
+const BURST = [3, 8]
+/** a still frame that comes sooner than this, in milliseconds, leaves the card time for another sample; later, one fewer */
+const QUICK = 20
+const LATE = 28
 /** distance in front of the camera, from a depth between 0 and 1 */
 const DISTANCE = 'float away(float z, vec2 range) { return range.x * range.y / (range.y - z * (range.y - range.x)); }'
 const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
@@ -236,6 +245,8 @@ export class Stage {
     depthWrite: false,
   })
   private samples = 0
+  /** still samples drawn in a display frame: see `BURST` */
+  private burst = 1
   private scale: number
   private slow = 0
   private last = 0
@@ -674,7 +685,8 @@ export class Stage {
     this.seen.copy(seen)
   }
 
-  private shoot(now: number) {
+  /** Draws a sample, and puts the picture on the screen unless `show` is false, for one of several in a frame. */
+  private shoot(now: number, show = true) {
     const r = this.renderer
     const still = this.samples > 0
     const n = this.samples
@@ -726,18 +738,30 @@ export class Stage {
       share.value = 1 / n
       this.pass(this.blend, this.history[1])
       this.history.reverse()
-      this.settle(n)
+      if (show) this.settle(n)
     } else this.follow()
-    this.develop.uniforms.picture.value = this.shown!.texture
-    this.pass(this.develop, null)
     this.samples++
     this.last = now
+    if (!show) return
+    this.develop.uniforms.picture.value = this.shown!.texture
+    this.pass(this.develop, null)
   }
 
   setSoft(on: boolean) {
     if (this.soft === on) return
     this.soft = on
     this.refresh()
+  }
+
+  /** Shadows from the room's light, or none: three compiles the materials again without them, and the map is let go. */
+  setShadows(on: boolean) {
+    if (this.light.castShadow === on) return
+    this.light.castShadow = on
+    if (!on) {
+      this.light.shadow.map?.dispose()
+      this.light.shadow.map = null
+    }
+    this.disturb()
   }
 
   /** Enters or leaves photo mode.  Leaving puts the camera back where it was. */
@@ -834,7 +858,15 @@ export class Stage {
     this.unstow()
     const interval = now - this.last
     const moving = this.samples === 0
-    this.shoot(now)
+    if (moving) this.shoot(now)
+    else {
+      // the last frame was drawn just before this one, so its interval says whether the card had time to spare
+      if (interval < 200) {
+        if (interval < QUICK) this.burst = Math.min(this.burst + 1, BURST[this.modest ? 0 : 1])
+        else if (interval > LATE) this.burst = Math.max(1, this.burst - 1)
+      }
+      for (let i = this.burst; i > 0 && this.samples <= SAMPLES; i--) this.shoot(now, i === 1 || this.samples === SAMPLES)
+    }
     // a machine that cannot keep up while things move gets fewer pixels
     if (moving && interval < 200) {
       this.slow = interval > 30 ? this.slow + 1 : Math.max(0, this.slow - 0.5)

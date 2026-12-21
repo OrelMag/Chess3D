@@ -60,6 +60,8 @@ interface Preferences {
   sound: boolean
   /** near and far men out of focus, as through a camera */
   soft: boolean
+  /** the room's light casts shadows; without them the picture settles at once after a move */
+  shadows: boolean
   /** the board turns to whoever is to move when two people play */
   turning: boolean
   /** the squares of the last move are outlined */
@@ -112,7 +114,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => write('staunton.prefs', prefs)
@@ -2251,6 +2253,13 @@ soft.onchange = () => {
   savePrefs()
   table.stage.setSoft(prefs.soft)
 }
+const shadows = $<HTMLInputElement>('shadows')
+shadows.checked = prefs.shadows
+shadows.onchange = () => {
+  prefs.shadows = shadows.checked
+  savePrefs()
+  table.stage.setShadows(prefs.shadows)
+}
 const showClock = $<HTMLInputElement>('show-clock')
 showClock.checked = prefs.clock
 showClock.onchange = () => {
@@ -3118,6 +3127,7 @@ async function open() {
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)
   table.stage.resize()
   table.stage.setSoft(prefs.soft)
+  table.stage.setShadows(prefs.shadows)
   looks.condition()
   looks.knights(false)
   setOut()
