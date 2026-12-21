@@ -26,6 +26,8 @@ interface Run {
   where: string
   /** whether the network let go of the card before each worker was ended */
   release: boolean
+  /** whether the network is started again in the same worker, which is never ended, once it has let go of the card */
+  same?: boolean
   /** what the run was doing when last kept: a run cut short says which step Safari ended it in */
   phase: string
 }
@@ -42,7 +44,7 @@ const keep = (r: Run) => {
 }
 const describe = (r: Run) =>
   `${r.looks} positions on ${r.size}×${r.size}, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network` +
-  `${r.fresh ? ` (afresh every ${r.fresh}${r.release ? ', letting go of the card first' : ''})` : ''}, ${Math.round((r.at - r.began) / 1000)} s, ${r.where}, last look ${Math.round(r.ms)} ms` +
+  `${r.fresh ? ` (afresh every ${r.fresh}${r.same ? ', letting go of the card and starting again in the same worker' : r.release ? ', letting go of the card first' : ''})` : ''}, ${Math.round((r.at - r.began) / 1000)} s, ${r.where}, last look ${Math.round(r.ms)} ms` +
   (r.done ? '' : `, ended while ${r.phase}`)
 
 // what happened last time: a run not finished and not stopped is one that Safari ended
@@ -72,17 +74,24 @@ function letGo(w: Worker): Promise<void> {
   })
 }
 
-/** Starts the worker with the network on the card, ending any before it; resolves with where it runs. */
+/**
+ * Starts the network on the card, in a new worker that ends any before it, or with `same` again in the worker it
+ * ran in, which keeps onnxruntime's hold on the card; resolves with where it runs.
+ */
 async function start(r: Run): Promise<string> {
-  if (worker && r.release) {
+  if (worker && (r.release || r.same)) {
     r.phase = 'letting go of the card'
     keep(r)
     await letGo(worker)
   }
-  r.phase = r.starts ? 'ending the worker and starting a new one' : 'starting the network'
+  const again = worker && r.same
+  r.phase = !r.starts ? 'starting the network' : again ? 'starting the network again in the same worker' : 'ending the worker and starting a new one'
   keep(r)
-  worker?.terminate()
-  const w = (worker = new Worker(new URL('./engine/kata.worker.ts', import.meta.url), { type: 'module' }))
+  if (!again) {
+    worker?.terminate()
+    worker = new Worker(new URL('./engine/kata.worker.ts', import.meta.url), { type: 'module' })
+  }
+  const w = worker!
   return new Promise<string>((resolve, reject) => {
     w.onerror = (e) => reject(new Error(e.message || 'the worker failed'))
     w.onmessage = ({ data }: MessageEvent<KataReply>) => {
@@ -130,6 +139,7 @@ async function run() {
     size: Number(choice('size')),
     fresh: parseInt(how),
     release: how.endsWith('r'),
+    same: how.endsWith('s'),
     looks: 0,
     starts: 0,
     began: Date.now(),
