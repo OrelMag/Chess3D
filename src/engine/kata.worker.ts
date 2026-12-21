@@ -8,7 +8,8 @@
  */
 import type * as Ort from 'onnxruntime-web'
 import { fetchModel } from './download'
-import { boardIn, cut, encode, GLOBAL, META, SPATIAL, widen, type Inputs } from './kata'
+import { boardIn, cut, encode, GLOBAL, GRID, META, offBoard, PASS, SPATIAL, widen, type Inputs } from './kata'
+import { unflatten } from './unflatten'
 import { Go } from '../go'
 import { hasGraphics } from './graphics'
 
@@ -16,9 +17,9 @@ export type KataRequest =
   /** `gpu`: the page allows the graphics card on this device; `threads`: several of the processor's cores */
   /**
    * `count`: keep count of the bind groups not yet collected (`sitetest.ts`); `nudge`: looks between nudges of the
-   * garbage collector, 0 for none
+   * garbage collector, 0 for none; `capture`: on the card, capture the network's steps once and replay them
    */
-  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number }
+  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean }
   | ({ type: 'think'; id: number } & Inputs)
   /** lets go of the network and all it holds on the graphics card, before the worker is ended */
   | { type: 'release' }
@@ -27,8 +28,8 @@ export type KataReply =
   | { type: 'progress'; fraction: number }
   /** downloaded, and starting: a step of it is done */
   | { type: 'starting' }
-  /** where the network runs, on how many of the processor's cores, and how long its first looks took */
-  | { type: 'ready'; gpu: boolean; ms: number; threads: number }
+  /** where the network runs, on how many of the processor's cores, how long its first looks took, and whether captured */
+  | { type: 'ready'; gpu: boolean; ms: number; threads: number; captured: boolean }
   /** the graphics card failed during play, and the network has moved to the processor */
   | { type: 'processor' }
   /** `downloaded` when the network had come down whole, so that a second try need not fetch it again */
@@ -81,11 +82,85 @@ function countBindGroups() {
 /** a graphics card slower than this a look is no better than the processor */
 const SLOW = 600
 
-const create = (buffer: ArrayBuffer, ep: 'wasm' | 'webgpu') =>
-  // a view, not a copy: onnxruntime copies the network into its own memory, and phones have little to spare
-  ort.InferenceSession.create(new Uint8Array(buffer), { graphOptimizationLevel: 'all', executionProviders: [ep] })
+const create = (buffer: ArrayBuffer, ep: 'wasm' | 'webgpu', capture = false) =>
+  capture
+    ? ort.InferenceSession.create(unflatten(new Uint8Array(buffer)), {
+        graphOptimizationLevel: 'all',
+        executionProviders: [{ name: 'webgpu' }],
+        enableGraphCapture: true,
+      })
+    : // a view, not a copy: onnxruntime copies the network into its own memory, and phones have little to spare
+      ort.InferenceSession.create(new Uint8Array(buffer), { graphOptimizationLevel: 'all', executionProviders: [ep] })
+
+/**
+ * Graph capture: onnxruntime records the card's steps at the first look and replays them at every later one, so that
+ * no bind group, nor anything else, is made again (the 1260 a look that Safari is slow to collect, see `nudge`). It
+ * asks for the same shapes at every look, so the whole grid is shown, the board in its corner (a small board costs as
+ * much as a 19×19 one), and for the inputs on the card: they are written into buffers kept here, and the answers
+ * copied out of the card into one buffer read back, both made once.
+ */
+type Captured = {
+  session: Ort.InferenceSession
+  device: GPUDevice
+  inputs: { spatial: GPUBuffer; global: GPUBuffer; meta: GPUBuffer }
+  feeds: Record<string, Ort.Tensor>
+  answers: GPUBuffer
+}
+/** the answers, in the order they are read back, each with its length */
+const ANSWERS = [['policy', PASS + 1], ['value', 3], ['lead', 1], ['ownership', GRID * GRID]] as const
+let captured: Captured | undefined
+/** WebGPU's `GPUBufferUsage` and `GPUMapMode.READ`, which this worker's types do not know */
+const STORAGE = 0x80
+const COPY_SRC = 0x04
+const COPY_DST = 0x08
+const MAP_READ = 0x01
+const READ = 0x01
+async function hold(session: Ort.InferenceSession): Promise<Captured> {
+  const device = await ort.env.webgpu.device
+  const usage = STORAGE | COPY_SRC | COPY_DST
+  const shapes = { spatial: [1, SPATIAL, GRID, GRID], global: [1, GLOBAL], meta: [1, META] }
+  const buffer = (shape: number[]) => device.createBuffer({ size: shape.reduce((a, b) => a * b, 4), usage })
+  const inputs = { spatial: buffer(shapes.spatial), global: buffer(shapes.global), meta: buffer(shapes.meta) }
+  const feeds = Object.fromEntries(
+    (['spatial', 'global', 'meta'] as const).map((k) => [k, ort.Tensor.fromGpuBuffer(inputs[k], { dataType: 'float32', dims: shapes[k] })]),
+  )
+  const length = ANSWERS.reduce((n, [, l]) => n + l, 0)
+  const answers = device.createBuffer({ size: length * 4, usage: MAP_READ | COPY_DST })
+  return { session, device, inputs, feeds, answers }
+}
+function letGo(c: Captured | undefined) {
+  if (!c) return
+  for (const b of [c.inputs.spatial, c.inputs.global, c.inputs.meta, c.answers]) b.destroy()
+}
+async function lookCaptured(c: Captured, i: Inputs) {
+  c.device.queue.writeBuffer(c.inputs.spatial, 0, i.spatial)
+  c.device.queue.writeBuffer(c.inputs.global, 0, i.global)
+  c.device.queue.writeBuffer(c.inputs.meta, 0, i.meta)
+  const r = await c.session.run(c.feeds)
+  try {
+    const encoder = c.device.createCommandEncoder()
+    let at = 0
+    for (const [name, length] of ANSWERS) {
+      encoder.copyBufferToBuffer(r[name].gpuBuffer, 0, c.answers, at * 4, length * 4)
+      at += length
+    }
+    c.device.queue.submit([encoder.finish()])
+    await c.answers.mapAsync(READ)
+    const all = new Float32Array(c.answers.getMappedRange().slice(0))
+    c.answers.unmap()
+    const policy = all.slice(0, PASS + 1)
+    const ownership = all.slice(PASS + 5)
+    offBoard(policy, ownership, boardIn(i.spatial))
+    return { policy, value: all.slice(PASS + 1, PASS + 4), lead: all[PASS + 4], ownership }
+  } finally {
+    // the buffers stay the session's; onnxruntime's hold on them is let go
+    for (const t of Object.values(r)) t.dispose()
+  }
+}
+
 /** One look at the board's own corner of the grid (see `cut`), the answer put back on the whole grid. */
 async function look(s: Ort.InferenceSession, i: Inputs) {
+  if (captured?.session === s) return lookCaptured(captured, i)
   const n = boardIn(i.spatial)
   const r = await s.run({
     spatial: new ort.Tensor('float32', cut(i.spatial, n), [1, SPATIAL, n, n]),
@@ -152,21 +227,33 @@ function watchThreads() {
 /** Each step of starting the network can take seconds on a phone: the page is told, so it does not think it stalled. */
 const step = () => post({ type: 'starting' })
 
-async function load(buffer: ArrayBuffer, allowed: boolean, threads: boolean): Promise<{ gpu: boolean; ms: number; threads: number }> {
+async function load(
+  buffer: ArrayBuffer,
+  allowed: boolean,
+  threads: boolean,
+  capture: boolean,
+): Promise<{ gpu: boolean; ms: number; threads: number; captured: boolean }> {
   if (allowed && (await hasGraphics())) {
     ort = await import('onnxruntime-web/webgpu')
     // the card needs no threads, and on a phone every one takes memory the card wants; should the card fail, one core
     ort.env.wasm.numThreads = 1
-    step()
-    try {
-      session = await create(buffer, 'webgpu')
+    // captured if asked, and should that fail, not
+    for (const capturing of capture ? [true, false] : [false]) {
       step()
-      const ms = await trial(session, true)
-      if (ms > SLOW) throw new Error(`it takes ${Math.round(ms)} ms a look`)
-      return { gpu: true, ms, threads: 1 }
-    } catch (e) {
-      console.warn(`The Go network runs on the processor, as the graphics card would not: ${e instanceof Error ? e.message : e}`)
-      await session?.release().catch(() => undefined)
+      try {
+        session = await create(buffer, 'webgpu', capturing)
+        if (capturing) captured = await hold(session)
+        step()
+        const ms = await trial(session, true)
+        if (ms > SLOW) throw new Error(`it takes ${Math.round(ms)} ms a look`)
+        return { gpu: true, ms, threads: 1, captured: capturing }
+      } catch (e) {
+        const why = e instanceof Error ? e.message : e
+        console.warn(capturing ? `The Go network's steps are not captured on the graphics card: ${why}` : `The Go network runs on the processor, as the graphics card would not: ${why}`)
+        await session?.release().catch(() => undefined)
+        letGo(captured)
+        captured = undefined
+      }
     }
   } else {
     ort = await import('onnxruntime-web/wasm')
@@ -178,7 +265,7 @@ async function load(buffer: ArrayBuffer, allowed: boolean, threads: boolean): Pr
     step()
     session = await create(buffer, 'wasm')
     step()
-    return { gpu: false, ms: await trial(session, false), threads: ort.env.wasm.numThreads ?? 1 }
+    return { gpu: false, ms: await trial(session, false), threads: ort.env.wasm.numThreads ?? 1, captured: false }
   } finally {
     unwatch()
   }
@@ -190,6 +277,8 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
     // as much again: the network's buffers are freed here first, before the page ends the worker
     await session?.release().catch(() => undefined)
     session = undefined
+    letGo(captured)
+    captured = undefined
     post({ type: 'released' })
     return
   }
@@ -201,10 +290,10 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       const buffer = await fetchModel(CACHE, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
       downloaded = true
       step()
-      const { gpu, ms, threads } = await load(buffer, data.gpu, data.threads)
+      const { gpu, ms, threads, captured: replayed } = await load(buffer, data.gpu, data.threads, !!data.capture)
       onGpu = gpu
       model = gpu ? { url: data.model, bytes: data.bytes } : undefined
-      post({ type: 'ready', gpu, ms, threads })
+      post({ type: 'ready', gpu, ms, threads, captured: replayed })
     } catch (e) {
       post({ type: 'failed', message: e instanceof Error ? e.message : String(e), downloaded })
       model = undefined
@@ -224,6 +313,8 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
         console.warn(`The Go network moves to the processor, as the graphics card failed: ${e instanceof Error ? e.message : e}`)
         onGpu = false
         const dead = session
+        letGo(captured)
+        captured = undefined
         const { url, bytes } = model
         moving = dead
           .release()

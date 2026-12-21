@@ -67,6 +67,10 @@ export class GoPlayer {
   /** for the site's test: count the bind groups not yet collected; nudge the collector every so many looks, 0 for never */
   countBindGroups = false
   nudge = appleMobile() ? NUDGE : 0
+  /** for the site's test: on the card, capture the network's steps once and replay them (`Captured` in `kata.worker.ts`) */
+  capture = false
+  /** whether they were */
+  captured = false
   /** the bind groups not yet collected after the last look, when counted */
   bindGroups?: number
   /** the network has run here before: loading again is a restart, not a download */
@@ -165,6 +169,7 @@ export class GoPlayer {
             this.wasReady = true
             this.starting = false
             this.gpu = data.gpu
+            this.captured = data.captured
             this.cores = data.threads
             // the worker times a 9×9 board
             this.times = new Map([[9, data.ms]])
@@ -177,6 +182,7 @@ export class GoPlayer {
             graphicsLeft()
             this.cores = 1
             this.gpu = false
+            this.captured = false
             // the processor's speed is learnt again from its looks
             this.times = new Map([[19, Math.max(this.lookAt(19), 500)]])
             return
@@ -196,7 +202,7 @@ export class GoPlayer {
       let card = false
       void useGraphics().then((gpu) => {
         card = gpu
-        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.countBindGroups, nudge: this.nudge } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.countBindGroups, nudge: this.nudge, capture: this.capture } satisfies KataRequest)
       })
     })
   }

@@ -245,6 +245,15 @@ export function widen(policy: Float32Array, ownership: Float32Array, n: number) 
   p[PASS] = policy[n * n]
   return { policy: p, ownership: o }
 }
+/** An answer for the whole grid, the board in its corner, cleared off the board: nothing may be played there, and nobody owns it. */
+export function offBoard(policy: Float32Array, ownership: Float32Array, n: number) {
+  if (n === GRID) return
+  for (let g = 0; g < GRID * GRID; g++)
+    if (g % GRID >= n || Math.floor(g / GRID) >= n) {
+      policy[g] = -1e9
+      ownership[g] = 0
+    }
+}
 
 // ---- the inputs -----------------------------------------------------------------
 /** Where a point of the game lies on the network's grid, and back. */
