@@ -167,6 +167,8 @@ export class Table {
     else this.stage.frameAlso([])
     // the chessmen's contact shading goes with them; they write it again when next arranged
     if (on) occluders.count.value = 0
+    // the chess board's pictures leave the card while go is played, to leave room for the go network there
+    if (on) this.stage.freeHidden()
     this.stage.disturb()
   }
 

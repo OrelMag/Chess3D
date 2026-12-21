@@ -49,6 +49,8 @@ export class GoPlayer {
     return this.gpu ? ms : (ms * size * size) / (other * other)
   }
   onchange: () => void = () => {}
+  /** a look begins (true) or ends (false), once the network is loaded: the page may spare the card meanwhile */
+  onlook: (on: boolean) => void = () => {}
   private worker?: Worker
   private loading?: Promise<void>
   private waiting = new Map<number, { resolve: (r: KataReply & { type: 'thought' }) => void; reject: (e: Error) => void }>()
@@ -219,6 +221,7 @@ export class GoPlayer {
     const began = performance.now()
     const inputs = encode(go, rank)
     const id = this.next++
+    this.onlook(true)
     try {
       const r = await new Promise<KataReply & { type: 'thought' }>((resolve, reject) => {
         // a look the worker never answers would leave the game waiting for good: the worker is started afresh
@@ -240,6 +243,7 @@ export class GoPlayer {
       if (again && e instanceof Error && e.message === UNANSWERED) return this.think(go, rank, false)
       throw e
     } finally {
+      this.onlook(false)
       // a restart asked for while this look was under way
       if (this.stale && !this.waiting.size) this.restart()
     }

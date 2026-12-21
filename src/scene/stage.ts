@@ -29,6 +29,7 @@ import {
   Matrix4,
   Mesh,
   NearestFilter,
+  type Object3D,
   OrthographicCamera,
   PerspectiveCamera,
   Plane,
@@ -446,6 +447,41 @@ export class Stage {
     this.refresh()
   }
 
+  /**
+   * Frees the card's copy of every picture worn only by things not shown, such as the chess board's, its walnut and
+   * the clock's face while go is played, some 40 MB on a phone. three uploads a picture again when it is next drawn,
+   * so nothing is lost; an iPhone's card shares the phone's memory, which the go network needs.
+   */
+  freeHidden() {
+    const worn = (o: Object3D) => {
+      const found: Texture[] = []
+      const { material } = o as Mesh
+      for (const m of material ? (Array.isArray(material) ? material : [material]) : []) {
+        const uniforms = (m as ShaderMaterial).uniforms ?? {}
+        for (const v of [...Object.values(m), ...Object.values(uniforms).map((u) => u?.value)])
+          if ((v as Texture | undefined)?.isTexture && !(v as { isRenderTargetTexture?: boolean }).isRenderTargetTexture) found.push(v as Texture)
+      }
+      return found
+    }
+    const shown = new Set<Texture>()
+    this.scene.traverseVisible((o) => worn(o).forEach((t) => shown.add(t)))
+    const hidden = new Set<Texture>()
+    this.scene.traverse((o) => worn(o).forEach((t) => shown.has(t) || hidden.add(t)))
+    for (const t of hidden) t.dispose()
+  }
+
+  /** set while the still picture is not refined: see `hold` */
+  private held = false
+  /**
+   * Stops refining the still picture, leaving the one on show, while the go network reads on an iPhone's card. The
+   * averaging draws the scene as fast as it can, and with the network reading beside it Safari reloaded the page one
+   * or two seconds into a reading, while the network alone read thousands of positions. Moving frames are still
+   * drawn; let go, the picture is refined from where it stopped.
+   */
+  hold(on: boolean) {
+    this.held = on
+  }
+
   /** at most this many pixels a point of the screen: see `thrift` */
   private cap = Infinity
   /**
@@ -745,6 +781,8 @@ export class Stage {
     } else this.controls.update()
     if (busy) this.disturb()
     if (this.samples > SAMPLES) return
+    // the moving frame is drawn first, so the picture on show is up to date
+    if (this.held && this.samples > 0) return
     const interval = now - this.last
     const moving = this.samples === 0
     this.shoot(now)

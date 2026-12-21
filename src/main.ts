@@ -277,6 +277,17 @@ const goPlayer = new GoPlayer()
 let goThinking: { g: Go; at: number } | null = null
 /** the game whose computer could not play its last turn */
 let goFailed: Go | null = null
+/** looks under way, and the moment the picture is let go after the last of them: see `Stage.hold` */
+let looking = 0
+let unhold = 0
+goPlayer.onlook = (on) => {
+  if (!appleMobile()) return
+  looking += on ? 1 : -1
+  clearTimeout(unhold)
+  if (looking && goPlayer.gpu) table.stage.hold(true)
+  // the picture stays held between the looks of one reading, which follow one another within milliseconds
+  else if (!looking) unhold = window.setTimeout(() => table.stage.hold(false), 400)
+}
 goPlayer.onchange = () => {
   // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
   // network is started there or runs there
