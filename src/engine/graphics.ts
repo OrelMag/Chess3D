@@ -90,6 +90,7 @@ export function graphicsStarting() {
   inUse = true
   remember(TRYING)
   if (!looked) remember('0', LOOKS)
+  graphicsPhase('while the network was being started there')
   if (listening) return
   listening = true
   // a page closed, left or put in the background did not crash, though iOS may drop it there and load it again later
@@ -111,10 +112,29 @@ let looked = 0
 export function graphicsLooked() {
   if (!inUse) return
   looked++
-  if (looked % 10 === 1) remember(String(looked), LOOKS)
+  // at every look, as a look takes far longer than the writing: the note then says exactly how far it got
+  remember(String(looked), LOOKS)
 }
-/** How many positions the page that died had read on the card, about; null if it is not known. */
+/** How many positions the page that died had read on the card; null if it is not known. */
 export const crashedAfter = () => (graphicsCrashed() ? Number(remembered(LOOKS)) || null : null)
+
+/**
+ * What the page was doing on a phone while the card ran, with when it began: a page that dies says so to the next
+ * one, which comes up at once, so the time since then says how far into it Safari ended the page. It tells a page
+ * that runs out of memory as it reads from one that does as the scene is drawn again after a reading.
+ */
+const PHASE = 'staunton.kataGpuPhase'
+export function graphicsPhase(what: string) {
+  if (inUse) remember(`${Date.now()} ${what}`, PHASE)
+}
+/** What the page that died was doing, and how many seconds into it; null if it is not known. */
+export function crashedDoing(): string | null {
+  if (!graphicsCrashed()) return null
+  const [, at, what] = /^(\d+) (.*)$/.exec(remembered(PHASE) ?? '') ?? []
+  if (!what) return null
+  const seconds = (performance.timeOrigin - Number(at)) / 1000
+  return seconds >= 0 && seconds < 120 ? `${what}, ${seconds.toFixed(1)} s into it` : what
+}
 
 /** The card failed during play and the network moved to the processor, or was let go: nothing crashed. */
 export function graphicsLeft() {

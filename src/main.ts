@@ -12,7 +12,7 @@ import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { appleMobile, chooseGraphics, crashedAfter, graphicsCrashed, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
+import { appleMobile, chooseGraphics, crashedAfter, crashedDoing, graphicsCrashed, graphicsPhase, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -280,13 +280,30 @@ let goFailed: Go | null = null
 /** looks under way, and the moment the picture is let go after the last of them: see `Stage.hold` */
 let looking = 0
 let unhold = 0
+/** what the page is doing while the network runs on a phone's card, kept for the note after a crash (`graphicsPhase`) */
+let phase = ''
+let settling = 0
+const doing = (what: string) => {
+  if (what === phase) return
+  phase = what
+  graphicsPhase(what)
+}
 /** On an iPhone or iPad the scene stops drawing and lets go of the card while the network starts or reads there. */
 function spareCard() {
   if (!appleMobile()) return
   clearTimeout(unhold)
-  if ((goPlayer.state === 'loading' && graphics === true) || (looking && goPlayer.gpu)) table.stage.hold(true)
+  clearTimeout(settling)
+  if ((goPlayer.state === 'loading' && graphics === true) || (looking && goPlayer.gpu)) {
+    table.stage.hold(true)
+    if (looking) doing('while the computer read there, the scene put away')
+  }
   // the picture stays held between the looks of one reading, which follow one another within milliseconds
-  else unhold = window.setTimeout(() => table.stage.hold(false), 400)
+  else
+    unhold = window.setTimeout(() => {
+      table.stage.hold(false)
+      doing('as the scene was drawn again after a reading')
+      settling = window.setTimeout(() => doing('with the scene drawn and the network waiting'), 4000)
+    }, 400)
 }
 goPlayer.onlook = (on) => {
   looking += on ? 1 : -1
@@ -1720,7 +1737,7 @@ function showGraphics() {
   const text = $('go-gpu-row').hidden
     ? ''
     : graphicsCrashed()
-      ? `Turned off: the page was reloaded while the computer’s go ran on the graphics card${crashedAfter() ? `, after it had read about ${crashedAfter()} positions there` : ''}, as Safari does when memory runs out. It plays on the processor, slower. Turn it on to try again.`
+      ? `Turned off: the page was reloaded while the computer’s go ran on the graphics card${crashedAfter() ? `, after it had read ${crashedAfter()} positions there` : ''}${crashedDoing() ? `, ${crashedDoing()}` : ''}, as Safari does when memory runs out. It plays on the processor, slower. Turn it on to try again.`
       : goGpu.checked && goPlayer.state === 'ready' && !goPlayer.gpu
         ? 'The graphics card was tried here and answered wrongly, or slower than the processor, so the processor plays.'
         : appleMobile()
