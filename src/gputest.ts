@@ -24,10 +24,14 @@ interface Run {
   done: boolean
   ms: number
   where: string
+  /** whether the network let go of the card before each worker was ended */
+  release: boolean
+  /** what the run was doing when last kept: a run cut short says which step Safari ended it in */
+  phase: string
 }
 
 const $ = (id: string) => document.getElementById(id)!
-const radio = (name: string) => Number((document.querySelector(`input[name=${name}]:checked`) as HTMLInputElement).value)
+const choice = (name: string) => (document.querySelector(`input[name=${name}]:checked`) as HTMLInputElement).value
 const log = (s: string) => ($('log').textContent = `${new Date().toLocaleTimeString()}  ${s}\n` + $('log').textContent)
 const keep = (r: Run) => {
   try {
@@ -38,7 +42,8 @@ const keep = (r: Run) => {
 }
 const describe = (r: Run) =>
   `${r.looks} positions on ${r.size}×${r.size}, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network` +
-  `${r.fresh ? ` (afresh every ${r.fresh})` : ''}, ${Math.round((r.at - r.began) / 1000)} s, ${r.where}, last look ${Math.round(r.ms)} ms`
+  `${r.fresh ? ` (afresh every ${r.fresh}${r.release ? ', letting go of the card first' : ''})` : ''}, ${Math.round((r.at - r.began) / 1000)} s, ${r.where}, last look ${Math.round(r.ms)} ms` +
+  (r.done ? '' : `, ended while ${r.phase}`)
 
 // what happened last time: a run not finished and not stopped is one that Safari ended
 try {
@@ -54,11 +59,31 @@ try {
 let stopped = false
 let worker: Worker | undefined
 
-/** Starts the worker with the network on the card; resolves with where it runs. */
-function start(): Promise<string> {
+/** Asks the worker to free the network's memory on the card, and waits for it, for ten seconds at most. */
+function letGo(w: Worker): Promise<void> {
+  return new Promise((done) => {
+    const timer = setTimeout(done, 10_000)
+    w.onmessage = ({ data }: MessageEvent<KataReply>) => {
+      if (data.type !== 'released') return
+      clearTimeout(timer)
+      done()
+    }
+    w.postMessage({ type: 'release' } satisfies KataRequest)
+  })
+}
+
+/** Starts the worker with the network on the card, ending any before it; resolves with where it runs. */
+async function start(r: Run): Promise<string> {
+  if (worker && r.release) {
+    r.phase = 'letting go of the card'
+    keep(r)
+    await letGo(worker)
+  }
+  r.phase = r.starts ? 'ending the worker and starting a new one' : 'starting the network'
+  keep(r)
   worker?.terminate()
   const w = (worker = new Worker(new URL('./engine/kata.worker.ts', import.meta.url), { type: 'module' }))
-  return new Promise((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     w.onerror = (e) => reject(new Error(e.message || 'the worker failed'))
     w.onmessage = ({ data }: MessageEvent<KataReply>) => {
       if (data.type === 'progress') $('state').textContent = `Fetching the network… ${Math.round(data.fraction * 100)}%`
@@ -100,7 +125,20 @@ async function run() {
   $('go').toggleAttribute('disabled', true)
   $('stop').toggleAttribute('disabled', false)
   $('log').textContent = ''
-  const r: Run = { size: radio('size'), fresh: radio('fresh'), looks: 0, starts: 0, began: Date.now(), at: Date.now(), done: false, ms: 0, where: '' }
+  const how = choice('fresh')
+  const r: Run = {
+    size: Number(choice('size')),
+    fresh: parseInt(how),
+    release: how.endsWith('r'),
+    looks: 0,
+    starts: 0,
+    began: Date.now(),
+    at: Date.now(),
+    done: false,
+    ms: 0,
+    where: '',
+    phase: 'starting',
+  }
   keep(r)
   let go = fresh(r.size)
   try {
@@ -108,7 +146,8 @@ async function run() {
       if (!r.starts || (r.fresh && r.looks % r.fresh === 0)) {
         $('state').textContent = `Starting the network${r.starts ? ' afresh' : ''}…`
         const began = performance.now()
-        r.where = await start()
+        r.where = await start(r)
+        r.phase = 'reading positions'
         r.starts++
         log(`network started ${r.where} (${r.starts}) in ${Math.round(performance.now() - began)} ms`)
         keep(r)
@@ -120,8 +159,8 @@ async function run() {
       r.looks++
       r.at = Date.now()
       go = advance(go, answer.policy)
-      // kept often enough to say how far a crash got, not so often that the writing costs time
-      if (r.looks % 5 === 0) keep(r)
+      // kept at every look, so a crash says exactly how far it got: a look takes far longer than the writing
+      keep(r)
       if (r.looks % 100 === 0) log(`${r.looks} positions, last ${Math.round(r.ms)} ms`)
       $('state').textContent = `${r.looks} positions · ${r.starts} start${r.starts === 1 ? '' : 's'} · ${Math.round(r.ms)} ms a look`
     }

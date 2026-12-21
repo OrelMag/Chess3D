@@ -16,7 +16,10 @@ export type KataRequest =
   /** `gpu`: the page allows the graphics card on this device; `threads`: several of the processor's cores */
   | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean }
   | ({ type: 'think'; id: number } & Inputs)
+  /** lets go of the network and all it holds on the graphics card, before the worker is ended */
+  | { type: 'release' }
 export type KataReply =
+  | { type: 'released' }
   | { type: 'progress'; fraction: number }
   /** downloaded, and starting: a step of it is done */
   | { type: 'starting' }
@@ -148,6 +151,14 @@ async function load(buffer: ArrayBuffer, allowed: boolean, threads: boolean): Pr
 }
 
 self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
+  if (data.type === 'release') {
+    // a worker ended frees its card's memory only when Safari gets round to it, and a new one started meanwhile needs
+    // as much again: the network's buffers are freed here first, before the page ends the worker
+    await session?.release().catch(() => undefined)
+    session = undefined
+    post({ type: 'released' })
+    return
+  }
   if (data.type === 'load') {
     let downloaded = false
     try {
