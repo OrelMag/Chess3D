@@ -1,0 +1,207 @@
+# The go network on an iPhone's graphics card
+
+Status, 21 December 2026: **unsolved, paused.** The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
+
+The phone used for every test: a recent iPhone (15 to 17), iOS 26.x, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
+
+## What visitors get today
+
+On iPhones and iPads:
+
+- **The graphics card is off at first.** Settings › Graphics card for the computer's go turns it on (`graphics.ts`). If the page dies while the network runs there, the setting is turned off again and a sentence says so.
+- **One network a page.** Changing the setting once the network has started reloads the page, with the game kept (`reloadFor` in `main.ts`). Starting a second network in the same page ran Safari out of memory.
+- **Maia is let go during go.** The chess opponent is unloaded when go begins and refused while it is played (`Maia.unload`, `maia.barred`). It loads again from the browser's cache when chess comes back.
+- **One look at a time** (the queue in `GoPlayer`).
+- **The scene steps aside during a reading.** It draws fewer pixels while the network uses the card (`thrift`). It stops drawing and lets go of its memory on the card during a reading (`hold`, `stow` in `stage.ts`). WebGL's deletions are then flushed at once.
+- **The collector is nudged.** The worker asks for 32 MB and lets it go every 4 looks on the card (`NUDGE` in `goai.ts`, `nudge` in `kata.worker.ts`).
+- **Graph capture is built but not on by default.** Only `#site-test&capture` turns it on (see below).
+
+With all this, one real game against the professional held. Site tests still die, so the card stays off at first.
+
+## How to test on the phone
+
+Close every tab of the site first: the service worker keeps serving the old version until then.
+
+- **The network alone:** `gpu-test.html` runs the same `kata.worker.ts` with nothing else in the page. It is linked from nowhere.
+- **The network beside the site:** add `#site-test` to the site's address (`src/sitetest.ts`). The go board stands on the table, and the network reads 19×19 positions one after another, as the professional does.
+  - **Start** turns the card on and reloads the page, so that the network is started only once in it.
+  - The result appears in the box when the page is next opened. It gives:
+    - positions read, average time a look, and when the last look came after the page loaded
+    - whether the page was left as a page is, or ended by Safari
+    - the engines loaded, and the files fetched during the run
+  - **Saved games are safe.** Under the test the saved go game is not restored, chess does not move, and New game does not open.
+
+The flags, added after `#site-test` with `&`:
+
+| Flag | What it does |
+| --- | --- |
+| `&lost` | Gives up the 3D scene's WebGL context first |
+| `&bare` | As `&lost`, and empties every canvas and bitmap the scene draws from |
+| `&late` / `&late=N` | Starts the network 60 s (or N s) after the page loads |
+| `&settle` | Starts the network once the scene's still picture has settled |
+| `&slow` | Waits 0.3 s between looks (the scene stays put away, as its redraw waits 0.4 s) |
+| `&game` | Reads at a game's pace: 100 looks, then 3 s with the scene drawn again |
+| `&count` | Reports what the worker holds: bind groups not yet collected, buffers on the card and their size, and onnxruntime's WebAssembly memory, at the 10th look and the last |
+| `&nonudge` | Leaves out the nudges of the collector |
+| `&capture` | Graph capture: the network's steps are recorded at the first look and replayed after |
+| `&collect` | Nudges the worker's collector once, after the network has started |
+
+The result also says when the network started, whether the scene's picture had settled by then, and when the scene was first put away.
+
+## Results on the iPhone, in order
+
+| Run | Result | What it showed |
+| --- | --- | --- |
+| A real game, first try | Reloaded after 11 to 20 positions | The starting point |
+| Scene held during a reading | About 140 positions | Holding the picture helps a little |
+| Held scene also lets go of its memory on the card (23 MB left of 470 in Chrome) | About 151 | Hardly more |
+| `#site-test` and `&lost`, first runs | 9 positions each | Confounded: a saved computer-vs-computer game started the network on the processor, then Start started it again on the card |
+| After Start reloads the page | 13; `&lost` 10; `&bare` 11 | Still confounded: a chess engine ran beside the network |
+| With Maia loaded beside the network | 12 | Maia (a second onnxruntime) was loaded and ready |
+| With Maia let go | 14, Maia asked for by New game's start | The test's own New game started chess |
+| Clean: `gpu-test.html` | 875 (stopped by hand); once 1807 | The network alone is fine |
+| Clean: `#site-test` | 137, 21.8 s after loading | |
+| Clean: `&bare` | 168, 27.8 s after loading | Freeing the scene and its canvases buys about 30 looks, no more |
+| `&late` (60 s) | Past 1000, still going | Starting late survives |
+| `&late=15` | Past 500, still going | |
+| With a 20 s wait before the network (`SETTLING`, since removed) | Test passed 500 | |
+| Real game with the 20 s wait | Died at 16 positions; another died at 129, the reading begun with the page 23 s old, 16.8 s into it | The wait did not save real games |
+| `&game` | 108 | |
+| `&count`, no wait | 143; at most 17,528 bind groups alive | Safari does collect the bind groups |
+| `&count&nudge`, no wait | Past 650, still going | |
+| Real game with the nudge | Held ("Works!") | |
+| `#site-test`, nudged | 186, 30 s; 133.3 ms a look | The nudge only makes the crash rarer |
+| `&capture&count&nonudge` | 124, 17.3 s after loading; bind groups stayed at 1,252; 81 ms a look | Bind groups are not the cause, or not alone |
+| `&capture&count&nonudge&slow` | 24, 16.3 s after loading; buffers 1,971 (56 MB) and memory 74 MB, the same at the 10th look as at the last | Nothing in the worker grows; death keeps to the clock, not to the looks |
+| `&capture&count&nonudge&late=60` | Past 1000, still going | Late start survives under capture too |
+| `&slow`, with the stage's deletions flushed | 22, 15.3 s | The flush changed nothing on the phone |
+| `&slow&collect` | 22, 15.4 s | The single nudge after loading changed nothing either |
+
+## What is known
+
+### The network alone is fine
+
+`gpu-test.html` runs the same worker, uncaptured and not nudged, and read 1807 positions. So the crash needs the site beside the network.
+
+### Deaths keep to a clock, not to a count
+
+With the network started at once, the page died 15 to 17 s in. That held whether it had read 22 positions or 124, five times apart. Uncaptured runs died a little later (21.8 to 30 s) with more looks. A death that keeps to the same moment points to memory that grows with time, or to an event at that time, not to the looks.
+
+In the site test the network starts a second after loading. So "15 s after loading" and "15 s into the reading" are the same moment, and these runs cannot tell them apart. One real game points at the reading's clock: its reading began with the page 23 s old, and it died 16.8 s into it.
+
+### Runs that start late survive
+
+`&late=15` passed 500 and `&late=60` passed 1000, the latter under capture too. In both, the scene's still picture had settled before the network began. In every death, and in every real game's reading, the scene is put away before its picture has settled.
+
+### It is iOS that ends the page, not WebKit
+
+WebKit's own memory kill (`MemoryPressureHandler.cpp`) measures every 30 s. It acts only above several gigabytes: 7 GB plus 1 GB a tab for an active process. That does not fit a death at 15 s on a page of about 1 GB. So it is iOS ending the WebContent process the moment it crosses its memory limit. On iOS the memory the GPU process uses for a page is counted to that page.
+
+## What has been ruled out
+
+### Bind groups, alone
+
+onnxruntime's WebGPU build makes a new bind group for every step of the network, some 1,260 a look at 19×19, and never reuses one ([microsoft/onnxruntime#33750](https://github.com/microsoft/onnxruntime/issues/33750)). WebGPU cannot destroy a bind group, so Safari keeps each one's memory until its collector takes it. That was the leading theory, and graph capture removed the bind groups entirely, with no change. The page died anyway.
+
+### Growth inside the worker
+
+Under capture, the counts stayed the same from the 10th look to the last:
+
+- bind groups: 1,252
+- buffers on the card: 1,971, 56 MB
+- onnxruntime's memory: 74 MB
+
+### Other causes
+
+- **A second network:** fixed by reloading the page instead (`90aa883`).
+- **Maia beside the network:** let go during go on Apple mobile (`5b9392c`).
+- **The scene's WebGL memory and canvases, alone:** `&lost` and `&bare` still died, only some 30 looks later.
+- **The service worker:** its install downloads only 8.3 MB. The 27 MB network bypasses it, and the 28.7 MB runtime is kept once, by its content's name.
+- **A timer in the site near 15 s:** there is none. The stall timers are 20 s (Stockfish) and 60 s (Maia, the go network), and the go network's is cleared once it is ready.
+
+## Graph capture (built, works, kept behind `&capture`)
+
+onnxruntime-web records the card's steps at the first look and replays them at every later one. Nothing is made again after the first look.
+
+**How it is set up:**
+- The execution provider must be given as an object, `executionProviders: [{ name: 'webgpu' }]`, with `enableGraphCapture: true`. Named as the string `'webgpu'`, the option is never passed on.
+- Shapes must not change between looks, so the whole 19×19 grid is always shown, with a small board in its corner. A 9×9 look then costs as much as a 19×19 one. `offBoard` in `kata.ts` clears the answer off the board.
+- Inputs must be on the card. They are written with `queue.writeBuffer` into buffers made once (`ort.Tensor.fromGpuBuffer`). CPU tensors are refused: "External buffer must be provided for input/output index 0 when enableGraphCapture is true".
+- Outputs must be on the card too. onnxruntime allocates them; their `gpuBuffer` is copied into one buffer, which is read back with `mapAsync`. Each output tensor is `dispose()`d after.
+- Handing onnxruntime pre-allocated output buffers failed on the second look: "Cannot set properties of undefined (setting 'Symbol(gpuBufferMetadata)')" in `webgpuRegisterBuffer`.
+- `getData()` on each output also works, but it costs four round trips a look: 39.6 ms against 28.3 in Chrome.
+
+**The stale ownership, and its cure:**
+- At first, policy, value and lead were exact under capture, but the ownership came back as at the first look every time.
+- Every node was placed on the WebGPU provider, so it was not a fall-back to the processor.
+- The cause: the ownership ends in a `Flatten`. That is a copy, not a step on the card, and capture leaves it out.
+- `src/engine/unflatten.ts` rewrites the network as it loads, reading and writing its protocol buffers directly. The step before the Flatten gives the answer under its name, with its shape left open.
+- After that, all four answers match the uncaptured network exactly (largest difference 0) over 60 positions. `test/unflatten.test.ts` checks the rewrite.
+
+**Measured:**
+
+| | Chrome, uncaptured | Chrome, captured | iPhone, nudged | iPhone, captured |
+| --- | --- | --- | --- | --- |
+| Bind groups after 120 looks | 11,268 alive | 1,252 (all from the first look) | | 1,252 |
+| Time a look | 46.2 ms | 24.8 ms | 133 ms | 81 to 90 ms |
+
+**Why it is not the default:** it did not stop the crash, so the reason it was made is gone. It is still faster, and exact. It could become the default on the card once the crash is solved, and then the nudge would have nothing left to do.
+
+## The nudge
+
+**How it works:** every 4 looks the worker asks for 8 × 4 MB of ArrayBuffers and lets them go. They are never written to, so they take no real memory, but the collector counts them.
+
+**Cost:** in Chrome 52.8 ms a look nudged, against 52.3 ms not. It runs after the answer is posted, so the page reads the answer meanwhile.
+
+**Effect on the phone:** one site run read past 650, and one real game held, but another site run died at 186. It improves the odds, no more.
+
+## Measurements in Chrome, posing as an iPhone (a guide only)
+
+Two changes that looked good in Chrome did nothing on the phone, so Chrome's memory does not predict Safari's here. For the record:
+
+- **The graphics process peaks just after loading.** It holds about 400 MB more 2 s after loading than it settles at. Without the network that clears within 6 s. With the network reading from the start it lingered about 40 s, as the held scene's WebGL deletions waited for a frame that was never drawn. Flushing them took about 200 MB off from 10 s on. On the phone: no change.
+- **The worker keeps the network file's copies.** Its 27 MB file and the copy rewritten for capture stay until its collector runs, about 25 s in. A single nudge after loading frees them at once (`&collect`). On the phone: no change.
+- **The page itself grows a little.** Its process gains about 1 MB a second during a reading, from the garbage of each look. That garbage is collected later.
+- **Nothing else grows in the site.** Over 1000 looks it gains no more than beside the network alone. Uncaptured, the network's buffers on the card stay at 783 (57 MB).
+
+## Open questions and the next experiments
+
+**First, separate the two clocks.** Neither run has been made yet:
+
+1. `#site-test&capture&count&nonudge&slow&settle`: the network waits until the picture has settled.
+2. `#site-test&capture&count&nonudge&slow&late=5`: it starts 5 s after loading, settled or not.
+
+How to read them:
+
+- **Both die 15 to 17 s after loading:** the clock is the page's age. A start on the card no earlier than about 20 s after loading should cure it, now that capture has taken the bind groups away. The earlier 20 s wait failed in real games, but those ran uncaptured.
+- **Each dies about 15 s after its own start:** the clock is the reading.
+  - If `&settle` lives while `late=5` dies, the danger is putting the scene away before its picture has settled. Every real game's reading does that. The fix would belong in the stage: do not stow during the averaging, or let the picture settle before the network reads.
+- **Both live:** the danger is in the page's first seconds. Find where that boundary lies before choosing a gate.
+
+**Other leads not yet followed:**
+
+- **What iOS counts against the page in its first seconds is unknown.** No API in Safari reports it. A bisection by flags is the only tool: which part of the site, removed, lets an immediate start live?
+- **`thrift` and `hold` change what the GPU process holds,** and may themselves cause churn: letting the memory go and taking it back.
+- **Safari may do work of its own a few seconds after a page loads,** such as a snapshot for the tab overview or a prewarmed process, and add to the total at that moment. This is unverified.
+
+## Sources
+
+- [microsoft/onnxruntime#33750](https://github.com/microsoft/onnxruntime/issues/33750): the WebGPU build makes a bind group for every dispatch and never reuses one. A page there was ended with some 150,000 not yet collected, and forcing the collector was the workaround.
+- [microsoft/onnxruntime#27584](https://github.com/microsoft/onnxruntime/issues/27584): WebGPU crashes on iOS 26.3 after about 500 inferences.
+- WebKit, `Source/WTF/wtf/MemoryPressureHandler.cpp`: a 30 s poll, and a kill threshold of 7 GB plus 1 GB a tab for an active process (15 GB on machines with more than 16 GB). Too high and too slow to explain these deaths.
+- WebKit bugs 312563 and 326687, and a write-up at andersonmancini.dev on WebKit's GPU process limit of about 300 MB and its shader modules. Read during the search, not confirmed here.
+
+## Commits
+
+| Commit | What |
+| --- | --- |
+| `e3b5b20`, `90aa883`, `e82aad4`, `85b2b27`, `5b9392c`, `8e2fd5e` | The site test, one network a page, Maia let go, the test cleaned of chess |
+| `1e76b26`, `823cde6` | `&late`, `&slow`, `&settle`, and when the network started |
+| `f15ff54`, `469f0fb` | The 20 s wait, since removed |
+| `7c61e31`, `1847089`, `54ba38e` | Counting bind groups, and the nudge on by default |
+| `7424820` | Graph capture behind `&capture`, and `unflatten.ts` |
+| `fb4037a` | `&count` counts buffers and onnxruntime's memory |
+| `9a5b769` | The held stage's deletions flushed, and `&collect` |
+| `ab6e560` | The test says whether the picture had settled, and when the scene was put away |
+
+The throwaway probes used in Chrome are in the git-ignored `.shots/` of the `E:/Chess-gpu` worktree (branch `iphone-gpu`): `capture.html` and `capture.ts` (graph capture against the plain session), `onnxgraph.mjs` (lists what makes each output), `agemem.mjs` (memory every 2 s of a test's first minute), `capsite.mjs` (runs the site test in Chrome posing as an iPhone), and others.

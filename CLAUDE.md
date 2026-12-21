@@ -63,6 +63,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/pile.ts` | The go bowls and lids in millimetres, and the stones heaped in them, let fall one at a time. A bowl holds a set for its board (`stonesInSet`) and shows the first of its heap, so stones leave from the top. No DOM |
 | `src/scene/wood.ts`, `board.ts` | Solid wood shader for the pieces; veneer texture for the board. Settings are built from `TIMBERS` and `BOARDS`. A `BoardLook` (woods, border, coordinates, lacquer) is painted into one canvas, redrawn only when a painted part changes |
 | `src/offline/sw.js` | The service worker for installing and offline play. `vite.config.ts` writes it into the build with the build's files. It adds the headers that isolate the site (COOP, COEP), so that the go network may use several cores; anything loaded from another origin would now need CORS or CORP |
+| `docs/iphone-gpu.md` | The go network on an iPhone's card: every test, result and lead so far, and what to try next |
 | `docs/ideas.md` | All feature ideas and their status. Tick an idea, with its commit, when it is finished; add new ones there |
 | `tools/pieces` | Python sculpting of the sets in `public/models` (`lewis_scan.py` re-meshes the British Museum's scans for the Lewis set) |
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
