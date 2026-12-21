@@ -9,6 +9,9 @@
  * `#site-test&bare`: as `lost`, and the canvases the boards and woods are painted in, and any bitmaps, are emptied too,
  * the hidden chess board's among them: a canvas keeps its pixels whether the graphics context is there or not.
  *
+ * `&late` waits a minute after the page loads before the network starts, and `&slow` waits 0.3 s between looks: they
+ * tell whether the page dies at a number of looks or at a time after it loads.
+ *
  * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
  * (`staunton.siteTest`). Start turns the card on and loads the page again, so that the network is started once in it,
  * as a second start had Safari reload the page. The saved go game is not restored meanwhile (`main.ts`), so the test's
@@ -28,6 +31,10 @@ const ENOUGH = 3000
 interface Run {
   lost: boolean
   bare?: boolean
+  late?: boolean
+  slow?: boolean
+  /** the files fetched once the run had begun */
+  fetched?: string
   looks: number
   began: number
   at: number
@@ -60,18 +67,21 @@ const keep = (r: Run) => {
   }
 }
 const describe = (r: Run) =>
-  `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}, ` +
+  `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}${r.late ? ', the network started a minute after the page loaded' : ''}${r.slow ? ', 0.3 s between looks' : ''}, ` +
   `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms` +
   (r.starts ? `, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network, at most ${r.most} look${r.most === 1 ? '' : 's'} asked at once` : '') +
   (r.sinceLoad !== undefined ? `, last look ${(r.sinceLoad / 1000).toFixed(1)} s after the page loaded` : '') +
   (r.beat ? `, the page still running ${(Math.max(0, r.beat - r.at) / 1000).toFixed(1)} s after it` : '') +
   (r.left ? `, the page left by ${r.left}` : r.done ? '' : ', the page never left as a page is (so Safari ended it)') +
   (r.engines !== undefined ? `; engines: ${r.engines || 'none'}` : '') +
+  (r.fetched !== undefined ? `; fetched during the run: ${r.fetched || 'nothing'}` : '') +
   (r.maiaAsked ? `; Maia asked for (and refused) by ${r.maiaAsked}` : '')
 
 export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void; maia: () => string }) {
   const bare = /(^#|&)bare\b/.test(location.hash)
   const lost = bare || /(^#|&)lost\b/.test(location.hash)
+  const late = /(^#|&)late\b/.test(location.hash)
+  const slow = /(^#|&)slow\b/.test(location.hash)
   // a dialog of its own, shown over the site's, which are closed: the page opens New game at first, over everything
   const box = document.createElement('dialog')
   box.id = 'site-test'
@@ -93,7 +103,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   }
   if (last && !last.done && reason && !last.left) last.left = `the site: ${reason}`
   const before = last ? `<p style="margin:0 0 10px">Last run ${last.done ? 'finished' : 'was cut short, most likely by the page being reloaded'}: ${describe(last)}.</p>` : ''
-  box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${bare ? 'with the 3D scene and its canvases given up first' : lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
+  box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${bare ? 'with the 3D scene and its canvases given up first' : lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}${late ? ', starting a minute after the page loads' : ''}${slow ? ', waiting 0.3 s between looks' : ''}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
   document.body.append(box)
   let run = false
   try {
@@ -134,13 +144,19 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   async function begin() {
     // the box stays on top all through the run, so that nothing else is pressed
     button.remove()
+    const from = performance.now()
+    if (late)
+      for (let left = 60; left > 0; left--) {
+        state.textContent = `The network starts in ${left} s…`
+        await new Promise((done) => setTimeout(done, 1000))
+      }
     if (lost) {
       // after a moment, so that the go board has been drawn and its pictures made, as in a game
       await new Promise((done) => setTimeout(done, 1500))
       o.table.stage.renderer.forceContextLoss()
       if (bare) empty(o.table)
     }
-    const r: Run = { lost, bare, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
+    const r: Run = { lost, bare, late, slow, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
     let g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
     const ticking = setInterval(() => {
@@ -166,6 +182,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         r.most = o.goPlayer.mostAsked
         r.sinceLoad = Math.round(performance.now())
         r.engines = [engines(), `Maia ${o.maia()}`].filter(Boolean).join(', ')
+        r.fetched = [...new Set(performance.getEntriesByType('resource').filter((e) => e.startTime > from).map((e) => e.name.split('/').pop()!.split('?')[0]))].slice(0, 12).join(', ')
         r.maiaAsked = (() => {
           try {
             return localStorage.getItem('staunton.siteTestMaia') ?? undefined
@@ -177,6 +194,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         state.textContent = `${r.looks} positions ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${Math.round(r.ms)} ms a look`
         const move = firstThought(g, reading)
         if (!g.play(move) || g.moves.length > 400 || (g.moves.at(-1) === 'pass' && g.moves.at(-2) === 'pass')) g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
+        if (slow) await new Promise((done) => setTimeout(done, 300))
       }
       state.textContent = `Finished: ${describe(r)}.`
     } catch (e) {
