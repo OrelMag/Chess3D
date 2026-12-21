@@ -72,7 +72,8 @@ function smallMemory(): Plugin {
 
 export default defineConfig({
   base: './', // works at any path, so the repository can have any name
-  build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
+  // gpu-test.html: the go network alone on the graphics card, to find what runs an iPhone out of memory
+  build: { target: 'es2022', chunkSizeWarningLimit: 1200, rollupOptions: { input: { main: 'index.html', gpu: 'gpu-test.html' } } },
   worker: { format: 'es', plugins: () => [smallMemory()] },
   plugins: [offline()],
 })
