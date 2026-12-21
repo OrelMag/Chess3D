@@ -94,7 +94,8 @@ Nothing is in progress. Suggested order:
 - [x] The go network on several of the processor's cores, the site isolated by its service worker, one core where the browser refuses the threads (`ce15623`)
 - [x] Room for the go network on an iPhone's graphics card: the scene at one pixel a point while it runs there, and no second copy of the file in the worker (`cf397fe`)
 - [x] The go network's worker started afresh on an iPhone's card every 150 positions, while the player thinks, and the crash note saying how far it got (`c3f648a`)
-- [ ] The professional on an iPhone's graphics card without Safari reloading the page: it still did after about 10 moves (21 December). `gpu-test.html` is there to find whether the looks, the restarts or the 3D scene beside them run it out of memory
+- [x] No fresh worker on an iPhone's card after all: alone there the network read 1807 positions without its memory growing, and the fresh start was what crashed (`gpu-test.html`)
+- [ ] The professional on an iPhone's graphics card without Safari reloading the page: with the 3D scene beside it the page was reloaded after 11 to 20 positions (21 December), while the network alone reads thousands. The scene holds some 230 to 300 MB of the card's memory in a 19×19 game on a phone, the chess board's textures among it
 - [x] Explain any earlier move of a go game during play, not only the last (`aab1e6b`)
 - [x] Explain a chess move during play, the last or any earlier, as the review names moves (`a83c063`)
 - [x] How to play Go: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`d42e908`)

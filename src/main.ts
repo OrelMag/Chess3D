@@ -280,7 +280,7 @@ let goFailed: Go | null = null
 goPlayer.onchange = () => {
   // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
   // network is started there or runs there
-  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' || goPlayer.freshening ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
+  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
   if (goPlayer.state === 'ready' || goPlayer.state === 'idle') {
     showThinking()
     showGraphics()
@@ -503,7 +503,6 @@ async function goReply() {
     const move = seconds ? await (pro ? readDeep : readAhead)(g, r, until, still) : pro ? firstThought(g, r) : chooseStone(g, r)
     if (!still()) return
     g.play(move)
-    goPlayer.freshen()
     if (move !== 'pass') {
       showGo(true)
       return void goReply()
