@@ -186,6 +186,18 @@ function reloadFor(why: string) {
   }
   location.reload()
 }
+maia.barred = () => {
+  if (siteTesting) {
+    // the test reads go alone; what asked for Maia is kept for it to show
+    try {
+      localStorage.setItem('staunton.siteTestMaia', (new Error().stack ?? '').split('\n').slice(2, 7).map((l) => l.trim().replace(/^at /, '').replace(/https?:\/\/[^ )]*\//g, '')).join(' < '))
+    } catch {
+      // not kept
+    }
+    return 'Maia is not loaded during the site test'
+  }
+  return appleMobile() && go ? 'Maia is not loaded while go is played on this device' : null
+}
 
 // ---- go -------------------------------------------------------------------------
 /** the go game on the table, or null while chess is played; the chess game waits meanwhile, kept as it was */
@@ -624,6 +636,8 @@ function enterGo(g: Go, animate = true) {
   goViewed = null
   present()
   go = g
+  // on an iPhone or iPad, Maia's memory goes to the go network: Safari ended the page with both there
+  if (appleMobile()) maia.unload()
   prefs.game = 'go'
   savePrefs()
   document.body.classList.add('go')

@@ -45,6 +45,8 @@ interface Run {
   left?: string
   /** the engines' files the page fetched: a second onnxruntime or Stockfish beside the go network */
   engines?: string
+  /** what asked for Maia during the test, which is refused it */
+  maiaAsked?: string
 }
 
 /** written by the site just before it loads the page again itself, saying why (`main.ts`) */
@@ -64,7 +66,8 @@ const describe = (r: Run) =>
   (r.sinceLoad !== undefined ? `, last look ${(r.sinceLoad / 1000).toFixed(1)} s after the page loaded` : '') +
   (r.beat ? `, the page still running ${(Math.max(0, r.beat - r.at) / 1000).toFixed(1)} s after it` : '') +
   (r.left ? `, the page left by ${r.left}` : r.done ? '' : ', the page never left as a page is (so Safari ended it)') +
-  (r.engines !== undefined ? `; engines: ${r.engines || 'none'}` : '')
+  (r.engines !== undefined ? `; engines: ${r.engines || 'none'}` : '') +
+  (r.maiaAsked ? `; Maia asked for (and refused) by ${r.maiaAsked}` : '')
 
 export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void; maia: () => string }) {
   const bare = /(^#|&)bare\b/.test(location.hash)
@@ -119,6 +122,8 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
       return void begin()
     }
     try {
+      // what asks for Maia in the page loaded next, as it loads included, is what the run shows
+      localStorage.removeItem('staunton.siteTestMaia')
       localStorage.setItem(RELOAD, 'Start')
     } catch {
       // no reason kept
@@ -161,6 +166,13 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         r.most = o.goPlayer.mostAsked
         r.sinceLoad = Math.round(performance.now())
         r.engines = [engines(), `Maia ${o.maia()}`].filter(Boolean).join(', ')
+        r.maiaAsked = (() => {
+          try {
+            return localStorage.getItem('staunton.siteTestMaia') ?? undefined
+          } catch {
+            return undefined
+          }
+        })()
         keep(r)
         state.textContent = `${r.looks} positions ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${Math.round(r.ms)} ms a look`
         const move = firstThought(g, reading)

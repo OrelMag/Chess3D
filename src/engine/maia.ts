@@ -29,9 +29,18 @@ export class Maia {
   private failedAt = -Infinity
   private waiting = new Map<number, { resolve: (p: Prediction) => void; reject: (e: Error) => void }>()
   private next = 0
+  /** ends the worker running now, failing what it owes */
+  private stop?: (message: string) => void
+  /**
+   * Why Maia may not be loaded now, if it may not: on an iPhone or iPad its memory is the go network's while go is
+   * played, as Safari ended the page with both there. Go never needs Maia.
+   */
+  barred: () => string | null = () => null
 
   /** `again` asks for a new try now, even if one has just failed. */
   load(again = false): Promise<void> {
+    const barred = this.barred()
+    if (barred) return Promise.reject(new Error(barred))
     if (this.loading) return this.loading
     if (!again && performance.now() - this.failedAt < REST) return Promise.reject(new Error(this.reason))
     this.state = 'loading'
@@ -43,12 +52,32 @@ export class Maia {
         this.onchange()
       },
       (e: Error) => {
+        // let go of on purpose, which is no failure: it loads again, from the browser's cache, when it may
+        if (this.barred()) {
+          this.idle()
+          throw e
+        }
         console.warn(`Maia could not be loaded: ${e.message}`)
         this.lost(e.message)
         throw e
       },
     )
     return this.loading
+  }
+
+  /** Ends the worker and frees all it holds; the next use loads Maia again, from the browser's cache. */
+  unload() {
+    if (!this.worker && !this.loading) return
+    this.stop?.('Maia was let go')
+    this.idle()
+  }
+
+  private idle() {
+    this.worker = undefined
+    this.stop = undefined
+    this.loading = undefined
+    this.state = 'idle'
+    this.onchange()
   }
 
   private lost(reason: string) {
@@ -66,6 +95,7 @@ export class Maia {
       try {
         return await this.start(attempt > 0 && !downloaded)
       } catch (e) {
+        if (this.barred()) throw e
         downloaded = /memory|backend|wasm/i.test((e as Error).message)
         if (attempt === PATIENCE.length) throw e
         await new Promise((r) => setTimeout(r, PATIENCE[attempt]))
@@ -88,6 +118,7 @@ export class Maia {
         if (ready) this.loading = undefined
         else reject(error)
       }
+      this.stop = fail
       worker.onerror = (e) => fail(e.message || 'part of the page is missing, reloading it may help')
       worker.onmessage = ({ data }: MessageEvent<MaiaReply>) => {
         switch (data.type) {
