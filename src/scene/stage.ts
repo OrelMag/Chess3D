@@ -492,9 +492,12 @@ export class Stage {
     this.stowing = on
     if (!on) this.unstow()
   }
+  /** when the scene's memory on the card was first let go, in the page's time, for the site's test */
+  firstStowed?: number
   private stow() {
     this.stowing = false
     this.stowed = true
+    this.firstStowed ??= performance.now()
     for (const t of [this.frame, this.mirror, ...this.history, ...this.pictures, this.live, this.reference, this.past]) t.dispose()
     this.frame.depthTexture?.dispose()
     this.light.shadow.map?.dispose()

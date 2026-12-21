@@ -45,6 +45,9 @@ interface Run {
   late?: boolean
   /** seconds from the page's loading to the network's first look being asked for */
   startedAt?: number
+  /** whether the still picture had settled when the network was first asked, and when the scene was first put away */
+  settledAtStart?: boolean
+  firstStowed?: number
   settle?: boolean
   slow?: boolean
   game?: boolean
@@ -107,7 +110,7 @@ const held = (c: Counts, peak: Counts, early?: Counts) => {
   )
 }
 const describe = (r: Run) =>
-  `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}${r.settle ? ', the network started once the picture had settled' : r.late ? ', the network started late' : ''}${r.startedAt !== undefined ? ` (${r.startedAt.toFixed(1)} s after the page loaded)` : ''}${r.slow ? ', 0.3 s between looks' : ''}${r.game ? ', at a game’s pace (the scene drawn again every 100 looks)' : ''}${r.nudge ? ', the collector nudged every 4 looks' : r.nudge === false ? ', the collector not nudged' : ''}${r.capture ? (r.captured ? ', the steps captured and replayed' : ', the steps not captured, though asked') : ''}${r.collect ? ', the collector nudged once the network had started' : ''}, ` +
+  `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}${r.settle ? ', the network started once the picture had settled' : r.late ? ', the network started late' : ''}${r.startedAt !== undefined ? ` (${r.startedAt.toFixed(1)} s after the page loaded)` : ''}${r.settledAtStart === undefined ? '' : r.settledAtStart ? ', the picture settled by then' : ', the picture not yet settled then'}${r.firstStowed !== undefined ? `, the scene first put away ${r.firstStowed.toFixed(1)} s after loading` : ''}${r.slow ? ', 0.3 s between looks' : ''}${r.game ? ', at a game’s pace (the scene drawn again every 100 looks)' : ''}${r.nudge ? ', the collector nudged every 4 looks' : r.nudge === false ? ', the collector not nudged' : ''}${r.capture ? (r.captured ? ', the steps captured and replayed' : ', the steps not captured, though asked') : ''}${r.collect ? ', the collector nudged once the network had started' : ''}, ` +
   `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms` +
   (r.avgMs ? `, ${r.avgMs.toFixed(1)} ms a look on average after the first 10` : '') +
   (r.starts ? `, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network, at most ${r.most} look${r.most === 1 ? '' : 's'} asked at once` : '') +
@@ -215,7 +218,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
       o.table.stage.renderer.forceContextLoss()
       if (bare) empty(o.table)
     }
-    const r: Run = { lost, bare, late, settle, slow, game, nudge, capture, collect, startedAt: performance.now() / 1000, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
+    const r: Run = { lost, bare, late, settle, slow, game, nudge, capture, collect, startedAt: performance.now() / 1000, settledAtStart: o.table.stage.settled, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
     let g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
     const ticking = setInterval(() => {
@@ -242,6 +245,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         }
         r.at = Date.now()
         r.gpu = o.goPlayer.gpu
+        if (o.table.stage.firstStowed !== undefined) r.firstStowed = o.table.stage.firstStowed / 1000
         r.captured = o.goPlayer.captured
         r.starts = o.goPlayer.starts
         r.most = o.goPlayer.mostAsked
