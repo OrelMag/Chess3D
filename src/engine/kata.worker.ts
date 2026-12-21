@@ -57,7 +57,8 @@ let moving: Promise<Ort.InferenceSession> | undefined
 let nudgeEvery = 0
 let looked = 0
 function nudge() {
-  if (!nudgeEvery || ++looked % nudgeEvery) return
+  // only the card's looks make bind groups
+  if (!nudgeEvery || !onGpu || ++looked % nudgeEvery) return
   // never written to, so the pages are not taken; the collector counts them all the same
   let junk: ArrayBuffer[] | null = []
   for (let i = 0; i < 8; i++) junk.push(new ArrayBuffer(4 << 20))

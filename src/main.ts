@@ -322,7 +322,7 @@ function spareCard() {
   if (!appleMobile()) return
   clearTimeout(unhold)
   clearTimeout(settling)
-  if ((goPlayer.state === 'loading' && !goPlayer.settling && graphics === true) || (looking && goPlayer.gpu)) {
+  if ((goPlayer.state === 'loading' && graphics === true) || (looking && goPlayer.gpu)) {
     table.stage.hold(true)
     if (looking) doing('while the computer read there, the scene put away')
   }
@@ -341,14 +341,14 @@ goPlayer.onlook = (on) => {
 goPlayer.onchange = () => {
   // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
   // network is started there or runs there
-  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? !goPlayer.settling && graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
+  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
   // after the pixels change, so that the frame drawn at the new size is the one held
   spareCard()
   if (goPlayer.state === 'ready' || goPlayer.state === 'idle') {
     showThinking()
     showGraphics()
   }
-  if ((goPlayer.state === 'loading' || goPlayer.settling) && goThinking && go === goThinking.g)
+  if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
     say(goPlayer.loadingText)
   if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = goPlayer.loadingText
   if (goPlayer.state === 'loading' && goExplaining) button('go-explain').textContent = goPlayer.loadingText
@@ -641,7 +641,6 @@ function enterGo(g: Go, animate = true) {
   present()
   go = g
   goSetAt = performance.now()
-  goPlayer.calmFrom = goSetAt
   // on an iPhone or iPad, Maia's memory goes to the go network: Safari ended the page with both there
   if (appleMobile()) maia.unload()
   prefs.game = 'go'
