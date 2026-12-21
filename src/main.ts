@@ -3087,6 +3087,10 @@ async function open() {
   if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
   if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics }))
+  // the test's link opened in a tab that already shows the site only changes the address's end, and the test needs a fresh page
+  addEventListener('hashchange', () => {
+    if (/^#site-test/.test(location.hash)) location.reload()
+  })
   loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
