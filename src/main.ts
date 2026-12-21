@@ -280,18 +280,24 @@ let goFailed: Go | null = null
 /** looks under way, and the moment the picture is let go after the last of them: see `Stage.hold` */
 let looking = 0
 let unhold = 0
-goPlayer.onlook = (on) => {
+/** On an iPhone or iPad the scene stops drawing and lets go of the card while the network starts or reads there. */
+function spareCard() {
   if (!appleMobile()) return
-  looking += on ? 1 : -1
   clearTimeout(unhold)
-  if (looking && goPlayer.gpu) table.stage.hold(true)
+  if ((goPlayer.state === 'loading' && graphics === true) || (looking && goPlayer.gpu)) table.stage.hold(true)
   // the picture stays held between the looks of one reading, which follow one another within milliseconds
-  else if (!looking) unhold = window.setTimeout(() => table.stage.hold(false), 400)
+  else unhold = window.setTimeout(() => table.stage.hold(false), 400)
+}
+goPlayer.onlook = (on) => {
+  looking += on ? 1 : -1
+  spareCard()
 }
 goPlayer.onchange = () => {
   // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
   // network is started there or runs there
   table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
+  // after the pixels change, so that the frame drawn at the new size is the one held
+  spareCard()
   if (goPlayer.state === 'ready' || goPlayer.state === 'idle') {
     showThinking()
     showGraphics()

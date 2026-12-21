@@ -83,6 +83,18 @@ const disc = (i: number, b1: number, b2: number): [number, number] => {
   return [r * Math.cos(a), r * Math.sin(a)]
 }
 
+/** The textures a mesh's materials wear, uniforms included; pictures drawn into by the stage are not among them. */
+function worn(o: Object3D): Texture[] {
+  const found: Texture[] = []
+  const { material } = o as Mesh
+  for (const m of material ? (Array.isArray(material) ? material : [material]) : []) {
+    const uniforms = (m as ShaderMaterial).uniforms ?? {}
+    for (const v of [...Object.values(m), ...Object.values(uniforms).map((u) => u?.value)])
+      if ((v as Texture | undefined)?.isTexture && !(v as { isRenderTargetTexture?: boolean }).isRenderTargetTexture) found.push(v as Texture)
+  }
+  return found
+}
+
 export class Stage {
   readonly scene = new Scene()
   readonly camera = new PerspectiveCamera(30, 1, 0.5, 120)
@@ -448,21 +460,11 @@ export class Stage {
   }
 
   /**
-   * Frees the card's copy of every picture worn only by things not shown, such as the chess board's, its walnut and
-   * the clock's face while go is played, some 40 MB on a phone. three uploads a picture again when it is next drawn,
-   * so nothing is lost; an iPhone's card shares the phone's memory, which the go network needs.
+   * Frees the card's copy of every picture worn only by things not shown, such as the chess board's walnut while go
+   * is played. three uploads a picture again when it is next drawn, so nothing is lost; an iPhone's card shares the
+   * phone's memory, which the go network needs.
    */
   freeHidden() {
-    const worn = (o: Object3D) => {
-      const found: Texture[] = []
-      const { material } = o as Mesh
-      for (const m of material ? (Array.isArray(material) ? material : [material]) : []) {
-        const uniforms = (m as ShaderMaterial).uniforms ?? {}
-        for (const v of [...Object.values(m), ...Object.values(uniforms).map((u) => u?.value)])
-          if ((v as Texture | undefined)?.isTexture && !(v as { isRenderTargetTexture?: boolean }).isRenderTargetTexture) found.push(v as Texture)
-      }
-      return found
-    }
     const shown = new Set<Texture>()
     this.scene.traverseVisible((o) => worn(o).forEach((t) => shown.add(t)))
     const hidden = new Set<Texture>()
@@ -472,14 +474,42 @@ export class Stage {
 
   /** set while the still picture is not refined: see `hold` */
   private held = false
+  /** the card's memory is to be let go at the next frame held, once a hold */
+  private stowing = false
+  /** the scene's pictures and textures are off the card, and must be drawn or uploaded again before the next frame */
+  private stowed = false
   /**
-   * Stops refining the still picture, leaving the one on show, while the go network reads on an iPhone's card. The
-   * averaging draws the scene as fast as it can, and with the network reading beside it Safari reloaded the page one
-   * or two seconds into a reading, while the network alone read thousands of positions. Moving frames are still
-   * drawn; let go, the picture is refined from where it stopped.
+   * Stops drawing, leaving the picture on show, and lets go of the scene's memory on the card, while the go network
+   * starts or reads on an iPhone's card. With the scene beside it Safari reloaded the page in the first reading, while
+   * the network alone read thousands of positions; holding the picture alone got it to some 140. The textures, the
+   * frame, its averages, the pictures it fades between, the mirror and the shadow map (some 170 MB at a phone's size)
+   * are freed once the picture is held; three uploads or draws them again when the next frame is drawn. A frame drawn
+   * meanwhile, as when the player turns the board, takes them back for the rest of the hold.
    */
   hold(on: boolean) {
+    if (on === this.held) return
     this.held = on
+    this.stowing = on
+    if (!on) this.unstow()
+  }
+  private stow() {
+    this.stowing = false
+    this.stowed = true
+    for (const t of [this.frame, this.mirror, ...this.history, ...this.pictures, this.live, this.reference, this.past]) t.dispose()
+    this.frame.depthTexture?.dispose()
+    this.light.shadow.map?.dispose()
+    this.light.shadow.map = null
+    const textures = new Set<Texture>()
+    this.scene.traverse((o) => worn(o).forEach((t) => textures.add(t)))
+    for (const t of textures) t.dispose()
+  }
+  /** As after the context is restored: what was drawn into the freed pictures is drawn again. */
+  private unstow() {
+    if (!this.stowed) return
+    this.stowed = false
+    this.shadowsStale = true
+    this.shown = this.base = this.rest = null
+    this.refresh()
   }
 
   /** at most this many pixels a point of the screen: see `thrift` */
@@ -507,6 +537,14 @@ export class Stage {
     this.renderer.setSize(w, h, false)
     const size = this.renderer.getDrawingBufferSize(new Vector2())
     this.frame.setSize(size.x, size.y)
+    // three resizes only the colour of a target: a depth texture of the old size left the frame incomplete, and every
+    // picture after a resize black (seen on phones, whose scene takes fewer pixels while the go network is on the card)
+    const depth = this.frame.depthTexture
+    if (depth && (depth.image.width !== size.x || depth.image.height !== size.y)) {
+      depth.image.width = size.x
+      depth.image.height = size.y
+      depth.dispose()
+    }
     for (const t of [...this.history, ...this.pictures, this.live, this.reference, this.past]) t.setSize(size.x, size.y)
     this.mirror.setSize(size.x >> 1, size.y >> 1)
     this.camera.aspect = w / h
@@ -780,9 +818,14 @@ export class Stage {
       if (t === 1) this.glide = null
     } else this.controls.update()
     if (busy) this.disturb()
-    if (this.samples > SAMPLES) return
     // the moving frame is drawn first, so the picture on show is up to date
-    if (this.held && this.samples > 0) return
+    if (this.held && this.samples > 0) {
+      if (this.stowing) this.stow()
+      return
+    }
+    if (this.samples > SAMPLES) return
+    // a frame drawn during a hold, as when the board is turned, needs what was let go
+    this.unstow()
     const interval = now - this.last
     const moving = this.samples === 0
     this.shoot(now)
