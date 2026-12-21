@@ -318,7 +318,7 @@ function spareCard() {
   if (!appleMobile()) return
   clearTimeout(unhold)
   clearTimeout(settling)
-  if ((goPlayer.state === 'loading' && graphics === true) || (looking && goPlayer.gpu)) {
+  if ((goPlayer.state === 'loading' && !goPlayer.settling && graphics === true) || (looking && goPlayer.gpu)) {
     table.stage.hold(true)
     if (looking) doing('while the computer read there, the scene put away')
   }
@@ -337,7 +337,7 @@ goPlayer.onlook = (on) => {
 goPlayer.onchange = () => {
   // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
   // network is started there or runs there
-  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
+  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? !goPlayer.settling && graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
   // after the pixels change, so that the frame drawn at the new size is the one held
   spareCard()
   if (goPlayer.state === 'ready' || goPlayer.state === 'idle') {

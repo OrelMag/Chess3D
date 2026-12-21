@@ -27,6 +27,12 @@ const remember = (key: string, value: string) => {
 }
 
 const UNANSWERED = 'the network stopped answering'
+/**
+ * On an iPhone or iPad the network starts on the card only once the page is this old (from its loading, in ms). Started
+ * in the site's first seconds, while the scene is first drawn and its memory is at its height, Safari ended the page some
+ * 150 looks later; started 15 s after loading it read past 500, and a minute after past 1000 (`sitetest.ts`).
+ */
+const SETTLING = 20_000
 
 /** Main-thread handle on the worker that runs KataGo's human-like network. Loading starts on first use. */
 export class GoPlayer {
@@ -59,11 +65,14 @@ export class GoPlayer {
   private stop?: (message: string) => void
   /** downloaded, and being started */
   private starting = false
+  /** waiting for the page to be old enough to start the network on an iPhone's card (`SETTLING`) */
+  settling = false
   /** the network has run here before: loading again is a restart, not a download */
   private wasReady = false
 
   /** What loading is doing, for people. */
   get loadingText() {
+    if (this.settling) return 'Letting the page settle before the network starts…'
     if (this.wasReady) return 'Starting the network again…'
     if (this.starting) return 'Starting the network…'
     return `Fetching the network… ${Math.round(this.progress * 100)}%`
@@ -183,8 +192,20 @@ export class GoPlayer {
       // whether the card is allowed: marked as being started once the download is done, so that a page closed
       // while downloading is not taken for one that crashed
       let card = false
-      void useGraphics().then((gpu) => {
+      void useGraphics().then(async (gpu) => {
         card = gpu
+        const wait = gpu && appleMobile() ? SETTLING - performance.now() : 0
+        if (wait > 0) {
+          clearTimeout(timer)
+          this.settling = true
+          this.onchange()
+          await new Promise((done) => setTimeout(done, wait))
+          // a worker ended meanwhile, as the network was started afresh, is left alone
+          if (this.worker !== worker) return
+          this.settling = false
+          this.onchange()
+          timer = setTimeout(() => fail('the download stalled'), SILENCE)
+        }
         worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads } satisfies KataRequest)
       })
     })
