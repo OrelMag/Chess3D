@@ -96,11 +96,15 @@ describe('where the go network runs', () => {
     g.chooseGraphics(true)
     g.graphicsStarting()
     g.graphicsDone(true)
+    g.graphicsPhase('while it read')
     for (let i = 0; i < 250; i++) g.graphicsLooked()
     const back = await page()
-    expect(back.crashedAfter()).toBe(241)
+    // kept at every look, with what the page was doing and how long before the page came back
+    expect(back.crashedAfter()).toBe(250)
+    expect(back.crashedDoing()).toMatch(/^while it read(, \d+\.\d s into it)?$/)
     back.chooseGraphics(true)
     expect(back.crashedAfter()).toBe(null)
+    expect(back.crashedDoing()).toBe(null)
   })
   it('takes a card running in another tab of the site for no crash', async () => {
     device(IPHONE, 5)
