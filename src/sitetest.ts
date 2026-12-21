@@ -1,0 +1,102 @@
+/**
+ * `#site-test`: the go network reads on the card position after position, as the professional does, beside the site
+ * itself, with the go board on the table. On an iPhone the network alone (gpu-test.html) read 1807 positions while
+ * a game in the site was reloaded after 17; this finds which part of the site runs Safari out of memory.
+ *
+ * `#site-test&lost`: the 3D scene's graphics context is given up first, so that none of the scene's memory on the
+ * card is left. A page that still dies then runs out of its ordinary memory, not the card's.
+ *
+ * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
+ * (`staunton.siteTest`). Saved games are not touched: the board shown is not the game's.
+ */
+import { firstThought, PRO } from './engine/kata'
+import type { GoPlayer } from './engine/goai'
+import { Go } from './go'
+import type { Stones, Table } from './scene/table'
+
+const KEY = 'staunton.siteTest'
+const ENOUGH = 3000
+
+interface Run {
+  lost: boolean
+  looks: number
+  began: number
+  at: number
+  gpu: boolean
+  done: boolean
+  ms: number
+}
+
+const keep = (r: Run) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(r))
+  } catch {
+    // nothing kept: a crash will not be remembered
+  }
+}
+const describe = (r: Run) =>
+  `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}, ` +
+  `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms`
+
+export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void }) {
+  const lost = /(^#|&)lost\b/.test(location.hash)
+  // a dialog of its own, shown over the site's, which are closed: the page opens New game at first, over everything
+  const box = document.createElement('dialog')
+  box.id = 'site-test'
+  box.style.cssText =
+    'margin:12px auto auto;max-width:520px;padding:14px 16px;border:0;border-radius:10px;background:#1d1510ee;color:#f2e6d3;font:16px/1.5 system-ui,sans-serif'
+  const last = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(KEY) ?? 'null') as Run | null
+    } catch {
+      return null
+    }
+  })()
+  const before = last ? `<p style="margin:0 0 10px">Last run ${last.done ? 'finished' : 'was cut short, most likely by the page being reloaded'}: ${describe(last)}.</p>` : ''
+  box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
+  document.body.append(box)
+  const show = () => {
+    for (const d of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) if (d !== box) d.close()
+    if (!box.open) box.showModal()
+  }
+  show()
+  // New game opens some time after the page is ready: until Start, the test stays on top
+  const watch = setInterval(show, 300)
+  const state = box.querySelector('span')!
+  const button = box.querySelector('button')!
+  o.table.playGo(19, o.stones)
+  o.table.stage.disturb()
+  button.onclick = async () => {
+    clearInterval(watch)
+    button.remove()
+    o.chooseGraphics(true)
+    o.goPlayer.restart()
+    if (lost) {
+      // after a moment, so that the go board has been drawn and its pictures made, as in a game
+      await new Promise((done) => setTimeout(done, 1500))
+      o.table.stage.renderer.forceContextLoss()
+    }
+    const r: Run = { lost, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
+    keep(r)
+    let g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
+    try {
+      while (r.looks < ENOUGH) {
+        const t = performance.now()
+        const reading = await o.goPlayer.think(g, PRO)
+        r.ms = performance.now() - t
+        r.looks++
+        r.at = Date.now()
+        r.gpu = o.goPlayer.gpu
+        keep(r)
+        state.textContent = `${r.looks} positions ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${Math.round(r.ms)} ms a look`
+        const move = firstThought(g, reading)
+        if (!g.play(move) || g.moves.length > 400 || (g.moves.at(-1) === 'pass' && g.moves.at(-2) === 'pass')) g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
+      }
+      state.textContent = `Finished: ${describe(r)}.`
+    } catch (e) {
+      state.textContent = `Failed after ${r.looks} positions: ${e instanceof Error ? e.message : e}`
+    }
+    r.done = true
+    keep(r)
+  }
+}

@@ -3085,6 +3085,8 @@ async function open() {
   table.stage.view(side, 'seat', 0, false)
   sync()
   if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones } })
+  // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
+  if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics }))
   loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
