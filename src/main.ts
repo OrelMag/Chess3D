@@ -180,7 +180,8 @@ let improving = false
 const savedGo = read<SavedGo & { review?: GoReview }>('staunton.go')
 let go: Go | null = (() => {
   try {
-    return prefs.game === 'go' && savedGo ? Go.restore(savedGo) : null
+    // not under the site's test (`sitetest.ts`), whose looks must be the network's only ones
+    return prefs.game === 'go' && savedGo && !/^#site-test/.test(location.hash) ? Go.restore(savedGo) : null
   } catch {
     return null
   }
@@ -1752,6 +1753,12 @@ void hasGraphics().then((yes) => {
 })
 goGpu.onchange = () => {
   chooseGraphics(goGpu.checked)
+  // on an iPhone a second network started in the same page had Safari reload it, as the first one's memory on the
+  // card is not given back in time: the page is loaded again instead, the game kept, and the network starts once
+  if (appleMobile() && goPlayer.started) {
+    location.reload()
+    return
+  }
   // the worker holds one build of onnxruntime: it is started afresh for the other at the next look
   goPlayer.restart()
   askGraphics()

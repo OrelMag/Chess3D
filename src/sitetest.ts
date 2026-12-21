@@ -7,7 +7,9 @@
  * card is left. A page that still dies then runs out of its ordinary memory, not the card's.
  *
  * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
- * (`staunton.siteTest`). Saved games are not touched: the board shown is not the game's.
+ * (`staunton.siteTest`). Start turns the card on and loads the page again, so that the network is started once in it,
+ * as a second start had Safari reload the page. The saved go game is not restored meanwhile (`main.ts`), so the test's
+ * looks are the network's only ones; it is not touched either.
  */
 import { firstThought, PRO } from './engine/kata'
 import type { GoPlayer } from './engine/goai'
@@ -15,6 +17,8 @@ import { Go } from './go'
 import type { Stones, Table } from './scene/table'
 
 const KEY = 'staunton.siteTest'
+/** set by Start for the page loaded next, which runs the test; gone at once, so that a crash does not run it again */
+const RUN = 'staunton.siteTestRun'
 const ENOUGH = 3000
 
 interface Run {
@@ -25,6 +29,9 @@ interface Run {
   gpu: boolean
   done: boolean
   ms: number
+  /** networks started in the page, and the most looks asked for at once */
+  starts?: number
+  most?: number
 }
 
 const keep = (r: Run) => {
@@ -36,7 +43,8 @@ const keep = (r: Run) => {
 }
 const describe = (r: Run) =>
   `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}, ` +
-  `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms`
+  `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms` +
+  (r.starts ? `, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network, at most ${r.most} look${r.most === 1 ? '' : 's'} asked at once` : '')
 
 export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void }) {
   const lost = /(^#|&)lost\b/.test(location.hash)
@@ -55,6 +63,13 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   const before = last ? `<p style="margin:0 0 10px">Last run ${last.done ? 'finished' : 'was cut short, most likely by the page being reloaded'}: ${describe(last)}.</p>` : ''
   box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
   document.body.append(box)
+  let run = false
+  try {
+    run = sessionStorage.getItem(RUN) === '1'
+    sessionStorage.removeItem(RUN)
+  } catch {
+    // Start then asks again
+  }
   const show = () => {
     for (const d of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) if (d !== box) d.close()
     if (!box.open) box.showModal()
@@ -66,11 +81,20 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   const button = box.querySelector('button')!
   o.table.playGo(19, o.stones)
   o.table.stage.disturb()
-  button.onclick = async () => {
+  button.onclick = () => {
+    o.chooseGraphics(true)
+    try {
+      sessionStorage.setItem(RUN, '1')
+    } catch {
+      // nothing to carry over: the test runs in this page
+      return void begin()
+    }
+    location.reload()
+  }
+  if (run) void begin()
+  async function begin() {
     clearInterval(watch)
     button.remove()
-    o.chooseGraphics(true)
-    o.goPlayer.restart()
     if (lost) {
       // after a moment, so that the go board has been drawn and its pictures made, as in a game
       await new Promise((done) => setTimeout(done, 1500))
@@ -87,6 +111,8 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         r.looks++
         r.at = Date.now()
         r.gpu = o.goPlayer.gpu
+        r.starts = o.goPlayer.starts
+        r.most = o.goPlayer.mostAsked
         keep(r)
         state.textContent = `${r.looks} positions ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${Math.round(r.ms)} ms a look`
         const move = firstThought(g, reading)

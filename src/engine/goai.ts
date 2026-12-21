@@ -107,8 +107,16 @@ export class GoPlayer {
   /** whether the last start asked for several cores and the page could give them */
   private many = false
 
+  /** how many networks this page has started: on an iPhone a second one, as the card's setting changed, had Safari reload the page */
+  starts = 0
+  /** whether a network has been started in this page, even one that has since stopped */
+  get started() {
+    return this.starts > 0
+  }
+
   private start(fresh: boolean, threads: boolean): Promise<void> {
     this.many = threads && crossOriginIsolated
+    this.starts++
     return new Promise((resolve, reject) => {
       this.worker?.terminate()
       const worker = (this.worker = new Worker(new URL('./kata.worker.ts', import.meta.url), { type: 'module' }))
@@ -214,8 +222,35 @@ export class GoPlayer {
   // reload the page.
   private stale = false
 
-  /** What players of `rank` would think of the position, for the side to move. */
+  /** the looks asked for and not yet answered, those waiting their turn included, and the most there have been at once */
+  asked = 0
+  mostAsked = 0
+  /** settled when the look before ends: onnxruntime's WebGPU build is not made to run a network twice at once */
+  private line: Promise<void> = Promise.resolve()
+
+  /** What players of `rank` would think of the position, for the side to move. Looks are taken one at a time. */
   async think(go: Go, rank: string, again = true): Promise<Reading> {
+    let free!: () => void
+    const before = this.line
+    this.line = new Promise((done) => (free = done))
+    this.mostAsked = Math.max(this.mostAsked, ++this.asked)
+    try {
+      await before
+      return await this.once(go, rank)
+    } catch (e) {
+      // once, on a fresh worker, after this turn
+      if (again && e instanceof Error && e.message === UNANSWERED) {
+        free()
+        return await this.think(go, rank, false)
+      }
+      throw e
+    } finally {
+      this.asked--
+      free()
+    }
+  }
+
+  private async once(go: Go, rank: string): Promise<Reading> {
     await this.load()
     // the time a look costs the game, as the page sees it: the inputs made, the network's answer and its reading
     const began = performance.now()
@@ -238,10 +273,6 @@ export class GoPlayer {
       if (this.gpu) graphicsLooked()
       this.times.set(go.size, 0.8 * this.lookAt(go.size) + 0.2 * (performance.now() - began))
       return reading
-    } catch (e) {
-      // once, on a fresh worker
-      if (again && e instanceof Error && e.message === UNANSWERED) return this.think(go, rank, false)
-      throw e
     } finally {
       this.onlook(false)
       // a restart asked for while this look was under way
