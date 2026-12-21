@@ -502,6 +502,9 @@ export class Stage {
     const textures = new Set<Texture>()
     this.scene.traverse((o) => worn(o).forEach((t) => textures.add(t)))
     for (const t of textures) t.dispose()
+    // nothing is drawn while held, and the deletions would wait in WebGL's queue for the next frame meanwhile, the
+    // card's memory with them
+    this.renderer.getContext().flush()
   }
   /** As after the context is restored: what was drawn into the freed pictures is drawn again. */
   private unstow() {

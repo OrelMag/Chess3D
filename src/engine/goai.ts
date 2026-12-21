@@ -74,6 +74,8 @@ export class GoPlayer {
   capture = false
   /** whether they were */
   captured = false
+  /** for the site's test: nudge the worker's collector once the network is started (`collect` in `kata.worker.ts`) */
+  collect = false
   /** what the worker held after the last look, when counted */
   counts?: Counts
   /** the network has run here before: loading again is a restart, not a download */
@@ -205,7 +207,7 @@ export class GoPlayer {
       let card = false
       void useGraphics().then((gpu) => {
         card = gpu
-        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect } satisfies KataRequest)
       })
     })
   }

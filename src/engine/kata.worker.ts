@@ -17,9 +17,10 @@ export type KataRequest =
   /** `gpu`: the page allows the graphics card on this device; `threads`: several of the processor's cores */
   /**
    * `count`: keep count of the bind groups not yet collected (`sitetest.ts`); `nudge`: looks between nudges of the
-   * garbage collector, 0 for none; `capture`: on the card, capture the network's steps once and replay them
+   * garbage collector, 0 for none; `capture`: on the card, capture the network's steps once and replay them;
+   * `collect`: nudge the collector once the network is started, for the copies of its file left behind
    */
-  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean }
+  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean }
   | ({ type: 'think'; id: number } & Inputs)
   /** lets go of the network and all it holds on the graphics card, before the worker is ended */
   | { type: 'release' }
@@ -60,9 +61,12 @@ let looked = 0
 function nudge() {
   // only the card's looks make bind groups
   if (!nudgeEvery || !onGpu || ++looked % nudgeEvery) return
-  // never written to, so the pages are not taken; the collector counts them all the same
+  shake(8)
+}
+/** asks for `n` × 4 MB and lets it go, never written to, so the pages are not taken; the collector counts them all the same */
+function shake(n: number) {
   let junk: ArrayBuffer[] | null = []
-  for (let i = 0; i < 8; i++) junk.push(new ArrayBuffer(4 << 20))
+  for (let i = 0; i < n; i++) junk.push(new ArrayBuffer(4 << 20))
   junk = null
 }
 /**
@@ -355,6 +359,9 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       onGpu = gpu
       model = gpu ? { url: data.model, bytes: data.bytes } : undefined
       post({ type: 'ready', gpu, ms, threads, captured: replayed })
+      // the network's file, and its copy rewritten for capture, are left behind, 27 MB each, and a worker that makes
+      // little garbage of its own keeps them for half a minute
+      if (data.collect) shake(16)
     } catch (e) {
       post({ type: 'failed', message: e instanceof Error ? e.message : String(e), downloaded })
       model = undefined
