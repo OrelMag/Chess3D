@@ -107,8 +107,8 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
     if (!box.open) box.showModal()
   }
   show()
-  // New game opens some time after the page is ready: until Start, the test stays on top
-  const watch = setInterval(show, 300)
+  // New game opens some time after the page is ready, and a note may open later: the test stays on top
+  setInterval(show, 300)
   const state = box.querySelector('span')!
   const button = box.querySelector('button')!
   o.table.playGo(19, o.stones)
@@ -132,7 +132,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   }
   if (run) void begin()
   async function begin() {
-    clearInterval(watch)
+    // the box stays on top all through the run, so that nothing else is pressed
     button.remove()
     if (lost) {
       // after a moment, so that the go board has been drawn and its pictures made, as in a game

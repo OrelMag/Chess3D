@@ -1335,7 +1335,7 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
 
 /** Lets the opponent think and move, if it is their turn. */
 async function reply() {
-  if (go) return
+  if (go || siteTesting) return
   if (game.settings.puzzle) return puzzleTurn()
   // a friend plays the other side, from their own page
   if (game.settings.online) return
@@ -1927,6 +1927,8 @@ dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
 })
 
 function openNewGame() {
+  // the site's test reads go alone: no game is begun meanwhile, and nothing covers its box
+  if (siteTesting) return
   setupText.value = ''
   $<HTMLDetailsElement>('setup').open = false
   showSetup()
