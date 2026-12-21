@@ -14,7 +14,11 @@ import { hasGraphics } from './graphics'
 
 export type KataRequest =
   /** `gpu`: the page allows the graphics card on this device; `threads`: several of the processor's cores */
-  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean }
+  /**
+   * `count`: keep count of the bind groups not yet collected (`sitetest.ts`); `nudge`: looks between nudges of the
+   * garbage collector, 0 for none
+   */
+  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number }
   | ({ type: 'think'; id: number } & Inputs)
   /** lets go of the network and all it holds on the graphics card, before the worker is ended */
   | { type: 'release' }
@@ -29,7 +33,7 @@ export type KataReply =
   | { type: 'processor' }
   /** `downloaded` when the network had come down whole, so that a second try need not fetch it again */
   | { type: 'failed'; message: string; downloaded: boolean }
-  | { type: 'thought'; id: number; policy: Float32Array; value: Float32Array; lead: number; ownership: Float32Array; ms: number }
+  | { type: 'thought'; id: number; policy: Float32Array; value: Float32Array; lead: number; ownership: Float32Array; ms: number; bindGroups?: number }
   | { type: 'error'; id: number; message: string }
 
 const CACHE = 'staunton-kata'
@@ -44,6 +48,35 @@ let model: { url: string; bytes: number } | undefined
 let onGpu = false
 /** the move to the processor, once begun, which every look that failed with the graphics card waits for */
 let moving: Promise<Ort.InferenceSession> | undefined
+/**
+ * onnxruntime's WebGPU build makes a new bind group for every step of the network, some 1260 a look here, and never
+ * reuses one (microsoft/onnxruntime#33750). WebGPU cannot destroy a bind group: Safari keeps each one's memory until the
+ * garbage collector takes it, which a worker that makes little garbage of its own seldom runs, and a page there was
+ * ended with some 150,000 not yet collected. Asking for memory that is let go at once nudges the collector.
+ */
+let nudgeEvery = 0
+let looked = 0
+function nudge() {
+  if (!nudgeEvery || ++looked % nudgeEvery) return
+  // never written to, so the pages are not taken; the collector counts them all the same
+  let junk: ArrayBuffer[] | null = []
+  for (let i = 0; i < 8; i++) junk.push(new ArrayBuffer(4 << 20))
+  junk = null
+}
+/** the bind groups made and not yet collected, when counted */
+let uncollected: number | undefined
+function countBindGroups() {
+  if (uncollected !== undefined || typeof GPUDevice === 'undefined') return
+  uncollected = 0
+  const collected = new FinalizationRegistry(() => uncollected!--)
+  const make = GPUDevice.prototype.createBindGroup
+  GPUDevice.prototype.createBindGroup = function (this: GPUDevice, d: GPUBindGroupDescriptor) {
+    const group = make.call(this, d)
+    uncollected!++
+    collected.register(group, 0)
+    return group
+  }
+}
 /** a graphics card slower than this a look is no better than the processor */
 const SLOW = 600
 
@@ -160,6 +193,8 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
     return
   }
   if (data.type === 'load') {
+    nudgeEvery = data.nudge ?? 0
+    if (data.count) countBindGroups()
     let downloaded = false
     try {
       const buffer = await fetchModel(CACHE, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
@@ -199,11 +234,13 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       session = await moving
       r = await look(session, data)
     }
+    nudge()
     post({
       type: 'thought',
       id: data.id,
       ...r,
       ms: performance.now() - began,
+      bindGroups: uncollected,
     })
   } catch (e) {
     post({ type: 'error', id: data.id, message: e instanceof Error ? e.message : String(e) })

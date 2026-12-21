@@ -68,11 +68,17 @@ export class GoPlayer {
   private starting = false
   /** waiting for the page to be old enough to start the network on an iPhone's card (`SETTLING`) */
   settling = false
+  /** for the site's test: whether to wait at all (`SETTLING`), count the bind groups not yet collected, nudge the collector every so many looks */
+  patient = true
+  countBindGroups = false
+  nudge = 0
+  /** the bind groups not yet collected after the last look, when counted */
+  bindGroups?: number
   /** when the page last put something new and heavy on show, in its own time: a go board set on the table */
   calmFrom = 0
   /** how long the network must still wait on an iPhone's card, in ms (`SETTLING`) */
   private calm() {
-    return appleMobile() ? Math.max(0, Math.max(0, this.calmFrom) + SETTLING - performance.now()) : 0
+    return appleMobile() && this.patient ? Math.max(0, Math.max(0, this.calmFrom) + SETTLING - performance.now()) : 0
   }
   /** the network has run here before: loading again is a restart, not a download */
   private wasReady = false
@@ -189,6 +195,7 @@ export class GoPlayer {
             this.times = new Map([[19, Math.max(this.lookAt(19), 500)]])
             return
           case 'thought':
+            this.bindGroups = data.bindGroups
             this.waiting.get(data.id)?.resolve(data)
             this.waiting.delete(data.id)
             return
@@ -221,7 +228,7 @@ export class GoPlayer {
           this.onchange()
           timer = setTimeout(() => fail('the download stalled'), SILENCE)
         }
-        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.countBindGroups, nudge: this.nudge } satisfies KataRequest)
       })
     })
   }
