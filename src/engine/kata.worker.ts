@@ -235,7 +235,6 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       session = await moving
       r = await look(session, data)
     }
-    nudge()
     post({
       type: 'thought',
       id: data.id,
@@ -243,6 +242,8 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       ms: performance.now() - began,
       bindGroups: uncollected,
     })
+    // after the answer is on its way, so that the page reads it meanwhile
+    nudge()
   } catch (e) {
     post({ type: 'error', id: data.id, message: e instanceof Error ? e.message : String(e) })
   }

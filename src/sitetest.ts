@@ -45,6 +45,9 @@ interface Run {
   slow?: boolean
   game?: boolean
   nudge?: boolean
+  /** the average time a look took, as the page waits for it, over the looks after the first 10 */
+  avgMs?: number
+  timed?: number
   /** the bind groups not yet collected after the last look, and the most seen */
   bindGroups?: number
   mostBindGroups?: number
@@ -84,6 +87,7 @@ const keep = (r: Run) => {
 const describe = (r: Run) =>
   `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}${r.settle ? ', the network started once the picture had settled' : r.late ? ', the network started late' : ''}${r.startedAt !== undefined ? ` (${r.startedAt.toFixed(1)} s after the page loaded)` : ''}${r.slow ? ', 0.3 s between looks' : ''}${r.game ? ', at a game’s pace (the scene drawn again every 100 looks)' : ''}${r.nudge ? ', the collector nudged every 4 looks' : r.nudge === false ? ', the collector not nudged' : ''}, ` +
   `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms` +
+  (r.avgMs ? `, ${r.avgMs.toFixed(1)} ms a look on average after the first 10` : '') +
   (r.starts ? `, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network, at most ${r.most} look${r.most === 1 ? '' : 's'} asked at once` : '') +
   (r.sinceLoad !== undefined ? `, last look ${(r.sinceLoad / 1000).toFixed(1)} s after the page loaded` : '') +
   (r.beat ? `, the page still running ${(Math.max(0, r.beat - r.at) / 1000).toFixed(1)} s after it` : '') +
@@ -205,6 +209,11 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         const reading = await o.goPlayer.think(g, PRO)
         r.ms = performance.now() - t
         r.looks++
+        // the first looks include the network's warming up
+        if (r.looks > 10) {
+          r.timed = (r.timed ?? 0) + 1
+          r.avgMs = (r.avgMs ?? 0) + (r.ms - (r.avgMs ?? 0)) / r.timed
+        }
         r.at = Date.now()
         r.gpu = o.goPlayer.gpu
         r.starts = o.goPlayer.starts
