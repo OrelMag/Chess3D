@@ -16,7 +16,8 @@
  * `&game` reads at a game's pace: 100 looks, then 3 s in which the scene is drawn again, as between the moves of a game,
  * where the stage lets go of its memory on the card for each reading and takes it back after.
  *
- * `&count` counts the bind groups onnxruntime has made and the collector not yet taken, and `&nonudge` leaves out the
+ * `&count` counts the bind groups onnxruntime has made and the collector not yet taken, the buffers it holds on the
+ * card, and its own memory (`Counts` in `kata.worker.ts`), and `&nonudge` leaves out the
  * nudges of the collector every 4 looks that an iPhone's card is given (`NUDGE` in `goai.ts`). `&capture` has the
  * network's steps on the card captured at the first look and replayed after (`Captured` in `kata.worker.ts`), so that
  * no bind groups are made after it.
@@ -28,6 +29,7 @@
  */
 import { firstThought, PRO } from './engine/kata'
 import type { GoPlayer } from './engine/goai'
+import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
 import type { Stones, Table } from './scene/table'
 import { Texture, type Material, type Object3D } from 'three'
@@ -53,9 +55,11 @@ interface Run {
   /** the average time a look took, as the page waits for it, over the looks after the first 10 */
   avgMs?: number
   timed?: number
-  /** the bind groups not yet collected after the last look, and the most seen */
-  bindGroups?: number
-  mostBindGroups?: number
+  /** what the network's worker held after the last look, and the most of each seen */
+  counts?: Counts
+  peak?: Counts
+  /** the counts at the 10th look, to show what grew after the start */
+  early?: Counts
   /** the files fetched once the run had begun */
   fetched?: string
   looks: number
@@ -89,6 +93,17 @@ const keep = (r: Run) => {
     // nothing kept: a crash will not be remembered
   }
 }
+/** What the network's worker held at the last look, the most of it, and at the 10th look. */
+const held = (c: Counts, peak: Counts, early?: Counts) => {
+  const mb = (n: number) => `${Math.round(n)} MB`
+  return (
+    `bind groups not yet collected: ${c.bindGroups} (at most ${peak.bindGroups}); ` +
+    `buffers on the card: ${c.buffers}, ${mb(c.bufferMB)} (at most ${peak.buffers}, ${mb(peak.bufferMB)})` +
+    (early ? `, ${early.buffers}, ${mb(early.bufferMB)} at the 10th look` : '') +
+    `; onnxruntime's memory: ${mb(c.wasmMB)}` +
+    (early ? `, ${mb(early.wasmMB)} at the 10th look` : '')
+  )
+}
 const describe = (r: Run) =>
   `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}${r.settle ? ', the network started once the picture had settled' : r.late ? ', the network started late' : ''}${r.startedAt !== undefined ? ` (${r.startedAt.toFixed(1)} s after the page loaded)` : ''}${r.slow ? ', 0.3 s between looks' : ''}${r.game ? ', at a game’s pace (the scene drawn again every 100 looks)' : ''}${r.nudge ? ', the collector nudged every 4 looks' : r.nudge === false ? ', the collector not nudged' : ''}${r.capture ? (r.captured ? ', the steps captured and replayed' : ', the steps not captured, though asked') : ''}, ` +
   `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms` +
@@ -98,7 +113,7 @@ const describe = (r: Run) =>
   (r.beat ? `, the page still running ${(Math.max(0, r.beat - r.at) / 1000).toFixed(1)} s after it` : '') +
   (r.left ? `, the page left by ${r.left}` : r.done ? '' : ', the page never left as a page is (so Safari ended it)') +
   (r.engines !== undefined ? `; engines: ${r.engines || 'none'}` : '') +
-  (r.bindGroups !== undefined ? `; bind groups not yet collected: ${r.bindGroups} (at most ${r.mostBindGroups})` : '') +
+  (r.counts ? `; ${held(r.counts, r.peak ?? r.counts, r.early)}` : '') +
   (r.fetched !== undefined ? `; fetched during the run: ${r.fetched || 'nothing'}` : '') +
   (r.maiaAsked ? `; Maia asked for (and refused) by ${r.maiaAsked}` : '')
 
@@ -115,7 +130,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   const nudge = o.goPlayer.nudge > 0
   const capture = /(^#|&)capture\b/.test(location.hash)
   o.goPlayer.capture = capture
-  o.goPlayer.countBindGroups = /(^#|&)count\b/.test(location.hash)
+  o.goPlayer.count = /(^#|&)count\b/.test(location.hash)
   // a dialog of its own, shown over the site's, which are closed: the page opens New game at first, over everything
   const box = document.createElement('dialog')
   box.id = 'site-test'
@@ -226,9 +241,12 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         r.captured = o.goPlayer.captured
         r.starts = o.goPlayer.starts
         r.most = o.goPlayer.mostAsked
-        if (o.goPlayer.bindGroups !== undefined) {
-          r.bindGroups = o.goPlayer.bindGroups
-          r.mostBindGroups = Math.max(r.mostBindGroups ?? 0, r.bindGroups)
+        const c = o.goPlayer.counts
+        if (c) {
+          r.counts = c
+          const m = r.peak ?? c
+          r.peak = { bindGroups: Math.max(m.bindGroups, c.bindGroups), buffers: Math.max(m.buffers, c.buffers), bufferMB: Math.max(m.bufferMB, c.bufferMB), wasmMB: Math.max(m.wasmMB, c.wasmMB) }
+          if (r.looks === 10) r.early = c
         }
         r.sinceLoad = Math.round(performance.now())
         r.engines = [engines(), `Maia ${o.maia()}`].filter(Boolean).join(', ')

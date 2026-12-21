@@ -34,7 +34,7 @@ export type KataReply =
   | { type: 'processor' }
   /** `downloaded` when the network had come down whole, so that a second try need not fetch it again */
   | { type: 'failed'; message: string; downloaded: boolean }
-  | { type: 'thought'; id: number; policy: Float32Array; value: Float32Array; lead: number; ownership: Float32Array; ms: number; bindGroups?: number }
+  | { type: 'thought'; id: number; policy: Float32Array; value: Float32Array; lead: number; ownership: Float32Array; ms: number; counts?: Counts }
   | { type: 'error'; id: number; message: string }
 
 const CACHE = 'staunton-kata'
@@ -65,19 +65,80 @@ function nudge() {
   for (let i = 0; i < 8; i++) junk.push(new ArrayBuffer(4 << 20))
   junk = null
 }
-/** the bind groups made and not yet collected, when counted */
-let uncollected: number | undefined
-function countBindGroups() {
-  if (uncollected !== undefined || typeof GPUDevice === 'undefined') return
-  uncollected = 0
-  const collected = new FinalizationRegistry(() => uncollected!--)
-  const make = GPUDevice.prototype.createBindGroup
+/**
+ * What the worker holds, counted for the site's test (`count`): the bind groups made and not yet collected, the
+ * buffers on the card neither destroyed nor collected and their size, and onnxruntime's memory, which never shrinks.
+ */
+export type Counts = { bindGroups: number; buffers: number; bufferMB: number; wasmMB: number }
+let counts: Counts | undefined
+/** the memories of onnxruntime's WebAssembly, made in it or given to it */
+const memories: WeakRef<WebAssembly.Memory>[] = []
+function count() {
+  if (counts || typeof GPUDevice === 'undefined') return
+  const c: Counts = (counts = { bindGroups: 0, buffers: 0, bufferMB: 0, wasmMB: 0 })
+  const groups = new FinalizationRegistry(() => c.bindGroups--)
+  const makeGroup = GPUDevice.prototype.createBindGroup
   GPUDevice.prototype.createBindGroup = function (this: GPUDevice, d: GPUBindGroupDescriptor) {
-    const group = make.call(this, d)
-    uncollected!++
-    collected.register(group, 0)
+    const group = makeGroup.call(this, d)
+    c.bindGroups++
+    groups.register(group, 0)
     return group
   }
+  // a buffer is gone once destroyed or collected, whichever comes first
+  const gone = (size: number, done: { yes: boolean }) => {
+    if (done.yes) return
+    done.yes = true
+    c.buffers--
+    c.bufferMB -= size / 2 ** 20
+  }
+  const buffers = new FinalizationRegistry<{ size: number; done: { yes: boolean } }>(({ size, done }) => gone(size, done))
+  const makeBuffer = GPUDevice.prototype.createBuffer
+  GPUDevice.prototype.createBuffer = function (this: GPUDevice, d: GPUBufferDescriptor) {
+    const buffer = makeBuffer.call(this, d)
+    const done = { yes: false }
+    c.buffers++
+    c.bufferMB += d.size / 2 ** 20
+    buffers.register(buffer, { size: d.size, done })
+    const destroy = buffer.destroy
+    buffer.destroy = function (this: GPUBuffer) {
+      gone(d.size, done)
+      return destroy.call(this)
+    }
+    return buffer
+  }
+  const Memory = WebAssembly.Memory
+  WebAssembly.Memory = class extends Memory {
+    constructor(d: WebAssembly.MemoryDescriptor) {
+      super(d)
+      memories.push(new WeakRef(this))
+    }
+  } as typeof WebAssembly.Memory
+  const keep = (instance: WebAssembly.Instance) => {
+    for (const e of Object.values(instance.exports)) if (e instanceof Memory) memories.push(new WeakRef(e))
+  }
+  const instantiate = WebAssembly.instantiate
+  WebAssembly.instantiate = (async (source: BufferSource | WebAssembly.Module, imports?: WebAssembly.Imports) => {
+    const made = await instantiate(source as BufferSource, imports)
+    keep('instance' in made ? made.instance : (made as WebAssembly.Instance))
+    return made
+  }) as typeof WebAssembly.instantiate
+  const streaming = WebAssembly.instantiateStreaming
+  if (streaming)
+    WebAssembly.instantiateStreaming = async (source, imports) => {
+      const made = await streaming(source, imports)
+      keep(made.instance)
+      return made
+    }
+}
+function counted(): Counts | undefined {
+  if (!counts) return undefined
+  const seen = new Set<WebAssembly.Memory>()
+  for (const r of memories) {
+    const m = r.deref()
+    if (m) seen.add(m)
+  }
+  const wasmMB = [...seen].reduce((n, m) => n + m.buffer.byteLength, 0) / 2 ** 20
+  return { ...counts, wasmMB }
 }
 /** a graphics card slower than this a look is no better than the processor */
 const SLOW = 600
@@ -284,7 +345,7 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
   }
   if (data.type === 'load') {
     nudgeEvery = data.nudge ?? 0
-    if (data.count) countBindGroups()
+    if (data.count) count()
     let downloaded = false
     try {
       const buffer = await fetchModel(CACHE, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
@@ -331,7 +392,7 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       id: data.id,
       ...r,
       ms: performance.now() - began,
-      bindGroups: uncollected,
+      counts: counted(),
     })
     // after the answer is on its way, so that the page reads it meanwhile
     nudge()

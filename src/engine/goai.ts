@@ -1,6 +1,6 @@
 import type { Go } from '../go'
 import { encode, read, type Reading } from './kata'
-import type { KataReply, KataRequest } from './kata.worker'
+import type { Counts, KataReply, KataRequest } from './kata.worker'
 import { appleMobile, graphicsDone, graphicsLeft, graphicsLooked, graphicsStarting, useGraphics } from './graphics'
 
 // named anew when the network changes, so that a browser does not keep the old one from its cache
@@ -64,15 +64,18 @@ export class GoPlayer {
   private stop?: (message: string) => void
   /** downloaded, and being started */
   private starting = false
-  /** for the site's test: count the bind groups not yet collected; nudge the collector every so many looks, 0 for never */
-  countBindGroups = false
+  /**
+   * for the site's test: count what the worker holds (`Counts` in `kata.worker.ts`); nudge the collector every so many
+   * looks, 0 for never
+   */
+  count = false
   nudge = appleMobile() ? NUDGE : 0
   /** for the site's test: on the card, capture the network's steps once and replay them (`Captured` in `kata.worker.ts`) */
   capture = false
   /** whether they were */
   captured = false
-  /** the bind groups not yet collected after the last look, when counted */
-  bindGroups?: number
+  /** what the worker held after the last look, when counted */
+  counts?: Counts
   /** the network has run here before: loading again is a restart, not a download */
   private wasReady = false
 
@@ -187,7 +190,7 @@ export class GoPlayer {
             this.times = new Map([[19, Math.max(this.lookAt(19), 500)]])
             return
           case 'thought':
-            this.bindGroups = data.bindGroups
+            this.counts = data.counts
             this.waiting.get(data.id)?.resolve(data)
             this.waiting.delete(data.id)
             return
@@ -202,7 +205,7 @@ export class GoPlayer {
       let card = false
       void useGraphics().then((gpu) => {
         card = gpu
-        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.countBindGroups, nudge: this.nudge, capture: this.capture } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture } satisfies KataRequest)
       })
     })
   }
