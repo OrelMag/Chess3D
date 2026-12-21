@@ -106,3 +106,5 @@ Nothing is in progress. Suggested order:
 ## Upkeep
 
 - [x] Newer versions of the GitHub Actions in `pages.yml` (S): the current ones target Node.js 20, which GitHub has deprecated (`dc7b5d3`)
+- [x] Shadows settle sooner after a move: as many still samples a frame as the card has time for; Settings › Shadows turns them off (`64c49ed`)
+- [ ] A moving frame's shadow as smooth as the averaged one (M): its taps are too few for a tall man's wide penumbra and catch or miss the thin silhouette pixel by pixel, so the shadow of a moved man is grainy until the average fades in. Neither a fixed pattern nor a receiver-plane bias helped; a prefiltered shadow map (moments, or a blurred map of the casters' depth) might
