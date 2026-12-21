@@ -37,7 +37,18 @@ interface Run {
   /** networks started in the page, and the most looks asked for at once */
   starts?: number
   most?: number
+  /** milliseconds from the page's loading to the last look */
+  sinceLoad?: number
+  /** the last beat of a clock that ticks every quarter second, to tell whether the page went on after the last look */
+  beat?: number
+  /** set when the page was left as a page is (a reload or a new address), which a page killed by Safari never is */
+  left?: string
+  /** the engines' files the page fetched: a second onnxruntime or Stockfish beside the go network */
+  engines?: string
 }
+
+/** written by the site just before it loads the page again itself, saying why (`main.ts`) */
+export const RELOAD = 'staunton.reloadReason'
 
 const keep = (r: Run) => {
   try {
@@ -49,9 +60,13 @@ const keep = (r: Run) => {
 const describe = (r: Run) =>
   `${r.looks} positions on 19×19 ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${r.bare ? 'the 3D scene and its canvases given up' : r.lost ? 'the 3D scene given up' : 'the 3D scene as in a game'}, ` +
   `${Math.round((r.at - r.began) / 1000)} s, last look ${Math.round(r.ms)} ms` +
-  (r.starts ? `, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network, at most ${r.most} look${r.most === 1 ? '' : 's'} asked at once` : '')
+  (r.starts ? `, ${r.starts} start${r.starts === 1 ? '' : 's'} of the network, at most ${r.most} look${r.most === 1 ? '' : 's'} asked at once` : '') +
+  (r.sinceLoad !== undefined ? `, last look ${(r.sinceLoad / 1000).toFixed(1)} s after the page loaded` : '') +
+  (r.beat ? `, the page still running ${(Math.max(0, r.beat - r.at) / 1000).toFixed(1)} s after it` : '') +
+  (r.left ? `, the page left by ${r.left}` : r.done ? '' : ', the page never left as a page is (so Safari ended it)') +
+  (r.engines !== undefined ? `; engines: ${r.engines || 'none'}` : '')
 
-export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void }) {
+export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void; maia: () => string }) {
   const bare = /(^#|&)bare\b/.test(location.hash)
   const lost = bare || /(^#|&)lost\b/.test(location.hash)
   // a dialog of its own, shown over the site's, which are closed: the page opens New game at first, over everything
@@ -66,6 +81,14 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
       return null
     }
   })()
+  let reason: string | null = null
+  try {
+    reason = localStorage.getItem(RELOAD)
+    localStorage.removeItem(RELOAD)
+  } catch {
+    // no reason kept
+  }
+  if (last && !last.done && reason && !last.left) last.left = `the site: ${reason}`
   const before = last ? `<p style="margin:0 0 10px">Last run ${last.done ? 'finished' : 'was cut short, most likely by the page being reloaded'}: ${describe(last)}.</p>` : ''
   box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${bare ? 'with the 3D scene and its canvases given up first' : lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
   document.body.append(box)
@@ -95,6 +118,11 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
       // nothing to carry over: the test runs in this page
       return void begin()
     }
+    try {
+      localStorage.setItem(RELOAD, 'Start')
+    } catch {
+      // no reason kept
+    }
     location.reload()
   }
   if (run) void begin()
@@ -110,6 +138,17 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
     const r: Run = { lost, bare, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
     let g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
+    const ticking = setInterval(() => {
+      r.beat = Date.now()
+      keep(r)
+    }, 250)
+    addEventListener('pagehide', () => {
+      if (r.done) return
+      r.left = 'the browser, as a page is left or reloaded'
+      keep(r)
+    })
+    const engines = () =>
+      [...new Set(performance.getEntriesByType('resource').map((e) => e.name.split('/').pop()!.split('?')[0]).filter((n) => /worker|stockfish|maia|ort-wasm|\.onnx$|\.wasm$/i.test(n)))].join(', ')
     try {
       while (r.looks < ENOUGH) {
         const t = performance.now()
@@ -120,6 +159,8 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         r.gpu = o.goPlayer.gpu
         r.starts = o.goPlayer.starts
         r.most = o.goPlayer.mostAsked
+        r.sinceLoad = Math.round(performance.now())
+        r.engines = [engines(), `Maia ${o.maia()}`].filter(Boolean).join(', ')
         keep(r)
         state.textContent = `${r.looks} positions ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${Math.round(r.ms)} ms a look`
         const move = firstThought(g, reading)
@@ -129,6 +170,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
     } catch (e) {
       state.textContent = `Failed after ${r.looks} positions: ${e instanceof Error ? e.message : e}`
     }
+    clearInterval(ticking)
     r.done = true
     keep(r)
   }

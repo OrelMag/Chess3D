@@ -175,13 +175,25 @@ let viewed: number | null = null
 /** the better move is on the board in place of the one that was played */
 let improving = false
 
+/** the site's test (`sitetest.ts`) is running in this page */
+const siteTesting = /^#site-test/.test(location.hash)
+/** Loads the page again, saying why to the site's test, which otherwise cannot tell this from Safari ending the page. */
+function reloadFor(why: string) {
+  try {
+    localStorage.setItem('staunton.reloadReason', why)
+  } catch {
+    // no reason kept
+  }
+  location.reload()
+}
+
 // ---- go -------------------------------------------------------------------------
 /** the go game on the table, or null while chess is played; the chess game waits meanwhile, kept as it was */
 const savedGo = read<SavedGo & { review?: GoReview }>('staunton.go')
 let go: Go | null = (() => {
   try {
     // not under the site's test (`sitetest.ts`), whose looks must be the network's only ones
-    return prefs.game === 'go' && savedGo && !/^#site-test/.test(location.hash) ? Go.restore(savedGo) : null
+    return prefs.game === 'go' && savedGo && !siteTesting ? Go.restore(savedGo) : null
   } catch {
     return null
   }
@@ -1756,7 +1768,7 @@ goGpu.onchange = () => {
   // on an iPhone a second network started in the same page had Safari reload it, as the first one's memory on the
   // card is not given back in time: the page is loaded again instead, the game kept, and the network starts once
   if (appleMobile() && goPlayer.started) {
-    location.reload()
+    reloadFor('the graphics card setting changed')
     return
   }
   // the worker holds one build of onnxruntime: it is started afresh for the other at the next look
@@ -3093,10 +3105,10 @@ async function open() {
   sync()
   if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
-  if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics }))
+  if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   // the test's link opened in a tab that already shows the site only changes the address's end, and the test needs a fresh page
   addEventListener('hashchange', () => {
-    if (/^#site-test/.test(location.hash)) location.reload()
+    if (/^#site-test/.test(location.hash)) reloadFor('the address changed to the test')
   })
   loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
@@ -3117,8 +3129,11 @@ async function open() {
     if (!joining) openNewGame()
   } else {
     if (game.result) finish()
-    if (needsMaia()) void maia.load().catch(() => undefined)
-    void reply()
+    // the site's test reads go alone: the saved chess game waits, its engines not started
+    if (!siteTesting) {
+      if (needsMaia()) void maia.load().catch(() => undefined)
+      void reply()
+    }
   }
   if (joining) void answerInvite(joining)
   // an invitation opened in a tab that already shows the site only changes the address's end
