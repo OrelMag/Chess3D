@@ -151,7 +151,8 @@ export class FlatTable {
   /** The height left between the plates above and below the board on a phone. */
   private free(ch: number): [number, number] {
     let [top, bottom] = [0, ch]
-    if (this.stage.inset()) return [top, bottom]
+    // on a screen on its side the plates stand clear of the board, in the corners
+    if (this.stage.inset() || this.canvas.clientWidth > ch * 1.2) return [top, bottom]
     for (const plate of document.querySelectorAll('#app .plate')) {
       const r = plate.getBoundingClientRect()
       if (!r.width || !r.height || r.height > ch * 0.45) continue
