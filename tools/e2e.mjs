@@ -8,7 +8,9 @@ const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'op
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
-const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })
+// Chrome draws on the graphics card of a computer or of GitHub's Macs; on Linux on the processor, many times slower
+const drawing = { win32: ['--use-angle=d3d11', '--enable-gpu'], darwin: ['--use-angle=metal', '--enable-gpu'] }[process.platform] ?? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+const b = await chromium.launch({ channel: 'chrome', args: [...drawing, '--ignore-gpu-blocklist', '--mute-audio'] })
 // moves are typed all through, in the part of the menu that More opens
 const opened = () => { const k = 'staunton.prefs', v = JSON.parse(localStorage.getItem(k) ?? '{}'); if (v.more === undefined) localStorage.setItem(k, JSON.stringify({ ...v, more: true })) }
 const fresh = async (how) => { const c = await b.newContext(how); await c.addInitScript(opened); return c }
@@ -643,6 +645,29 @@ await p.click('#go-problem-again'); await p.fill('#go-typed-move', 'D7'); await 
 await p.waitForFunction(() => /^Found\. It will come back/.test(document.querySelector('#go-problem-note').textContent))
 await p.click('#library-open'); await p.waitForFunction(() => /^None of your mistakes/.test(document.querySelector('#library-due').textContent))
 step('library: mistakes practised, chess and go, and put off until later')
+// everything in one file, and into another browser: games, reviews and what was practised; the second time adds nothing
+const [saved] = await Promise.all([p.waitForEvent('download'), p.click('#library-backup')])
+assert.match(saved.suggestedFilename(), /^grand-strategy-backup-\d{4}-\d\d-\d\d\.json$/)
+const had = (await rows()).sort(), known = await p.evaluate(() => localStorage.getItem('staunton.lessons'))
+const second = await fresh({ viewport: { width: 1200, height: 860 } })
+p = await second.newPage(); watch(p)
+// a first visit: New game covers the menu, and leads to the library itself
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.click('#new-library'); await p.waitForSelector('#library-empty:not([hidden])')
+const restore = async (file, says) => { await p.setInputFiles('#library-file', file); await p.waitForFunction((s) => new RegExp(s).test(document.querySelector('#library-note').textContent), says) }
+await restore({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') }, 'not a backup')
+assert.deepEqual(await rows(), [])
+await restore(await saved.path(), `^Restored ${had.length} games, and your progress\\.$`)
+assert.deepEqual((await rows()).sort(), had)
+assert.deepEqual(JSON.parse(await p.evaluate(() => localStorage.getItem('staunton.lessons'))), JSON.parse(known))
+await p.waitForTimeout(300); await p.screenshot({ path: '.shots/e-backup.png' })
+await restore(await saved.path(), 'here already')
+await p.reload(); await p.waitForFunction(() => window.staunton)
+await p.waitForSelector('#new-game[open]'); await p.click('#new-library'); await p.waitForSelector('#library-list .game')
+assert.deepEqual((await rows()).sort(), had)
+await p.locator('#library-list .game', { hasText: 'checkmate' }).first().click(); await p.waitForFunction(() => document.querySelector('#moves .blunder'))
+assert.equal(await p.evaluate(() => !!document.querySelector('dialog[open]')), false)
+step('library: everything saved in one file and restored in another browser')
 }
 if (plays('openings')) {
 // an opening: its moves from memory, then sound ones against Maia; a slip is taken back, and a reload goes on from there

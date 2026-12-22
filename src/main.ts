@@ -35,6 +35,7 @@ import { clack, knock, setSound, tock, wakeSound } from './sound'
 import { describeTime, GO_TIMES } from './goclock'
 import { chessEntry, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
 import { shelf } from './shelf'
+import { gamesToAdd, LISTS, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, SEEN, STEPS, type Learning } from './backup'
 import { answered as afterAnswer, chessLesson, dueLessons, goLesson, lessonsOf, trimmed, type Progress } from './lessons'
 import { drawLibrary } from './ui/library'
 import { drawProgress } from './ui/progress'
@@ -1777,7 +1778,7 @@ async function startPuzzle() {
   }
   if (game !== before) return // something else was started meanwhile
   const p = pickPuzzle(all, prefs.puzzle, new Set(prefs.seen))
-  prefs.seen = [...prefs.seen, p.id].slice(-1500)
+  prefs.seen = [...prefs.seen, p.id].slice(-SEEN)
   savePrefs()
   // the side to move plays the opponent's first move; the player answers it
   const player = other(new Chess(p.fen).turn())
@@ -3351,6 +3352,8 @@ function openNewGame() {
   showMode()
   showGame()
   button('new-cancel').hidden = !started && !go
+  // on a first visit this dialog covers the menu, and a backup from another device may be waiting to be restored
+  button('new-library').hidden = started || !!go
   dialog('new-game').returnValue = ''
   dialog('new-game').showModal()
   // Start has the focus, for Enter, and would scroll a low screen past every choice
@@ -4801,6 +4804,7 @@ function showPractice() {
 }
 button('library-practise').onclick = () => {
   dialog('library').close()
+  if (dialog('new-game').open) dialog('new-game').close('cancel')
   void startLesson()
 }
 button('library-review').onclick = () => void goOverGames()
@@ -4859,6 +4863,7 @@ async function removeEntry(e: Entry) {
 /** Puts a game from the library on the table: a finished one to look at, an unfinished one to go on with. */
 function openEntry(e: Entry) {
   dialog('library').close()
+  if (dialog('new-game').open) dialog('new-game').close('cancel')
   const here = go ? go.settings.entry : started ? game.settings.entry : undefined
   if (here === e.id) return
   if (peer) hangUp()
@@ -4896,20 +4901,74 @@ function openEntry(e: Entry) {
   if (game.result) return finish()
   void reply()
 }
-button('library-open').onclick = () => void openLibrary()
+button('library-open').onclick = button('new-library').onclick = () => void openLibrary()
 document.querySelectorAll<HTMLInputElement>('input[name="library-game"]').forEach((i) => (i.onchange = () => ((drawn = PAGE), showLibrary())))
 button('library-more').onclick = () => {
   drawn += PAGE
   showLibrary()
 }
+function saveFile(name: string, text: string, type: string) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([text], { type }))
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
 for (const [id, kind, type] of [['library-pgn', 'chess', 'application/x-chess-pgn'], ['library-sgf', 'go', 'application/x-go-sgf']] as const)
-  button(id).onclick = () => {
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([exported(library, kind)], { type }))
-    link.download = `grand-strategy-${kind}-games.${kind === 'chess' ? 'pgn' : 'sgf'}`
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+  button(id).onclick = () => saveFile(`grand-strategy-${kind}-games.${kind === 'chess' ? 'pgn' : 'sgf'}`, exported(library, kind), type)
+// ---- a backup of everything -------------------------------------------------------
+const learning = () => Object.fromEntries([...LISTS, ...STEPS].map((k) => [k, prefs[k]])) as Learning
+button('library-backup').onclick = async () => {
+  try {
+    // the game on the table goes along, though it has not ended
+    if (go) shelveGo(go, true), keepGo()
+    else if (started) shelveChess(true), keep()
+    await writing
+    library = await shelf.all()
+  } catch {
+    return void ($('library-note').textContent = 'The library could not be read, so there is no backup.')
   }
+  const text = packBackup({ games: library, lessons: lessonProgress(), openings: read<Trained>('staunton.openings') ?? {}, endgames: read<Trained>('staunton.endgames') ?? {}, learning: learning() })
+  const now = new Date()
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+  saveFile(`grand-strategy-backup-${day}.json`, text, 'application/json')
+  showLibrary()
+  $('library-note').textContent = 'The backup holds your games, their reviews and your progress. Keep it somewhere other than this device.'
+}
+button('library-restore').onclick = () => $('library-file').click()
+$<HTMLInputElement>('library-file').onchange = async (e) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  const note = $('library-note')
+  goingOver?.abort()
+  try {
+    const b = readBackup(await file.text())
+    await writing
+    const onTable = go
+      ? go.settings.entry && goEntry(go, null, null)
+      : started && game.settings.entry && chessEntry(game, null, null)
+    const add = gamesToAdd(await shelf.all(), b.games, onTable || undefined)
+    await shelf.putAll(add)
+    // a game deleted here and brought back by the file is no longer a deleted one
+    const back = new Set(add.map(stateOf))
+    write('staunton.binned', binned().filter((s) => !back.has(s)))
+    write('staunton.lessons', mergeLessons(lessonProgress(), b.lessons))
+    write('staunton.openings', mergeTrained(read<Trained>('staunton.openings') ?? {}, b.openings))
+    write('staunton.endgames', mergeTrained(read<Trained>('staunton.endgames') ?? {}, b.endgames))
+    Object.assign(prefs, mergeLearning(learning(), b.learning))
+    savePrefs()
+    library = await shelf.all()
+    showLibrary()
+    const games = (n: number) => `${n} game${n === 1 ? '' : 's'}`
+    note.textContent = `${add.length ? `Restored ${games(add.length)}` : 'Every game in the backup was here already'}, and your progress.${b.unread ? ` ${games(b.unread)} could not be read.` : ''}`
+  } catch (err) {
+    note.textContent = err instanceof DOMException ? 'The backup could not be written down here.' : err instanceof Error ? err.message : String(err)
+  } finally {
+    // the same file may be chosen again
+    input.value = ''
+  }
+}
 
 // ---- installing -----------------------------------------------------------------
 /** what the browser offers for installing; Safari offers nothing, and there Share › Add to Home Screen does it */

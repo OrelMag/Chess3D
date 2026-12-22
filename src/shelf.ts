@@ -34,5 +34,7 @@ export const shelf = {
   all: () => ask<Entry[]>('readonly', (s) => s.getAll()),
   get: (id: string) => ask<Entry | undefined>('readonly', (s) => s.get(id)),
   put: (e: Entry) => ask('readwrite', (s) => s.put(e)),
+  /** all of them, or none */
+  putAll: (all: Entry[]) => (all.length ? ask('readwrite', (s) => all.map((e) => s.put(e)).at(-1)!) : Promise.resolve()),
   remove: (id: string) => ask('readwrite', (s) => s.delete(id)),
 }

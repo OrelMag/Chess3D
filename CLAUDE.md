@@ -1,7 +1,7 @@
 # Grand Strategy (Chess3D)
 
 A photorealistic Staunton chess set in the browser with a human-like opponent. Static site, no server.
-Live: https://orelmag.github.io/Chess3D/. **Every push to `main` tests, builds and publishes it.**
+Live: https://orelmag.github.io/Chess3D/. **Every push to `main` tests, builds, plays it in Chrome (`browser.yml`) and publishes it.** To run the browser checks before that, push to the branch `browser-checks`.
 
 ## Commands
 
@@ -47,6 +47,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/portrait.ts` | Photographs of the 3D go board for that page, taken on the device by a page with the scene and no network (`takePictures`, `wearPictures` in `main.ts`), with each stone cut out. Raise `VERSION` when they are made differently; what they show is in `pictureKey`. `handOver` goes to the page that plays by way of `public/hop.html`, for a new process; the service worker must leave that file alone |
 | `src/scene/pack.ts` | The 3D scene taken down altogether and set up again, a still picture in its place meanwhile. Only the site's test uses it (`&cycle`): on an iPhone the page died as soon as the scene came back beside the network, so do not build on it |
 | `src/library.ts`, `shelf.ts`, `ui/library.ts` | The library of finished and abandoned games: what is kept and how it is described (no DOM), the IndexedDB store, the list. `shelveChess` and `shelveGo` in `main.ts` put games there, through `keep` and `keepGo`; `openEntry` takes one out. `settings.entry` is a game's place; whatever starts another game from its settings must drop it |
+| `src/backup.ts` | Everything the player would miss in one file (games, reviews, lessons, openings, endgames, what is solved), read back with every field checked, and merged so that nothing here is lost. Something new worth keeping in `localStorage` belongs in it too. No DOM |
 | `src/course.ts` | The steps of the first lessons, chess and go. In `main.ts` they run as `settings.course` (chess) or `settings.problem.course` (go), told in the card `#course`; `body.course` hides a game's controls. No DOM |
 | `src/training.ts` | The openings to practise (`OPENINGS`) and where one stands in a training (`settings.training`): `settled` is the number of half-moves already judged, so that a page loaded again judges the last one. `trainingTurn` in `main.ts` plays it. No DOM |
 | `src/corners.ts` | Corner sequences of go to practise, as go problems with `settings.problem.corner` (the side, and the way the corner lies). Use `problemOf(g)` in `main.ts` for a problem's lines, whichever kind it is. After changing a sequence run `node tools/corners/check.mjs <dev server>`. No DOM |

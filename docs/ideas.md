@@ -65,6 +65,9 @@ Nothing is in progress. Suggested order:
 - [x] Online through mobile networks: every message also goes through free public MQTT brokers, sealed with a key in the invitation, so two phones on 5G connect, and the reply comes back by itself (`66252e4`, `4e43394`)
 - [x] Online: notice a connection that drops without closing: the game waits, clocks stopped, while the friend is silent, and Reconnect is offered once the connection is given up (`b51ea78`)
 - [x] A library of your games, chess and go, finished and left, with their reviews, to open, delete or save as files (`9fe9da4`)
+- [x] Back up everything, games with their reviews and progress, in one file, and restore it on any device
+- [ ] Draw offers against the computer, which accepts by how it judges the position (S): online and for two players they are there
+- [ ] Premoves in timed games (M)
 - [x] Learn from your mistakes: positions misplayed in reviewed games come back as exercises, chess and go (`513e455`)
 - [x] Opening trainer: chess openings against the replies people really play (`b2e9596`)
 - [x] Corner sequences of go to practise, the same way (`d3f0025`)
@@ -134,6 +137,7 @@ Nothing is in progress. Suggested order:
 
 ## Upkeep
 
+- [x] The built site played in Chrome before it is published, and a picture beside a link to it
 - [x] Newer versions of the GitHub Actions in `pages.yml` (S): the current ones target Node.js 20, which GitHub has deprecated (`dc7b5d3`)
 - [x] Shadows settle sooner after a move: as many still samples a frame as the card has time for; Settings › Shadows turns them off (`64c49ed`)
 - [ ] A moving frame's shadow as smooth as the averaged one (M): its taps are too few for a tall man's wide penumbra and catch or miss the thin silhouette pixel by pixel, so the shadow of a moved man is grainy until the average fades in. Neither a fixed pattern nor a receiver-plane bias helped; a prefiltered shadow map (moments, or a blurred map of the casters' depth) might
