@@ -173,6 +173,15 @@ What follows from it:
 
 **The live board is off again** since 22 December, as the user chose: on an iPhone or iPad with the card on, go is played on photographs. `localStorage.setItem('staunton.goLive', '"on"')` brings the live board back. The wait on `hop.html` is gone from the game, as it cured nothing. The photographs are likelier to hold, not shown to: they should be run in turn with the live board, in a bad spell, before anyone says so. Without a Mac to look into the phone, or a report from it, the cause is out of reach, and the search is paused here.
 
+**The ninth series**, `#site-test&batch` since then, was asked for before writing the board anew in another technology (22 December). Eighteen runs of 35 s from the chess scene, six of each: the network on the card with no board at all, with a board drawn by hand on an ordinary canvas, without WebGL (`&drawn`, `src/scene/drawn.ts`), and with the live board. As the deaths come in spells, the three follow one another closely, and only what happens within a spell counts:
+
+- **No board dies too:** no other board can cure it in a browser.
+- **Only the live board dies:** a board without WebGL is worth making.
+- **Both boards die and no board lives:** what is drawn counts, whatever draws it.
+- **None dies:** the phone was in a good spell, and the series says nothing.
+
+*Results: not yet run on the phone.*
+
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.
 
 ## What visitors got before the flat board

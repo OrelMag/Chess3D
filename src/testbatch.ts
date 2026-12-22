@@ -6,21 +6,20 @@
  */
 import { chooseGraphics } from './engine/graphics'
 
-const KEY = 'staunton.siteTestEighth'
+const KEY = 'staunton.siteTestNinth'
 /**
- * The eighth series. From chess the live board died in six runs of eight, with time between or without, some 15 s after
- * the network started; but both the way there and the board's own code were new since it had lived. So each is taken
- * alone: the board of a game (`live.ts`) and the one that lived (`scene/first.ts`), each with the chess scene before it
- * and without. Every death so far came within 25 s, so a run is short. A `hop` of 0 means no chess scene.
+ * The ninth series, before a board is written in another technology: does the page live with no board at all? Beside
+ * the network on the card stand nothing, a board drawn by hand without WebGL (`scene/drawn.ts`), and the live board of
+ * `live.ts`, which has died most. The deaths come in spells, so the three follow one another closely, each as often
+ * first, second and third, and only what happens within a spell counts. All come from the chess scene, as the live
+ * board died likeliest so. Every death so far came within 25 s.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
-const NOW = '&capture&nonudge&noscene&real&game'
-const FIRST = '&capture&nonudge&noscene&first&game'
-const A: Kind = [NOW, 'Board of the game, from chess', 40, 200]
-const B: Kind = [FIRST, 'First light board, from chess', 40, 200]
-const C: Kind = [NOW, 'Board of the game, no chess', 40, 0]
-const D: Kind = [FIRST, 'First light board, no chess', 40, 0]
-const ORDER = [A, B, C, D, B, D, A, C, D, C, B, A, C, A, D, B]
+const BASE = '&capture&nonudge&noscene&game'
+const NONE: Kind = [BASE, 'No board', 35, 200]
+const HAND: Kind = [`${BASE}&drawn`, 'Board without WebGL', 35, 200]
+const LIVE: Kind = [`${BASE}&real`, 'Light 3D board', 35, 200]
+const ORDER = [LIVE, NONE, HAND, NONE, HAND, LIVE, HAND, LIVE, NONE, LIVE, HAND, NONE, HAND, NONE, LIVE, NONE, LIVE, HAND]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */

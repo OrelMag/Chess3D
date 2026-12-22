@@ -24,7 +24,7 @@
  *
  * `&cpu` keeps the network on the processor, as an iPhone has it unless the player chooses the card. With `&noscene`,
  * `&spin` draws a triangle in WebGL beside the network and `&light` a light go board, at every frame, and `&real` the
- * site's own board drawn lightly, turning half of the time (`scene/light.ts`).
+ * site's own board drawn lightly, turning half of the time (`scene/light.ts`); `&drawn` is a board without WebGL (`scene/drawn.ts`).
  *
  * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
  * (`staunton.siteTest`). Start turns the card on and loads the page again, so that the network is started once in it,
@@ -343,9 +343,9 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     keep(r)
     // drawing before the network starts, as a board would be
     let drawing: Drawn | null = null
-    if (/&(spin|light|real|first)\b/.test(flags)) {
+    if (/&(spin|light|real|first|drawn)\b/.test(flags)) {
       const { LightBoard, RealBoard, spin } = await import('./scene/light')
-      drawing = /&first\b/.test(flags) ? await (await import('./scene/first')).FirstBoard.open() : /&real\b/.test(flags) ? await RealBoard.open('blue') : /&light\b/.test(flags) ? new LightBoard() : spin()
+      drawing = /&drawn\b/.test(flags) ? new (await import('./scene/drawn')).DrawnBoard() : /&first\b/.test(flags) ? await (await import('./scene/first')).FirstBoard.open() : /&real\b/.test(flags) ? await RealBoard.open('blue') : /&light\b/.test(flags) ? new LightBoard() : spin()
       r.frames = 0
       keep(r)
     }
@@ -468,7 +468,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
           await turn('going away', () => pack.away())
         }
         // the processor reads some ten times fewer positions, so there a turn is a matter of seconds
-        if (game && (o.table || drawing) && (cpu ? performance.now() - turned > 8000 : r.looks % 100 === 0)) {
+        if (game && (cpu ? performance.now() - turned > 8000 : r.looks % 100 === 0)) {
           r.cycles = (r.cycles ?? 0) + 1
           if (cpu) o.table?.goban.show({ size: 19, board: g.board, last: g.last, dead: new Set(), owner: null, taken: g.taken }, performance.now(), true, true)
           o.table?.stage.disturb()
