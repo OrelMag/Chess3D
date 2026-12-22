@@ -19,6 +19,7 @@ const VARIANTS = {
   stow: '#site-test&lab&stow',
   empty: '#site-test&lab&stow&empty',
   small: '#site-test&lab&stow&empty&small',
+  gone: '#site-test&lab&stow&empty&small&gone',
   game: '#site-test&lab&game',
   steadygame: '#site-test&lab&game&nohold&nothrift',
 }

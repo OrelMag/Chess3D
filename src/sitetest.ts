@@ -194,6 +194,8 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     o.table.stage.disturb()
   }
   if (batchOver) {
+    // a crash in the last run would leave the player's own setting turned off
+    o.chooseGraphics(true)
     button.onclick = () => {
       void navigator.clipboard.writeText(`${navigator.userAgent}\n${summary()}`).then(() => (state.textContent = 'Copied'))
       // the next visit begins a new series
@@ -285,8 +287,9 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       if (bare) empty(o.table)
     }
     // `&stow`: the scene put away for good, on the processor too; `&empty`: its painted canvases and bitmaps emptied as
-    // well; `&small`: and the picture on the page shrunk to nothing. The lab measures what each gives back
-    const parts = ['stow', 'empty', 'small'].filter((k) => new RegExp(`&${k}\\b`).test(flags))
+    // well; `&small`: and the picture on the page shrunk to nothing; `&gone`: and every shape, shader and light let go.
+    // three makes all of it again from what the page keeps, so a scene so put away can come back. The lab measures what each gives back
+    const parts = ['stow', 'empty', 'small', 'gone'].filter((k) => new RegExp(`&${k}\\b`).test(flags))
     if (o.table && parts.length) {
       await new Promise((done) => setTimeout(done, 1500))
       const { stage } = o.table
@@ -295,6 +298,15 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       await new Promise((done) => setTimeout(done, 500))
       if (parts.includes('empty')) empty(o.table)
       if (parts.includes('small')) stage.renderer.domElement.width = stage.renderer.domElement.height = 1
+      if (parts.includes('gone')) {
+        stage.scene.traverse((x) => {
+          const { geometry, material } = x as Object3D & { geometry?: { dispose(): void }; material?: Material | Material[] }
+          geometry?.dispose()
+          for (const m of material ? [material].flat() : []) m.dispose()
+        })
+        stage.scene.environment?.dispose()
+        stage.renderer.getContext().flush()
+      }
     }
     const r: Run = { lost, bare, late, settle, slow, game, nudge, capture, collect, startedAt: performance.now() / 1000, settledAtStart: o.table?.stage.settled, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
@@ -315,11 +327,16 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     note(sw?.controller ? 'with a service worker' : 'no service worker')
     sw?.addEventListener('controllerchange', () => note('service worker took over'))
     void sw?.getRegistration().then((g) => g?.addEventListener('updatefound', () => note('service worker updating')))
+    let drawn = false
     let ticked = performance.now()
     const ticking = setInterval(() => {
       const now = performance.now()
       if (now - ticked > 1500) note(`stood still ${((now - ticked) / 1000).toFixed(1)} s`)
       ticked = now
+      if (parts.length && o.table && !o.table.stage.away && !drawn) {
+        drawn = true
+        note('the scene was drawn again')
+      }
       r.beat = Date.now()
       keep(r)
       if (lab) navigator.sendBeacon('report', JSON.stringify(r))

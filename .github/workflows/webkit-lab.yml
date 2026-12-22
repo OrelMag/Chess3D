@@ -31,11 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { where: mac, variant: site, dist: dist }
-          - { where: mac, variant: stow, dist: dist }
           - { where: mac, variant: empty, dist: dist }
-          - { where: mac, variant: small, dist: dist }
-          - { where: mac, variant: noscene, dist: dist }
+          - { where: mac, variant: gone, dist: dist }
     runs-on: macos-26
     timeout-minutes: 25
     steps:

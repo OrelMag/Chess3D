@@ -491,6 +491,10 @@ export class Stage {
   private stowing = false
   /** the scene's pictures and textures are off the card, and must be drawn or uploaded again before the next frame */
   private stowed = false
+  /** whether the scene's memory on the card is let go now, for the site's test */
+  get away(): boolean {
+    return this.stowed
+  }
   /**
    * Stops drawing, leaving the picture on show, and lets go of the scene's memory on the card, while the go network
    * starts or reads on an iPhone's card. With the scene beside it Safari reloaded the page in the first reading, while

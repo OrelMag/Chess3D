@@ -62,6 +62,10 @@ Again no `JetsamEvent` and no crash report was left on the phone. So the copies 
 - **It is not certain that iOS ends the page.** The phone (an iPhone 17 on iOS 27.0.1, not 26) kept no `JetsamEvent` from the evening of the tests, nor any crash report of Safari's. Look for them after a crash in Settings › Privacy & Security › Analytics & Improvements › Analytics Data; the end of the name is the time.
 - **How WebKit counts, from its source:** buffers and textures on the card are billed to the page's process, whose limit on an iPhone is 1.5 GB (soft) and 2 GB (hard). The graphics process has a limit of its own of about 300 MB, by a WebKit commit and by [jetsam logs in this write-up](https://andersonmancini.dev/blog/endurance-racing-iphone-gpu-memory). One death of it loses the card but not the page; three within 30 s end every page.
 
+**The flat board on the phone** held for part of a real game on 22 December, the user said.
+
+**The third series**, `#site-test&batch` since then, asks whether a lighter 3D scene could stand beside the card after all. Three kinds of run, three times each, `&capture&nonudge&slow` as before: the scene as before; put away with its canvases emptied (`&stow&empty`); and with the page's picture shrunk and every shape, shader and light let go too (`&stow&empty&small&gone`). Bringing such a scene back after a reading is not built.
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:
