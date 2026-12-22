@@ -34,6 +34,9 @@ group('the library', () => {
     expect(describe(chessEntry(chess('e2e4 e7e5'), null, null))).toMatchObject({ outcome: 'open', said: 'Unfinished', detail: '1 move' })
     const g = go('E5 C3 pass pass')
     g.agree()
+    const tie = go('pass pass', { komi: 0 })
+    tie.agree()
+    expect(describe(goEntry(tie, null, null))).toMatchObject({ outcome: 'draw', said: 'Draw', detail: '2 moves · 9×9' })
     expect(describe(goEntry(g, null, null))).toMatchObject({ title: 'Computer, 10 kyu', said: 'You lost', detail: 'by 7.5 points · 4 moves · 9×9' })
   })
   it('keeps the day and the review of a game that is opened again', () => {

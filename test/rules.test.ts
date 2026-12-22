@@ -89,3 +89,12 @@ describe('what the rules say of the position', () => {
     expect(titles(at('7k/6Q1/6K1/8/8/8/8/8 b - - 0 1'))).toEqual(['Checkmate'])
   })
 })
+
+describe('a typed move that is allowed but not clear', () => {
+  it.each([
+    ['4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1', 'Nd2', 'More than one knight can go to d2: type Nfd2 or Nbd2.'],
+    ['7k/4P3/8/8/8/8/8/4K3 w - - 0 1', 'e8', /^Say what the pawn becomes: .*e8=Q/],
+    ['7k/4P3/8/8/8/8/7P/4K3 w - - 0 1', 'e7e8', /^Say what the pawn becomes: .*e8=N/],
+    ['4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1', 'd5', 'Type that move as exd5.'],
+  ])('%s %s', (fen, text, said) => expect(whyNotTyped(at(fen), text)).toMatch(said))
+})

@@ -99,17 +99,28 @@ export function whyStuck(c: Chess, from: string): string | null {
   if (king) return king
   return p.type === 'k' ? 'The king has nowhere to go: every square beside him is taken or attacked.' : `The ${MAN[p.type]} cannot move yet: ${p.type === 'n' ? 'every square it could jump to is taken by your own men' : 'its way is blocked on every side'}.`
 }
+/** What a move that is allowed still has to say, when men on `from` can go to `to`: which of them, or what the pawn becomes. */
+function unclear(c: Chess, from: string[], to: string): string | null {
+  const moves = c.moves({ verbose: true }).filter((m) => from.includes(m.from) && m.to === to)
+  if (!moves.length) return null
+  const names = moves.map((m) => m.san.replace(/[+#]/g, ''))
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]
+  if (moves[0].promotion) return `Say what the pawn becomes: ${list}.`
+  return moves.length > 1 ? `More than one ${MAN[moves[0].piece]} can go to ${to}: type ${list}.` : `Type that move as ${list}.`
+}
 /** Why a move written as Nf3, e2e4 or O-O is not allowed; null when it cannot be read. */
 export function whyNotTyped(c: Chess, text: string): string | null {
   const r = c.turn() === 'w' ? '1' : '8'
   if (/^[O0o]-?[O0o](-?[O0o])?[+#]?$/.test(text)) return whyNot(c, `e${r}`, `${/^[O0o]-?[O0o]-?[O0o]/.test(text) ? 'c' : 'g'}${r}`) ?? 'You cannot castle: the king has left his square.'
   const squares = /^([a-h][1-8])-?([a-h][1-8])[qrbn]?$/i.exec(text)
-  if (squares) return whyNot(c, squares[1].toLowerCase(), squares[2].toLowerCase())
+  if (squares) return whyNot(c, squares[1].toLowerCase(), squares[2].toLowerCase()) ?? unclear(c, [squares[1].toLowerCase()], squares[2].toLowerCase())
   const m = /^([NBRQK])?([a-h])?([1-8])?x?([a-h][1-8])(=?[QRBN])?[+#]?$/.exec(text)
   if (!m) return null
   const type = (m[1]?.toLowerCase() ?? 'p') as PieceSymbol
   const men = c.findPiece({ type, color: c.turn() }).filter((s) => (!m[2] || s[0] === m[2]) && (!m[3] || s[1] === m[3]))
   if (!men.length) return `You have no such ${MAN[type]}.`
+  const open = unclear(c, men, m[4])
+  if (open) return open
   // what holds back the man that could nearly go there says more than how the others move; a pawn is meant to stay on its file
   const said = men.map((s) => whyNot(c, s, m[4])).filter((s): s is string => !!s)
   return said.find((s) => !/does not move like that|only go forward|goes diagonally only/.test(s)) ?? (men.length === 1 ? said[0] : `No ${MAN[type]} of yours can go to ${m[4]}. ${MOVES[type].how}`) ?? null

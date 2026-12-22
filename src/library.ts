@@ -100,7 +100,7 @@ export function describe(e: Entry): Described {
   const outcome: Outcome = !r ? 'open' : r.winner === null ? 'draw' : !e.you ? 'over' : r.winner === e.you ? 'won' : 'lost'
   const said = { open: 'Unfinished', draw: 'Draw', won: 'You won', lost: 'You lost', over: r?.winner ? `${SIDE[r.winner]} won` : '' }[outcome]
   const how =
-    !r || r.reason === 'unrecorded'
+    !r || r.reason === 'unrecorded' || (r.reason === 'points' && !r.winner)
       ? ''
       : r.reason === 'points'
         ? `by ${r.margin} point${r.margin === 1 ? '' : 's'}`

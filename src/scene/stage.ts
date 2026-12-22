@@ -918,6 +918,25 @@ export class Stage {
     return this.film !== null
   }
 
+  /** the shaders being compiled, while the last picture stays on show: see `prepare` */
+  private awaited: Promise<unknown> | null = null
+  /**
+   * Has the shaders of things about to be shown compiled beside the page rather than in its next frame, which held
+   * the whole page still for six seconds when go was first played. Nothing new is drawn until they are there.
+   */
+  async prepare(what: Object3D) {
+    const r = this.renderer
+    const before = r.getRenderTarget()
+    // a shader depends on what it draws into
+    r.setRenderTarget(this.frame)
+    const compiled = r.compileAsync(what, this.camera, this.scene)
+    r.setRenderTarget(before)
+    // a context lost meanwhile never says that it is done
+    const mine = (this.awaited = Promise.race([compiled, new Promise((done) => setTimeout(done, 20_000))]))
+    await mine
+    if (this.awaited === mine) this.awaited = null
+  }
+
   /** One display frame. `busy` says the pieces are moving. */
   tick(now: number, busy: boolean) {
     if (this.film || this.packed) return
@@ -938,6 +957,7 @@ export class Stage {
       if (t === 1) this.glide = null
     } else this.controls.update()
     if (busy) this.disturb()
+    if (this.awaited) return
     // the moving frame is drawn first, so the picture on show is up to date
     if (this.held && this.samples > 0) {
       if (this.stowing) this.stow()

@@ -160,6 +160,16 @@ describe('go counting', () => {
   })
 })
 
+describe('a tie', () => {
+  it('is nobody’s win, which a whole komi allows', () => {
+    const g = new Go({ size: 9, scoring: 'area', komi: 0 })
+    g.play('pass')
+    g.play('pass')
+    expect(g.agree()).toEqual({ winner: null, reason: 'points', margin: 0 })
+    expect(g.sgf()).toContain('RE[0]')
+    expect(Go.restore(g.save()).result?.winner).toBeNull()
+  })
+})
 describe('go keeping', () => {
   it('restores a game in the middle of counting', () => {
     const t = playAll(wall('area'), 'pass B5 pass pass')

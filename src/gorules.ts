@@ -52,7 +52,7 @@ export function goFacts(g: Go): Fact[] {
       return [stones.length > 1 ? `the ${stones.length} at ${g.name(p)}` : g.name(p)]
     })
   }
-  if (g.result) return [{ title: 'The game is over', text: `${NAME[g.result.winner]} has won.` }]
+  if (g.result) return [{ title: 'The game is over', text: g.result.winner ? `${NAME[g.result.winner]} has won.` : 'Both sides have the same number of points: a draw.' }]
   if (g.settings.capture) {
     const left = (c: Stone) => Math.max(0, g.settings.capture! - g.taken[c])
     facts.push({ title: 'Capture go', text: g.settings.capture === 1 ? 'Whoever takes a stone first has won. Nobody passes, and nothing is counted.' : `Whoever takes ${g.settings.capture} stones first has won. Black needs ${left('b')} more, White ${left('w')}.` })

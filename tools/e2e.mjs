@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, rules, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, rules, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'rules', 'offline']
+const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'rules', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -312,6 +312,8 @@ await p.check('input[name=go-size][value="9"]')
 await p.check('input[name=go-who][value="people"]')
 await p.screenshot({ path: '.shots/e-go-new.png' })
 await p.click('#new-start'); await p.waitForTimeout(1500)
+// the first time, the go board takes a moment, behind a curtain
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'), null, { timeout: 20000 }); await p.waitForTimeout(800)
 const point = (name) => p.evaluate((name) => {
   const { stage, goban } = staunton.table
   const [x, z] = goban.centre(staunton.go().parse(name))
@@ -519,6 +521,12 @@ assert.equal(await plies(), 7)
 await p.fill('#typed-move', 'Be7'); await p.press('#typed-move', 'Enter')
 assert.equal(await plies(), 8)
 await p.click('#resign')
+// deleted while it stands on the table, it stays deleted at the next step through it, until Undo
+await p.click('#library-open'); await p.waitForSelector('#library-list .game')
+await p.locator('#library-list li', { hasText: 'resignation' }).locator('.bin').click(); await p.keyboard.press('Escape')
+await p.click('#earlier'); await p.click('#library-open'); await p.waitForTimeout(400)
+assert.ok(!(await rows()).includes('Black won Two players'), 'a deleted game came back')
+await p.evaluate(() => localStorage.removeItem('staunton.binned')); await p.keyboard.press('Escape'); await p.click('#latest')
 await p.reload(); await p.waitForFunction(() => window.staunton)
 await p.click('#library-open'); await p.waitForSelector('#library-list .game')
 assert.deepEqual((await rows()).sort(), ['Black won Two players', 'White won Ann – Bo', 'White won Two players'])
@@ -682,6 +690,8 @@ const solve = async () => {
   }
 }
 if (plays('lessons')) {
+const desk = await fresh({ viewport: { width: 1400, height: 800 } })
+p = await desk.newPage(); watch(p)
 // first lessons: a wrong move is taken back with a hint, a reload stays at the step, and every step can be done to the end
 await p.goto(url); await p.waitForSelector('#new-game[open]')
 await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
@@ -840,6 +850,42 @@ await p.setViewportSize({ width: 1280, height: 800 })
 await p.click('#go-back'); await stone('E5'); await p.waitForFunction(() => staunton.go().moves.length === 2, null, { timeout: 60000 })
 assert.equal(await p.isVisible('#go-coach'), false)
 step('go: the coach stops at a costly move, shows a better one, and lets a sound move pass')
+}
+
+if (plays('dialogs')) {
+// New game: Enter begins the game that is chosen, and a record or position that cannot be read is not passed over
+const table = await fresh({ viewport: { width: 1200, height: 860 } })
+p = await table.newPage(); watch(p)
+await sitDown()
+const isNew = () => p.evaluate(() => document.querySelector('#new-game').open)
+await p.click('#new'); await p.check('input[name=game][value=go]'); await p.check('input[name=go-who][value=people]')
+await p.check('input[name=go-size][value="9"]'); await p.press('input[name=go-size][value="9"]', 'Enter')
+await p.waitForFunction(() => staunton.go()?.size === 9)
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+await p.click('#new'); await p.click('#go-file summary'); await p.fill('#go-sgf', '(;GM[1]SZ[19];B[pd];W[pd])'); await p.click('#new-start')
+assert.equal(await isNew(), true)
+await p.click('#new-cancel'); assert.equal(await isNew(), false)
+await p.click('#new'); await p.check('input[name=game][value=chess]'); await p.click('#setup summary'); await p.fill('#setup-text', 'nonsense')
+await p.click('#new-start'); assert.equal(await isNew(), true)
+await p.check('input[name=mode][value=endgame]'); await p.click('#new-start')
+await p.waitForFunction(() => staunton.game().settings.endgame && !staunton.go())
+await p.setViewportSize({ width: 740, height: 360 }); await p.waitForTimeout(500)
+await p.evaluate(() => document.querySelector('#new').click()); await p.waitForTimeout(300)
+assert.equal(await p.evaluate(() => document.querySelector('#new-game').scrollTop), 0)
+await p.keyboard.press('Escape'); await p.setViewportSize({ width: 1200, height: 860 }); await p.waitForTimeout(500)
+step('new game: Enter begins it, Cancel leaves it, and what cannot be read is not passed over')
+// a game put aside for a problem and finished from the library is not offered again as it was
+await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7.5 }); staunton.enterGo(g); for (const m of 'C3 G7 C7 G3 E5 E3 E7'.split(' ')) g.play(m) })
+const problem = async () => { await p.click('#new'); await p.check('input[name=game][value=go]'); await p.check('input[name=go-who][value=problem]'); await p.click('#new-start'); await p.waitForFunction(() => staunton.go()?.settings.problem?.id && !document.querySelector('#go-problem-answer').disabled) }
+await problem(); assert.equal(await p.isVisible('#go-problem-leave'), true)
+await p.click('#library-open'); await p.click('#library-list .game'); await p.waitForFunction(() => staunton.go()?.moves.length === 7)
+await p.click('#go-resign'); await problem()
+assert.equal(await p.isVisible('#go-problem-leave'), false)
+step('go problems: a game finished meanwhile is not offered again as it was')
+// the answer plays itself, whatever is touched
+await p.click('#go-problem-answer')
+assert.equal(await p.evaluate(() => [...staunton.go().board.keys()].some((q) => staunton.stones.touch(q))), false)
+step('go problems: nothing is played into the answer')
 }
 
 if (plays('rules')) {

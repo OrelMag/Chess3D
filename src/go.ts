@@ -70,7 +70,8 @@ export interface GoProblemSettings {
   }
 }
 export interface GoResult {
-  winner: Stone
+  /** null for a tie, which a whole komi from a game record allows */
+  winner: Stone | null
   reason: 'points' | 'resignation' | 'time' | 'capture'
   /** by how many points, when counted */
   margin?: number
@@ -518,7 +519,7 @@ export class Go {
   agree(): GoResult {
     const s = this.score()
     const margin = Math.abs(s.b.total - s.w.total)
-    this.result = { winner: s.b.total > s.w.total ? 'b' : 'w', reason: 'points', margin }
+    this.result = { winner: !margin ? null : s.b.total > s.w.total ? 'b' : 'w', reason: 'points', margin }
     return this.result
   }
 
@@ -555,7 +556,7 @@ export class Go {
       return String.fromCharCode(97 + x) + String.fromCharCode(97 + (this.size - 1 - y))
     }
     const rules = this.settings.scoring === 'area' ? 'Chinese' : 'Japanese'
-    const re = this.result ? `RE[${this.result.winner.toUpperCase()}+${this.result.reason === 'resignation' ? 'R' : this.result.reason === 'time' ? 'T' : (this.result.margin ?? '')}]` : ''
+    const re = this.result && !this.result.winner ? 'RE[0]' : this.result ? `RE[${this.result.winner!.toUpperCase()}+${this.result.reason === 'resignation' ? 'R' : this.result.reason === 'time' ? 'T' : (this.result.margin ?? '')}]` : ''
     const first = this.settings.first ?? 'b'
     const moves = this.moves.map((m, i) => `;${(i % 2 ? otherStone(first) : first).toUpperCase()}[${m === 'pass' ? '' : sgfPoint(m)}]`).join('')
     const { setup, handicap, names, time } = this.settings

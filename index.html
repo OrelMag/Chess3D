@@ -473,7 +473,8 @@
         <p id="online-note" class="note">Play a friend on another device. You send them a link, and once they accept, the game begins. Moves go straight between the two browsers where the networks allow it, and through free public message brokers always, sealed so that only the two of you can read them.</p>
         <p id="chess-guide-note">New to chess? <button type="button" id="chess-lessons" class="link">Take the first lessons</button> on the board, or read <a href="./chess.html" target="_blank" rel="noopener">How to play</a>: the rules, tactics and strategy, with diagrams.</p>
         <div class="actions">
-          <button value="cancel" id="new-cancel" formnovalidate>Cancel</button>
+          <!-- not a submit button, or Enter on any choice above would press it -->
+          <button type="button" id="new-cancel">Cancel</button>
           <button value="start" id="new-start" class="primary" autofocus>Start game</button>
         </div>
       </form>
@@ -507,8 +508,8 @@
         </section>
         <p id="online-status" role="status"></p>
         <div class="actions">
-          <button value="cancel" formnovalidate>Cancel</button>
-          <button type="button" id="online-accept" class="primary">Accept</button>
+          <button type="button" id="online-cancel">Cancel</button>
+          <button type="button" id="online-accept" class="primary" autofocus>Accept</button>
         </div>
       </form>
     </dialog>

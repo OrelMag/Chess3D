@@ -420,6 +420,7 @@ export class FlatTable {
     disturb: () => this.draw(),
     hold: () => {},
     thrift: () => {},
+    prepare: () => Promise.resolve(),
     // the whole board is always in view
     focus: () => {},
     setSoft: () => {},

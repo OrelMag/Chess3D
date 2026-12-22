@@ -346,7 +346,8 @@ const stones: Stones = {
     if (online && !connected()) return null
     if (go.counting) return go.board[p] ? 'mark' : null
     if (online && go.turn !== online.me) return null
-    if (go.settings.problem && goStanding(go)?.stage !== 'yours') return null
+    // while the answer is played out, the moves are its own
+    if (go.settings.problem && (answering === go || goStanding(go)?.stage !== 'yours')) return null
     // the computer's turn is not the player's, unless it failed and a tap asks it again
     if (computerToPlay(go)) return goFailed === go ? 'mark' : null
     return go.board[p] ? 'mark' : go.turn
@@ -387,7 +388,7 @@ function playStone(p: number): boolean {
   const g = go
   tendGoClock()
   if (!g || g.counting || g.result || goLooking(g) || computerToPlay(g) || !myGoTurn(g)) return false
-  if (g.settings.problem && goStanding(g)?.stage !== 'yours') return false
+  if (g.settings.problem && (answering === g || goStanding(g)?.stage !== 'yours')) return false
   const why = g.why(p)
   if (why === 'ko') rule('That would take the ko straight back. Play elsewhere first.')
   if (why === 'suicide') rule('A stone there would have no liberties, and would take nothing.')
@@ -886,6 +887,8 @@ function enterGo(g: Go, animate = true) {
   }
   if (go && go !== g && go.settings.entry !== (g.settings.entry ?? null)) shelveGo(go, true)
   go = g
+  // the game put aside for a problem is on the table again: the older copy would later take its place in the library
+  if (g.settings.entry && read<SavedGo>('staunton.goAside')?.settings.entry === g.settings.entry) write('staunton.goAside', null)
   if (wantsFlat(g) && !flat) {
     // the flat board needs a page without the scene: the game is kept, and that page takes it up
     prefs.game = 'go'
@@ -1012,7 +1015,26 @@ function dressGo(): boolean {
   table.goban.setBowlWood(isGoBowls(prefs.goBowls) ? prefs.goBowls : 'chestnut')
   table.goban.setLabels(lettered(go))
   table.stage.disturb(rebuilt)
+  void settingUp(table.stage.prepare(table.goban.group))
   return rebuilt
+}
+/** The curtain while the go board gets ready, which the first time takes seconds; once the browser has its shaders, no time at all. */
+let settingUps = 0
+async function settingUp(ready: Promise<unknown>) {
+  const loading = $('loading')
+  const mark = ++settingUps
+  const late = setTimeout(() => {
+    // `takePictures` has a curtain of its own up, which stays until the pictures are taken
+    if (!loading.classList.contains('gone')) return
+    loading.querySelector('span')!.textContent = 'Setting up the go board'
+    loading.classList.add('waiting')
+    loading.classList.remove('gone')
+  }, 250)
+  await ready.catch(() => undefined)
+  clearTimeout(late)
+  if (mark !== settingUps || !loading.classList.contains('waiting')) return
+  loading.classList.remove('waiting')
+  loading.classList.add('gone')
 }
 /** Takes the go board away for a game of chess. */
 function leaveGo() {
@@ -1090,7 +1112,7 @@ function showGo(animate: boolean) {
   const far: Stone = near === 'b' ? 'w' : 'b'
   const state = (c: Stone) => {
     const r = g.result
-    if (r) return r.winner !== c ? '' : r.reason === 'resignation' ? 'Wins by resignation' : r.reason === 'time' ? 'Wins on time' : r.reason === 'capture' ? 'Wins' : `Wins by ${points(r.margin!)}`
+    if (r) return !r.winner ? 'Draw' : r.winner !== c ? '' : r.reason === 'resignation' ? 'Wins by resignation' : r.reason === 'time' ? 'Wins on time' : r.reason === 'capture' ? 'Wins' : `Wins by ${points(r.margin!)}`
     if (score) return points(score[c].total)
     if (g.settings.problem) {
       const stage = goStanding(g)?.stage
@@ -1115,7 +1137,9 @@ function showGo(animate: boolean) {
     : g.settings.problem
     ? goProblemTitle(g)
     : r
-    ? r.reason === 'resignation'
+    ? !r.winner
+      ? 'Both sides have the same number of points: a draw.'
+      : r.reason === 'resignation'
       ? `${STONE_NAME[r.winner === 'b' ? 'w' : 'b']} resigned. ${STONE_NAME[r.winner]} wins.`
       : r.reason === 'time'
       ? `${STONE_NAME[otherStone(r.winner)]} ran out of time. ${STONE_NAME[r.winner]} wins.`
@@ -2448,7 +2472,8 @@ let turner = 0
 /** Two people share the screen: the board turns to the one who is to move, once the last move has been seen. */
 function turnBoard() {
   clearTimeout(turner)
-  if (!game.settings.local || !prefs.turning) return
+  // the chess game may wait under a game of go
+  if (go || !game.settings.local || !prefs.turning) return
   const mine = game
   turner = window.setTimeout(() => {
     if (game !== mine || game.result || viewed !== null || posing || side === game.turn) return
@@ -3191,7 +3216,7 @@ function showGoFile() {
       goFile = readSgf(goText.value)
       const { settings: s, moves, recorded } = goFile
       const names = s.names ? `${s.names.b ?? 'Black'} against ${s.names.w ?? 'White'}, ` : ''
-      const result = recorded ? `, ${STONE_NAME[recorded.winner]} won ${recorded.reason === 'resignation' ? 'by resignation' : recorded.reason === 'time' ? 'on time' : `by ${points(recorded.margin!)}`}` : ''
+      const result = recorded?.winner ? `, ${STONE_NAME[recorded.winner]} won ${recorded.reason === 'resignation' ? 'by resignation' : recorded.reason === 'time' ? 'on time' : `by ${points(recorded.margin!)}`}` : ''
       note = `${names}${s.size}×${s.size}, ${s.scoring === 'area' ? 'area' : 'territory'} counting, komi ${s.komi}${s.handicap ? `, ${s.handicap} handicap stones` : ''}: ${moves.length} moves${result}. Play goes on from the last move.`
     } catch (e) {
       wrong = true
@@ -3249,11 +3274,19 @@ $<HTMLInputElement>('setup-file').onchange = async (e) => {
   showSetup()
 }
 dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
-  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || ['puzzle', 'online', 'opening', 'lesson'].includes(chosen('mode')) || chosen('game') === 'go') return
+  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || chosen('game') === 'go' || !['play', 'local', 'watch'].includes(chosen('mode'))) return
   e.preventDefault()
   $<HTMLDetailsElement>('setup').open = true
   setupText.focus()
 })
+// nor is another game begun in place of a go record that cannot be read
+dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
+  if (goFile || !goText.value.trim() || chosen('game') !== 'go' || !['computer', 'people'].includes(chosen('go-who'))) return
+  e.preventDefault()
+  $<HTMLDetailsElement>('go-file').open = true
+  goText.focus()
+})
+button('new-cancel').onclick = () => dialog('new-game').close('cancel')
 
 function openNewGame() {
   // the site's test reads go alone: no game is begun meanwhile, and nothing covers its box
@@ -3281,6 +3314,8 @@ function openNewGame() {
   button('new-cancel').hidden = !started && !go
   dialog('new-game').returnValue = ''
   dialog('new-game').showModal()
+  // Start has the focus, for Enter, and would scroll a low screen past every choice
+  dialog('new-game').scrollTop = 0
 }
 dialog('new-game').addEventListener('cancel', (e) => !started && !go && e.preventDefault())
 dialog('new-game').addEventListener('close', () => {
@@ -3332,7 +3367,7 @@ dialog('new-game').addEventListener('close', () => {
     if (goFile) {
       const recorded = goFile.recorded
       enterGo(Go.restore({ ...goFile, settings: { ...goFile.settings, ...computer, ...names(goFile.settings.names), ...(goFile.result ? {} : goTime()) } }))
-      if (recorded && !go!.result) say(`The record ends with ${STONE_NAME[recorded.winner]} winning by ${points(recorded.margin!)}. Pass twice to count it here.`)
+      if (recorded?.winner && !go!.result) say(`The record ends with ${STONE_NAME[recorded.winner]} winning by ${points(recorded.margin!)}. Pass twice to count it here.`)
       return
     }
     const size = Number(chosen('go-size')) as GoSize
@@ -3558,13 +3593,15 @@ button('next-fault').onclick = () => {
 }
 addEventListener('keydown', (e) => {
   if (go && go.moves.length && !posing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]') && !(e.target as HTMLElement).closest?.('input, select, textarea')) {
+    // a lesson has no buttons to come back with, and waits for a move
+    if (course()) return
     const at = goViewed ?? go.moves.length
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: go.moves.length }[e.key]
     if (to === undefined) return
     e.preventDefault()
     return goLook(to)
   }
-  if (go || posing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
+  if (go || posing || course() || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
   if ((e.target as HTMLElement).closest?.('input, select, textarea')) return
   // a move can be typed at once: its first letter opens the place for it
   const typed = $<HTMLInputElement>('typed-move')
@@ -3681,7 +3718,7 @@ $('typed').addEventListener('submit', (e) => {
   const plain = (s: string) => s.replace(/[+#x=-]/g, '').replace(/0/g, 'O').toLowerCase()
   const all = game.chess.moves({ verbose: true })
   // exact notation first: "bxc3" and "Bxc3" are different moves
-  const m = all.find((x) => x.san.replace(/[+#]/g, '') === text.replace(/[+#]/g, '')) ?? all.find((x) => x.lan === text.toLowerCase()) ?? all.find((x) => plain(x.san) === plain(text))
+  const m = all.find((x) => x.san.replace(/[+#]/g, '') === text.replace(/[+#]/g, '')) ?? all.find((x) => x.lan === text.toLowerCase().replace(/[-=]/g, '')) ?? all.find((x) => plain(x.san) === plain(text))
   input.classList.toggle('wrong', !m)
   input.setAttribute('aria-invalid', String(!m))
   if (!m) return rule((prefs.rules && whyNotTyped(game.chess, text)) || `${text} is not a legal move here.`)
@@ -3934,7 +3971,8 @@ function openPhoto(on: boolean) {
   if (go) table.goban.hover(null, 'b')
   table.pose(on)
   if (!on) {
-    turnBoard()
+    if (go) goTurnBoard()
+    else turnBoard()
     return button('photo-open').focus()
   }
   select('photo-backdrop').value = backdrop()
@@ -3951,7 +3989,7 @@ async function savePhoto() {
   $('photo-frame').hidden = true
   try {
     const picture = await table.stage.photograph(shape(), Number(select('photo-size').value) * 1e6, (f) => (note.textContent = `Exposing… ${Math.round(f * 100)}%`))
-    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(picture), download: `staunton-move-${game.ply}.png` })
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(picture), download: go ? `go-move-${go.moves.length}.png` : `staunton-move-${shown()}.png` })
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     note.textContent = 'Saved to your downloads.'
@@ -3985,7 +4023,7 @@ const copy = (id: string, text: () => string) => {
   }
 }
 copy('copy-pgn', () => game.pgn())
-copy('copy-fen', () => game.chess.fen())
+copy('copy-fen', () => position().chess.fen())
 copy('copy-sgf', () => go?.sgf() ?? '')
 /** Hands over the go game as an SGF file, which any go program opens. */
 function saveSgf() {
@@ -4064,7 +4102,7 @@ button('go-analysis').onclick = () => {
 }
 button('go-pass').onclick = () => {
   tendGoClock()
-  if (!go || go.counting || go.result || computerToPlay(go) || !myGoTurn(go)) return
+  if (!go || go.counting || go.result || computerToPlay(go) || !myGoTurn(go) || answering === go) return
   const g = go
   if (g.settings.capture) return rule('Nobody passes in capture go: play a stone.')
   const who = g.turn
@@ -4314,6 +4352,9 @@ async function answerInvite(link: string) {
     }
   }
 }
+button('online-cancel').onclick = () => dialog('online').close()
+// Enter in one of its boxes sends nothing, and must not withdraw the invitation
+dialog('online').querySelector('form')!.addEventListener('submit', (e) => e.preventDefault())
 dialog('online').addEventListener('close', () => {
   // an invitation nobody can answer any more is withdrawn
   if (peer && !peer.open) hangUp()
@@ -4548,9 +4589,13 @@ button('online-reconnect').onclick = () => void invite()
 let shelved = ''
 /** the entries still being written, one after another: a review written before its game would be lost */
 let writing: Promise<unknown> = Promise.resolve()
+/** a game as far as it had come */
+const stateOf = (e: Entry) => `${e.id} ${e.moves} ${JSON.stringify(e.saved.result)}`
+/** Games deleted as they stood. One still on the table would otherwise be put back at the next step through it; played on, it is kept again. */
+const binned = () => read<string[]>('staunton.binned') ?? []
 function putAway(e: Entry) {
-  const now = `${e.id} ${e.moves} ${JSON.stringify(e.saved.result)} ${!!e.review}`
-  if (now === shelved) return
+  const now = `${stateOf(e)} ${!!e.review}`
+  if (now === shelved || binned().includes(stateOf(e))) return
   shelved = now
   writing = writing
     .then(async () => shelf.put(renewed(await shelf.get(e.id), e)))
@@ -4750,10 +4795,11 @@ async function removeEntry(e: Entry) {
     return void (note.textContent = 'The game could not be deleted.')
   }
   library = library.filter((x) => x !== e)
-  // still on the table, it would be put back at its next move: it gets a place of its own then
+  write('staunton.binned', [...binned(), stateOf(e)].slice(-50))
   if (shelved.startsWith(`${e.id} `)) shelved = ''
   const undo = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Undo' })
   undo.onclick = async () => {
+    write('staunton.binned', binned().filter((s) => s !== stateOf(e)))
     await shelf.put(e)
     library.push(e)
     note.replaceChildren()
