@@ -466,12 +466,12 @@ await click('e2', 0.4); await click('e4')
 assert.equal(await plies(), 1)
 step('go: chess after a problem, seen whole')
 
-// an iPhone with the network on the graphics card: go is drawn from photographs of the 3D board, in a page that never makes the scene, which
-// had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
+// an iPhone with the network on the graphics card: go is played on the live board, in a page that never makes the whole
+// scene, which had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
 const small = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
 p = await small.newPage(); watch(p)
 await p.addInitScript(() => {
-  localStorage.setItem('staunton.kataGpuChoice', 'on')
+  if (!localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on')
   const make = HTMLCanvasElement.prototype.getContext
   window.scenes = 0
   HTMLCanvasElement.prototype.getContext = function (kind, ...r) { if (/webgl/.test(kind)) window.scenes++; return make.call(this, kind, ...r) }
@@ -479,17 +479,61 @@ await p.addInitScript(() => {
 await p.goto(url); await p.waitForSelector('#new-game[open]')
 await p.check('input[name=game][value=go]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-who][value="people"]')
 await p.click('#new-start')
+const on = (kind) => p.waitForFunction((kind) => (kind ? document.body.classList.contains(kind) : !/\b(live|flat)\b/.test(document.body.className)) && window.staunton && staunton.table.stage.settled !== false && document.querySelector('#loading').classList.contains('gone'), kind, { timeout: 45000 })
+const tap = async (name) => {
+  const { x, y } = await p.evaluate((name) => staunton.table.goban.onPage(staunton.go().parse(name), staunton.table, true), name)
+  await p.touchscreen.tap(x, y); await p.waitForTimeout(250)
+}
+const played = () => p.evaluate(() => staunton.go().moves.join(' '))
+await on('live'); await p.waitForTimeout(600)
+await tap('E5')
+await p.screenshot({ path: '.shots/e-go-live.png' })
+// turned by hand and from above, a tap still finds its point
+await p.evaluate(() => { const { camera, controls } = staunton.table.stage; camera.position.applyAxisAngle(camera.up, 0.7); controls.update() })
+await p.waitForTimeout(200); await tap('C3')
+await p.screenshot({ path: '.shots/e-go-live-turned.png' })
+await p.evaluate(() => document.querySelector('#top').click()); await p.waitForTimeout(1200); await tap('G7')
+assert.equal(await played(), 'E5 C3 G7')
+assert.equal(await p.evaluate(() => staunton.table.board), undefined, 'the live page made the chess board')
+// the browser takes the scene's graphics away, as a phone does to a page put aside, and gives them back
+const bright = async () => {
+  const shot = (await p.screenshot({ clip: { x: 100, y: 250, width: 200, height: 200 } })).toString('base64')
+  return p.evaluate(async (shot) => {
+    const i = new Image(); i.src = `data:image/png;base64,${shot}`; await i.decode()
+    const c = document.createElement('canvas'); c.width = c.height = 20
+    const g = c.getContext('2d'); g.drawImage(i, 0, 0, 20, 20)
+    return g.getImageData(0, 0, 20, 20).data.reduce((a, b) => a + b, 0) / 1600
+  }, shot)
+}
+const before = await bright()
+await p.evaluate(async () => {
+  const lose = staunton.table.stage.renderer.getContext().getExtension('WEBGL_lose_context')
+  lose.loseContext(); await new Promise((r) => setTimeout(r, 400)); lose.restoreContext()
+})
+await p.waitForTimeout(1500)
+assert.ok(Math.abs((await bright()) - before) < 6, 'the live board does not come back after its graphics were lost')
+step('go: the live board on an iPhone’s graphics card, turned, from above, and after its graphics were lost')
+// Settings: the 2D board and back
+const choose = (view) => p.evaluate((view) => { document.querySelector('#settings').showModal(); document.querySelector(`input[name=go-view][value="${view}"]`).click(); document.querySelector('#settings').close() }, view)
+await choose('2d'); await on('flat'); await choose('3d'); await on('live')
+assert.equal(await played(), 'E5 C3 G7')
+// a page that died with the network beside the live board: photographs in its place, the card still on
+await p.evaluate(() => {
+  const mark = `trying ${sessionStorage.getItem('staunton.tab')}`
+  addEventListener('pagehide', () => { localStorage.setItem('staunton.kataGpu', mark); localStorage.setItem('staunton.goBoard', 'live') })
+})
+await p.reload()
 await p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured, null, { timeout: 45000 })
 await p.waitForTimeout(400)
-for (const name of ['E5', 'C3']) {
-  const { x, y } = await p.evaluate((name) => staunton.table.place(staunton.go().parse(name)), name)
+{
+  const { x, y } = await p.evaluate(() => staunton.table.place(staunton.go().parse('C7')))
   await p.touchscreen.tap(x, y); await p.waitForTimeout(200)
 }
-assert.equal(await p.evaluate(() => `${staunton.go().moves.join(' ')} ${window.scenes}`), 'E5 C3 0')
+assert.equal(`${await played()} ${await p.evaluate(() => `${window.scenes} ${document.querySelector('#go-gpu').checked}`)}`, 'E5 C3 G7 C7 0 true')
 await p.screenshot({ path: '.shots/e-go-flat.png' })
 await p.evaluate(() => staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', time: null }))
-await p.waitForFunction(() => !document.body.classList.contains('flat') && window.staunton?.table.pieces.all?.length === 32)
-step('go: drawn from photographs on an iPhone’s graphics card, and chess in 3D after it')
+await on(null); await p.waitForFunction(() => window.staunton?.table.pieces.all?.length === 32)
+step('go: photographs where the live board had the page ended, and chess in 3D after it')
 }
 if (plays('library')) {
 // the library: games finished and left, chess and go, opened again, deleted and brought back, and saved as a file

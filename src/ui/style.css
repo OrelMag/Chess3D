@@ -38,7 +38,8 @@ body {
   background: radial-gradient(circle at 50% 45%, #6b4a33, #2a1a11 85%);
 }
 .flat #top,
-.flat #photo-open {
+.flat #photo-open,
+.live #photo-open {
   display: none;
 }
 #app {

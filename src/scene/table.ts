@@ -46,7 +46,7 @@ function shelf<K, V>(fetch: (name: K) => Promise<V>): (name: K) => Promise<V> {
     return item
   }
 }
-const enter = shelf((name: RoomName): Promise<Texture> => new HDRLoader().loadAsync(`${base}textures/${ROOMS[name].file}`))
+export const enter = shelf((name: RoomName): Promise<Texture> => new HDRLoader().loadAsync(`${base}textures/${ROOMS[name].file}`))
 const unbox = shelf((name: DesignName): Promise<Object3D> =>
   new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
@@ -312,7 +312,7 @@ export class Table {
     const surface: Surface = SURFACES[name]
     const maps = surface.file ? await lay(surface, this.stage.renderer.capabilities.getMaxAnisotropy()) : null
     if (this.wantedSurface !== name) return
-    this.board.setSurface(surface, maps)
+    this.board.ground.setSurface(surface, maps)
     this.stage.disturb(false)
   }
   setTimbers(white: TimberName, black: TimberName) {

@@ -10,7 +10,7 @@
  */
 import { gobanSize, GO_STONES, GO_WOODS, MARGIN, STONE_COLOURS, type GoStones, type GoView, type GoWood } from './goban'
 import { LETTERS, starPoints, type GoSize } from '../go'
-import { DESIGNS } from './layout'
+import { GoOnly } from './goonly'
 import { DENSITY, type Pictures } from './portrait'
 import type { Stones, Table } from './table'
 
@@ -18,7 +18,7 @@ const css = (c: number[], light = 1) => `rgb(${c.map((v) => Math.round(255 * Mat
 /** the same grain on every visit */
 const randoms = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 
-export class FlatTable {
+export class FlatTable extends GoOnly {
   private size: GoSize = 19
   private view: GoView | null = null
   private wood: GoWood = 'kaya'
@@ -61,6 +61,7 @@ export class FlatTable {
   private seen = (p: number) => (this.turned ? this.size ** 2 - 1 - p : p)
 
   constructor(private canvas: HTMLCanvasElement) {
+    super()
     let press: { x: number; y: number; id: number } | null = null
     canvas.addEventListener('pointerdown', (e) => {
       // a second finger is a pinch of the page, not a stone
@@ -427,20 +428,8 @@ export class FlatTable {
     setShadows: () => {},
     photograph: () => Promise.reject(new Error('The flat board takes no photographs')),
   }
-  readonly pieces = { design: DESIGNS.staunton, onland: () => {}, at: () => undefined, release: () => {}, setKnights: () => {} }
   setBowls = () => false
   setGoStand = () => false
-  setClock = () => false
-  onPage = () => null
-  arrange = () => {}
-  mark = () => {}
-  select = () => {}
-  topple = () => {}
-  pose = () => {}
-  setBoard = () => {}
-  setTimbers = () => {}
-  setWear = () => {}
-  setDesign = () => Promise.resolve()
   setBackdrop = () => Promise.resolve()
   setSurface = () => Promise.resolve()
 

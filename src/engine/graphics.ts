@@ -60,7 +60,23 @@ const TAB = (() => {
 const REFUSED = 'refused-2'
 const TRYING = `trying ${TAB}`
 /** The mark found by a page that comes back: the page before it, in this tab, died while the card ran. */
-const discover = () => !inUse && remembered() === TRYING && remember('crashed')
+const discover = () => {
+  if (inUse || remembered() !== TRYING) return
+  // with the live board there, it is the board that goes, and the card stays
+  const board = remembered(BOARD) === 'live'
+  if (board) remember('fell', BOARD)
+  remember(board ? 'ok' : 'crashed')
+}
+
+/**
+ * The live 3D go board stood beside the network on this device (`live`), or did when the browser ended the page (`fell`):
+ * go is then shown from photographs, the card still on, until the player turns the card on again.
+ */
+const BOARD = 'staunton.goBoard'
+let live = false
+/** Set once by a page that shows the live 3D go board. */
+export const showingLive = () => (live = true)
+export const liveBoardFell = () => (discover(), remembered(BOARD) === 'fell')
 
 /** Whether the player wants the card, as Settings shows it: off after a crash, until turned on again. */
 export function graphicsWanted() {
@@ -74,7 +90,9 @@ export const graphicsCrashed = () => (discover(), remembered() === 'crashed')
 /** The player's choice. Turning it on tries the card again, whatever happened before. */
 export function chooseGraphics(on: boolean) {
   remember(on ? 'on' : 'off', CHOICE)
-  if (on) remember(null)
+  if (!on) return
+  remember(null)
+  remember(null, BOARD)
 }
 
 /**
@@ -107,6 +125,9 @@ let listening = false
 export function graphicsStarting() {
   inUse = true
   remember(TRYING)
+  // a page without the live board leaves what is known of it
+  if (live) remember('live', BOARD)
+  else if (remembered(BOARD) === 'live') remember(null, BOARD)
   if (!looked) remember('0', LOOKS)
   graphicsPhase('while the network was being started there')
   if (listening) return

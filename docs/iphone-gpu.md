@@ -1,6 +1,6 @@
 # The go network on an iPhone's graphics card
 
-Status, 21 December 2026: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
+Status, 22 December 2026: **a light live 3D board stands beside the network** in two phone runs of ten minutes and is what the game uses with the card on; real games are still to show that it holds. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
 
 The phone used for every test: a recent iPhone (15 to 17), iOS 27.0.1, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
 
@@ -130,6 +130,16 @@ If A and B live, a light scene of our own can be the live 3D board, and nothing 
 - Twenty minutes and some 6000 positions with the site's own board live beside the network on the card, and no crash. The whole scene died straight after, so the phone was in the state that ends pages, though the whole scene lived once too.
 - The looks did not slow through the ten minutes.
 - A look took some 65 ms longer than beside the whole scene, which is put away while the network reads. The test plays a stone at every look and turns the view half of the time, far more drawing than a game asks, so a game should lose less; not measured.
+
+**The live board in the game** (`src/scene/live.ts`), as the user chose the same day in place of the photographs. It is the test's board grown into a table to play on, and `&real` now draws that very table. What differs from what the phone ran:
+
+- The board's painted canvases are kept, some 13 MB, so that a graphics context taken away in the background can be given back.
+- The backgrounds and tables other than the plain blue are used as chosen. A room brings its picture, some 4 MB, and its own wooden table three pictures of wood, fetched only where they are seen. Only the plain blue was tried on the phone.
+- The network is captured and not nudged, as in every run that lived. The game before had it uncaptured and nudged.
+
+A page that ends with the network running beside this board is remembered (`staunton.goBoard`): go comes back on photographs, the card still on. If it ends with those too, the card is turned off, as before. Turning the setting on again tries the live board once more. In Chrome, posing as an iPhone, its picture from the seat and close up is within a few shades of the whole scene's.
+
+*Real games on the phone: not yet played.*
 
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.
 

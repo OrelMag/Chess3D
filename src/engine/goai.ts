@@ -72,7 +72,10 @@ export class GoPlayer {
    */
   count = false
   nudge = appleMobile() ? NUDGE : 0
-  /** for the site's test: on the card, capture the network's steps once and replay them (`Captured` in `kata.worker.ts`) */
+  /**
+   * On the card, capture the network's steps once and replay them (`Captured` in `kata.worker.ts`): for the page with the
+   * live 3D go board, which lived on an iPhone beside a network run so, and for the site's test.
+   */
   capture = false
   /** whether they were */
   captured = false

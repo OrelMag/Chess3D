@@ -61,8 +61,8 @@ let moving: Promise<Ort.InferenceSession> | undefined
 let nudgeEvery = 0
 let looked = 0
 function nudge() {
-  // only the card's looks make bind groups
-  if (!nudgeEvery || !onGpu || ++looked % nudgeEvery) return
+  // only the card's looks make bind groups, and none once its steps are captured
+  if (!nudgeEvery || !onGpu || captured || ++looked % nudgeEvery) return
   shake(8)
 }
 /** asks for `n` × 4 MB and lets it go, never written to, so the pages are not taken; the collector counts them all the same */

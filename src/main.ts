@@ -9,13 +9,14 @@ import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type Surface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { FlatTable } from './scene/flat'
+import { LiveTable } from './scene/live'
 import { kept as keptPictures, portray } from './scene/portrait'
 import { Table, type Stones } from './scene/table'
 import { nameGoMove, nameGoOpening } from './gonames'
 import { GO_BOWLS, GO_STANDS, GO_STONES, GO_WOODS, isGoBowls, isGoStand, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type GoProblemSettings, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
+import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, liveBoardFell, showingLive, useGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -281,14 +282,20 @@ let go: Go | null = (() => {
   }
 })()
 /**
- * Whether this game of go wants a page without the 3D scene (`flat.ts`): for the 2D board, if chosen in Settings, and on
- * an iPhone or iPad with the network on the graphics card, where the scene beside it had the browser end the page. A game with a friend keeps the scene, and the processor,
- * as loading the page again would break the connection.
+ * The page a game is played on: `full` has the whole 3D scene, and is chess's; `live` has the go board alone in 3D
+ * (`live.ts`), light enough to stand beside the network on an iPhone's or iPad's graphics card, where the whole scene had
+ * the browser end the page; `flat` has no 3D at all (`flat.ts`), for the 2D board if chosen in Settings, and for the
+ * photographed one where the live board had the page ended too. A game with a friend keeps the whole scene, and the
+ * processor, as loading the page again would break the connection.
  */
 const invited = /[#&]join=/.test(location.hash)
-const wantsFlat = (g: Go | null) =>
-  !siteTesting && !invited && !!g && !g.settings.online && (prefs.goView === '2d' || (appleMobile() && graphicsLikely()))
-/** this page draws go flat and never makes the scene; decided once, as it loads */
+type Page = 'full' | 'live' | 'flat'
+const pageFor = (g: Go | null): Page => {
+  if (siteTesting || invited || !g || g.settings.online) return 'full'
+  if (prefs.goView === '2d') return 'flat'
+  if (!appleMobile() || !graphicsLikely()) return 'full'
+  return liveBoardFell() ? 'flat' : 'live'
+}
 /**
  * Set by a page drawn flat whose photographs of the 3D board are missing or of another board: the page loaded next
  * makes the scene, takes them (`portrait.ts`), and gives the game back to a flat page.
@@ -306,8 +313,13 @@ const session = (key: string, value?: string | null) => {
 }
 const portraying = session(PORTRAY) === 'asked'
 if (portraying) session(PORTRAY, null)
-const flat = wantsFlat(go) && !portraying
-barGraphics(appleMobile() && !siteTesting && !flat)
+/** what this page is; decided once, as it loads */
+const page: Page = portraying ? 'full' : pageFor(go)
+const flat = page === 'flat'
+/** this page only knows go: chess loads another */
+const goOnly = page !== 'full'
+barGraphics(appleMobile() && !siteTesting && !goOnly)
+if (page === 'live') showingLive()
 /** the review of a finished game of go, with the game and the number of moves it was made for */
 let goReviewOf: { g: Go; at: number; review: GoReview } | null =
   go?.result && savedGo?.review?.moves.length === go.moves.length ? { g: go, at: go.moves.length, review: savedGo.review } : null
@@ -423,6 +435,7 @@ function goTurnBoard() {
 
 // ---- the computer at go -------------------------------------------------------------
 const goPlayer = new GoPlayer()
+goPlayer.capture = page === 'live'
 /** the move the computer is thinking about, so that it is asked only once */
 let goThinking: { g: Go; at: number } | null = null
 /** the game whose computer could not play its last turn */
@@ -449,13 +462,13 @@ function spareCard() {
   clearTimeout(settling)
   if ((goPlayer.state === 'loading' && graphics === true) || (looking && goPlayer.gpu)) {
     table.stage.hold(true)
-    if (looking) doing(flat ? 'while the computer read there, on a page without the 3D scene' : 'while the computer read there, the scene put away')
+    if (looking) doing(page === 'live' ? 'while the computer read there, beside the live 3D board' : flat ? 'while the computer read there, on a page without the 3D scene' : 'while the computer read there, the scene put away')
   }
   // the picture stays held between the looks of one reading, which follow one another within milliseconds
   else
     unhold = window.setTimeout(() => {
       table.stage.hold(false)
-      if (flat) return doing('while the network waited, on a page without the 3D scene')
+      if (goOnly) return doing(flat ? 'while the network waited, on a page without the 3D scene' : 'while the network waited, beside the live 3D board')
       doing('as the scene was drawn again after a reading')
       settling = window.setTimeout(() => doing('with the scene drawn and the network waiting'), 4000)
     }, 400)
@@ -889,12 +902,13 @@ function enterGo(g: Go, animate = true) {
   go = g
   // the game put aside for a problem is on the table again: the older copy would later take its place in the library
   if (g.settings.entry && read<SavedGo>('staunton.goAside')?.settings.entry === g.settings.entry) write('staunton.goAside', null)
-  if (wantsFlat(g) && !flat) {
-    // the flat board needs a page without the scene: the game is kept, and that page takes it up
+  const wanted = pageFor(g)
+  if (wanted !== 'full' && !goOnly) {
+    // these boards need a page without the scene: the game is kept, and that page takes it up
     prefs.game = 'go'
     savePrefs()
     keepGo()
-    void takePictures(g).finally(() => void handOver('go is drawn without the 3D scene beside the graphics card'))
+    void (wanted === 'flat' ? takePictures(g) : Promise.resolve()).finally(() => void handOver('go is played without the whole 3D scene beside the graphics card'))
     return
   }
   goSetAt = performance.now()
@@ -944,7 +958,7 @@ async function handOver(why: string) {
     // it goes with the page
   }
   const hop = `hop.html${location.search}${location.hash}`
-  const there = crossOriginIsolated && !read('staunton.noHop') && (await fetch('hop.html', { cache: 'no-store' }).then((r) => r.ok, () => false))
+  const there = crossOriginIsolated && !read('staunton.noHop') && (await fetch('hop.html', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false))
   if (!there) return reloadFor(why)
   write('staunton.reloadReason', why)
   location.replace(hop)
@@ -2438,7 +2452,7 @@ function begin(settings: Settings, setup?: Setup) {
   thinking = null // or the new game would wait for the old one's answer
   game = setup ? Game.load(settings, setup) : new Game(settings)
   started = true
-  if (flat) {
+  if (goOnly) {
     // chess needs the scene, which this page never made
     review = null
     keep()
@@ -3125,7 +3139,9 @@ function showGraphics() {
         : appleMobile()
           ? goGpu.checked && graphicsBarred() && go?.settings.online
             ? 'Not used in a game with a friend, which keeps the 3D board.'
-            : 'Ten times faster than the processor. The board is then shown from photographs of the 3D one, taken on this device when a game begins, and the view cannot be turned: the browser ends a page that has both.'
+            : liveBoardFell()
+              ? 'Ten times faster than the processor. The browser ended the page while the 3D board stood beside it, so the board is now shown from photographs taken on this device, and the view cannot be turned. Turn this off and on again to try the 3D board once more.'
+              : 'Ten times faster than the processor. The 3D board is then drawn a little more simply, to leave room for it.'
           : ''
   note.textContent = text
   note.hidden = !text
@@ -3138,7 +3154,7 @@ goGpu.onchange = () => {
   chooseGraphics(goGpu.checked)
   // on an iPhone a second network started in the same page had Safari reload it, as the first one's memory on the
   // card is not given back in time: the page is loaded again instead, the game kept, and the network starts once
-  if (appleMobile() && (goPlayer.started || flat || wantsFlat(go))) {
+  if (appleMobile() && (goPlayer.started || goOnly || pageFor(go) !== 'full')) {
     keepGo()
     reloadFor('the graphics card setting changed')
     return
@@ -3435,7 +3451,7 @@ dialog('new-game').addEventListener('close', () => {
 /** A game against a friend: set out at once, and the invitation sent. */
 function startOnlineChess() {
   Object.assign(prefs, { mode: 'online', side: chosen('side'), time: chosen('time') })
-  if (flat) {
+  if (goOnly) {
     // an invitation would not outlive the page: chess's own page asks for the game again
     leaveGo()
     write('staunton.game', null)
@@ -3809,10 +3825,12 @@ document.querySelectorAll<HTMLInputElement>('input[name="go-view"]').forEach((i)
 // a page has the 3D scene or it does not: the other kind is loaded once Settings is closed, with the game kept
 dialog('settings').addEventListener('close', () => {
   $('go-view-note').hidden = true
-  if (!go || go.settings.online || wantsFlat(go) === flat) return
+  const wanted = pageFor(go)
+  if (!go || go.settings.online || wanted === page) return
   keepGo()
-  if (flat) reloadFor('the 3D go board was chosen')
-  else void takePictures(go).finally(() => void handOver('the 2D go board was chosen'))
+  const why = `the ${prefs.goView === '2d' ? '2D' : '3D'} go board was chosen`
+  if (goOnly) reloadFor(why)
+  else void (wanted === 'flat' ? takePictures(go) : Promise.resolve()).finally(() => void handOver(why))
 })
 offer('go-woods', 'go-wood', Object.entries(GO_WOODS).map(([value, w]) => [value, w.name]), prefs.goWood, (value) => {
   prefs.goWood = value
@@ -4842,7 +4860,7 @@ function openEntry(e: Entry) {
   started = true
   forgetReview()
   review = (game.result && e.review) || null
-  if (flat) {
+  if (goOnly) {
     keep()
     return reloadFor('chess needs the 3D board')
   }
@@ -4950,8 +4968,10 @@ async function open() {
     return void import('./sitetest').then((t) => t.siteTest({ table: null, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   }
   document.body.classList.toggle('flat', flat)
+  document.body.classList.toggle('live', page === 'live')
   try {
     if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'))
+    else if (page === 'live') table = (await LiveTable.open($<HTMLCanvasElement>('scene'), backdrop(), (f) => loading.style.setProperty('--done', String(f)))).asTable
     else table = await Table.open(
       $<HTMLCanvasElement>('scene'),
       { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged), refused },

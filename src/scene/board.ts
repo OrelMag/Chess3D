@@ -1,24 +1,19 @@
 /** The board: veneered squares, stringing and mitred frame, with a lacquer that mirrors the pieces. */
 import {
   CanvasTexture,
-  Color,
-  CylinderGeometry,
   DataTexture,
   Matrix4,
   Mesh,
   MeshPhysicalMaterial,
-  MeshStandardMaterial,
   NearestFilter,
-  RepeatWrapping,
   SRGBColorSpace,
   type Texture,
-  Vector2,
   Vector4,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { BOARD, BOARD_H, FRAME, TABLE_R, thickness } from './layout'
+import { Ground, PLACE_VERTEX } from './ground'
+import { BOARD, BOARD_H, FRAME, thickness } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
-import { SURFACES, type Surface, type SurfaceMaps } from './surfaces'
 
 export interface Veneers {
   name: string
@@ -294,29 +289,25 @@ export interface Marks {
 }
 const ARROWS = 4
 
-const PLACE_VERTEX = (shader: string) =>
-  shader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.0)).xyz;')
-
 export class Board {
   readonly mesh: Mesh
-  readonly table: Mesh
+  /** the table it stands on */
+  readonly ground: Ground
   /** picture of the men seen in the lacquer, supplied by the renderer */
   readonly mirror = { map: { value: null as Texture | null }, matrix: { value: new Matrix4() }, on: { value: 0 } }
-  /** a seamless plain surface in place of the wooden table; what else stands on it reflects it too */
-  readonly plain = { colour: { value: new Color() }, on: { value: 0 } }
-  /** 1 while the table is laid with a chosen surface, which a plain colour then only fades into */
-  private laid = { value: 0 }
-  private surface: Surface = SURFACES.background
+  /** the table's plain colour, which what stands on it reflects */
+  get plain() {
+    return this.ground.plain
+  }
+  get table() {
+    return this.ground.mesh
+  }
   /** colour and strength of the dots for legal moves: on printed green squares the usual green would not show */
   private ink = { value: new Vector4(0.2, 0.33, 0.12, 0.8) }
   private marks = new Uint8Array(8 * 8 * 4)
   private marksTexture = new DataTexture(this.marks, 8, 8)
   /** where each arrow begins and ends, in squares from a1's corner; none is drawn while both are the same */
   private arrows = { value: Array.from({ length: ARROWS }, () => new Vector4()) }
-  /** half the width and depth of what stands on the table, for the shade it casts around itself */
-  private footprint = { value: new Vector2(BOARD / 2, BOARD / 2) }
   /** another board, the go board, stands on the table in place of this one */
   private away = false
   /** how thick this board is */
@@ -328,6 +319,7 @@ export class Board {
     private anisotropy: number,
     private look: BoardLook,
   ) {
+    this.ground = new Ground(anisotropy, textures)
     const picture = this.lay(look)
     this.marksTexture.magFilter = this.marksTexture.minFilter = NearestFilter
     this.marksTexture.needsUpdate = true
@@ -427,35 +419,7 @@ export class Board {
     this.mesh.position.y = -thickness.value / 2
     this.mesh.receiveShadow = this.mesh.castShadow = true
 
-    for (const t of [textures.table, textures.tableNormal, textures.tableRough]) {
-      t.wrapS = t.wrapT = RepeatWrapping
-      t.repeat.set(4, 4)
-      t.anisotropy = anisotropy
-    }
-    const top = new CylinderGeometry(TABLE_R, TABLE_R - 0.3, 0.7, 160)
-    const wood = new MeshStandardMaterial({ map: textures.table, normalMap: textures.tableNormal, roughnessMap: textures.tableRough, roughness: 1.25, color: 0xd0bfb2 })
-    wood.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { occluderList: occluders.list, occluderCount: occluders.count, plainColour: this.plain.colour, plainOn: this.plain.on, laid: this.laid, boardDepth: thickness, footprint: this.footprint })
-      s.vertexShader = PLACE_VERTEX(s.vertexShader)
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform vec3 plainColour;\nuniform float plainOn, laid, boardDepth;\nuniform vec2 footprint;\n' + occlusionGLSL)
-        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, plainColour, plainOn * (1.0 - laid));')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, plainOn * (1.0 - laid));')
-        // a plain surface runs into the background without an edge
-        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb, plainColour, plainOn * smoothstep(4.5, 13.0, length(vPlace.xz)));')
-        .replace(
-          '#include <aomap_fragment>',
-          /* glsl */ `
-          vec2 q = abs(vPlace.xz) - footprint;
-          float away = length(max(q, 0.0)) + 0.02;
-          float sky = skyVisible(vPlace.xz, -1.0) * (0.5 + 0.5 * away / sqrt(away * away + boardDepth * boardDepth));
-          reflectedLight.indirectDiffuse *= sky;
-          reflectedLight.indirectSpecular *= sky;`,
-        )
-    }
-    this.table = new Mesh(top, wood)
-    this.table.position.y = -thickness.value - 0.35
-    this.table.receiveShadow = true
+    this.ground.lower(thickness.value)
   }
 
   private lay(look: BoardLook): CanvasTexture {
@@ -485,8 +449,8 @@ export class Board {
     this.mesh.visible = !other
     const depth = other ? other.h : depthOf(this.look)
     thickness.value = depth
-    this.table.position.y = -depth - 0.35
-    this.footprint.value.set(other ? other.x : BOARD / 2, other ? other.z : BOARD / 2)
+    this.ground.lower(depth)
+    this.ground.bear(other ? other.x : BOARD / 2, other ? other.z : BOARD / 2)
     this.varnish(this.mesh.material as MeshPhysicalMaterial, this.look)
   }
   get glossy() {
@@ -511,38 +475,11 @@ export class Board {
       this.mesh.position.y = -depth / 2
       if (!this.away) {
         thickness.value = depth
-        this.table.position.y = -depth - 0.35
+        this.ground.lower(depth)
       }
     }
     this.varnish(material, look)
     return true
-  }
-
-  /** Puts the board on wood (`null`) or on a plain surface. */
-  setGround(colour: Color | null) {
-    this.plain.on.value = colour ? 1 : 0
-    if (colour) this.plain.colour.value.copy(colour)
-    this.relief()
-  }
-  /** A plain colour is smooth, unless a surface is laid on it. */
-  private relief() {
-    const flat = this.plain.on.value && !this.laid.value
-    ;(this.table.material as MeshStandardMaterial).normalScale.setScalar(flat ? 0 : this.surface.relief)
-  }
-
-  /** Lays the table with a surface, or with the wood that comes with the background (`maps` null). */
-  setSurface(surface: Surface, maps: SurfaceMaps | null) {
-    const wood = this.table.material as MeshStandardMaterial
-    this.surface = surface
-    this.laid.value = maps ? 1 : 0
-    wood.map = maps?.map ?? this.textures.table
-    wood.normalMap = maps?.normal ?? this.textures.tableNormal
-    // the room's table has a picture of its roughness; a chosen surface is even
-    wood.roughnessMap = maps ? null : this.textures.tableRough
-    wood.roughness = maps ? surface.roughness : 1.25
-    wood.color.set(maps ? surface.tint : 0xd0bfb2)
-    wood.needsUpdate = true
-    this.relief()
   }
 
   /** Colours the squares; says whether anything changed. */

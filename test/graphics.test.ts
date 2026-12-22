@@ -106,6 +106,28 @@ describe('where the go network runs', () => {
     expect(back.crashedAfter()).toBe(null)
     expect(back.crashedDoing()).toBe(null)
   })
+  it('gives up the live board first and the card only after it, until the player turns it on again', async () => {
+    device(IPHONE, 5)
+    let g = await page()
+    g.chooseGraphics(true)
+    g.showingLive()
+    g.graphicsStarting()
+    g.graphicsDone(true)
+    // the page died beside the live board: photographs take its place, and the card stays
+    g = await page()
+    expect(g.liveBoardFell()).toBe(true)
+    expect(g.graphicsCrashed()).toBe(false)
+    expect(await g.useGraphics()).toBe(true)
+    // it dies with the photographs too
+    g.graphicsStarting()
+    g.graphicsDone(true)
+    g = await page()
+    expect(g.graphicsCrashed()).toBe(true)
+    expect(await g.useGraphics()).toBe(false)
+    g.chooseGraphics(true)
+    expect(g.liveBoardFell()).toBe(false)
+    expect(await g.useGraphics()).toBe(true)
+  })
   it('takes a card running in another tab of the site for no crash', async () => {
     device(IPHONE, 5)
     const g = await page()

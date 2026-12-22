@@ -18,6 +18,7 @@
  */
 import {
   ACESFilmicToneMapping,
+  BackSide,
   BasicShadowMap,
   DepthTexture,
   DirectionalLight,
@@ -28,6 +29,7 @@ import {
   LinearMipmapLinearFilter,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   NearestFilter,
   type Object3D,
   OrthographicCamera,
@@ -38,6 +40,7 @@ import {
   RedFormat,
   Scene,
   ShaderMaterial,
+  SphereGeometry,
   Spherical,
   SRGBColorSpace,
   Vector2,
@@ -49,6 +52,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Backdrop } from './backdrop'
 import type { Board } from './board'
+import type { Ground } from './ground'
 import type { Room } from './rooms'
 import { installShadows, SHADOW_FAR, SHADOW_HALF, SHADOW_NEAR, WHOLE_WINDOW, WINDOW } from './shadow'
 
@@ -110,6 +114,10 @@ export class Stage {
   readonly renderer: WebGLRenderer
   readonly controls: OrbitControls
   private board?: Board
+  /** the table the board stands on */
+  private table?: Ground
+  /** a plain background of a simple stage, tone-mapped as the table that runs into it is; three leaves a plain colour as it is */
+  private dome?: Mesh
   private room: Texture | null = null
   /** how bright the room is behind the board */
   private behind = 1
@@ -263,8 +271,13 @@ export class Stage {
   /** CSS pixels at the right covered by the panel; the board is centred in the rest */
   inset: () => number = () => 0
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false })
+  /**
+   * A `simple` stage draws each frame once, straight to the page, with the browser's own smoothing of edges and a small
+   * shadow map, and nothing at all while nothing changes: no averages, no mirror, none of the pictures kept for them.
+   * It is light enough to stand beside the go network on an iPhone's card (`live.ts`).
+   */
+  constructor(canvas: HTMLCanvasElement, private simple = false) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: simple, powerPreference: 'high-performance', stencil: false })
     const r = this.renderer
     this.modest = matchMedia('(pointer: coarse)').matches || r.capabilities.maxTextureSize < 8192
     this.scale = Math.min(devicePixelRatio, this.modest ? 1.75 : 2)
@@ -288,10 +301,10 @@ export class Stage {
     this.quad.frustumCulled = false
 
     this.light.castShadow = true
-    this.light.shadow.mapSize.setScalar(this.modest ? 2048 : 4096)
+    this.light.shadow.mapSize.setScalar(simple ? 1024 : this.modest ? 2048 : 4096)
     Object.assign(this.light.shadow.camera, { left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: SHADOW_NEAR, far: SHADOW_FAR })
-    this.light.shadow.bias = -0.0004
-    this.light.shadow.normalBias = 0.012
+    this.light.shadow.bias = simple ? -0.0006 : -0.0004
+    this.light.shadow.normalBias = simple ? 0.024 : 0.012
     this.scene.add(this.light, this.light.target)
 
     this.controls = new OrbitControls(this.camera, canvas)
@@ -351,18 +364,33 @@ export class Stage {
 
   setBoard(board: Board) {
     this.board = board
-    this.scene.add(board.mesh, board.table)
+    this.scene.add(board.mesh)
+    this.setGround(board.ground)
     board.mirror.map.value = this.mirror.texture
     board.mirror.on.value = board.glossy ? 1 : 0
   }
 
+  setGround(ground: Ground) {
+    this.table = ground
+    this.scene.add(ground.mesh)
+  }
+
   setBackdrop({ colour, ground }: Backdrop) {
     this.scene.background = colour ?? this.room
+    if (this.simple) {
+      this.dome ??= new Mesh(new SphereGeometry(90, 24, 12), new MeshBasicMaterial({ side: BackSide, depthWrite: false }))
+      this.dome.visible = !!colour
+      this.scene.add(this.dome)
+      if (colour) {
+        ;(this.dome.material as MeshBasicMaterial).color.copy(colour)
+        this.scene.background = null
+      }
+    }
     this.scene.backgroundIntensity = colour ? 1 : this.behind
     this.ground = ground
-    if (this.board) {
-      this.board.setGround(colour)
-      this.board.table.visible = ground
+    if (this.table) {
+      this.table.setGround(colour)
+      this.table.mesh.visible = ground
     }
     this.refresh()
   }
@@ -522,7 +550,7 @@ export class Stage {
    * meanwhile, as when the player turns the board, takes them back for the rest of the hold.
    */
   hold(on: boolean) {
-    if (on === this.held || !this.yields.hold) return
+    if (this.simple || on === this.held || !this.yields.hold) return
     this.held = on
     this.stowing = on
     if (!on) this.unstow()
@@ -596,7 +624,7 @@ export class Stage {
    * of that at 1. The picture is a little softer meanwhile.
    */
   thrift(on: boolean) {
-    if (!this.yields.thrift) return
+    if (this.simple || !this.yields.thrift) return
     const cap = on ? 1 : Infinity
     if (cap === this.cap) return
     this.cap = cap
@@ -612,18 +640,7 @@ export class Stage {
     const before = this.camera.aspect
     this.renderer.setPixelRatio(this.film ? 1 : Math.min(this.scale, this.cap))
     this.renderer.setSize(w, h, false)
-    const size = this.renderer.getDrawingBufferSize(new Vector2())
-    this.frame.setSize(size.x, size.y)
-    // three resizes only the colour of a target: a depth texture of the old size left the frame incomplete, and every
-    // picture after a resize black (seen on phones, whose scene takes fewer pixels while the go network is on the card)
-    const depth = this.frame.depthTexture
-    if (depth && (depth.image.width !== size.x || depth.image.height !== size.y)) {
-      depth.image.width = size.x
-      depth.image.height = size.y
-      depth.dispose()
-    }
-    for (const t of [...this.history, ...this.pictures, this.live, this.reference, this.past]) t.setSize(size.x, size.y)
-    this.mirror.setSize(size.x >> 1, size.y >> 1)
+    if (!this.simple) this.sizePictures()
     this.camera.aspect = w / h
     this.aim(0, 0)
     this.develop.uniforms.aspect.value = w / h
@@ -638,6 +655,22 @@ export class Stage {
     }
     this.refresh()
     this.shown = this.base = this.rest = null // the pictures of the old size are gone
+  }
+
+  /** Gives the pictures the stage keeps the size of the one on the page. */
+  private sizePictures() {
+    const size = this.renderer.getDrawingBufferSize(new Vector2())
+    this.frame.setSize(size.x, size.y)
+    // three resizes only the colour of a target: a depth texture of the old size left the frame incomplete, and every
+    // picture after a resize black (seen on phones, whose scene takes fewer pixels while the go network is on the card)
+    const depth = this.frame.depthTexture
+    if (depth && (depth.image.width !== size.x || depth.image.height !== size.y)) {
+      depth.image.width = size.x
+      depth.image.height = size.y
+      depth.dispose()
+    }
+    for (const t of [...this.history, ...this.pictures, this.live, this.reference, this.past]) t.setSize(size.x, size.y)
+    this.mirror.setSize(size.x >> 1, size.y >> 1)
   }
 
   /** Points the film: shifted for the panel, and by a fraction of a pixel (dx, dy). */
@@ -853,6 +886,7 @@ export class Stage {
 
   /** Takes a photograph of the given shape (width over height) and about `pixels` pixels. */
   async photograph(shape: number, pixels: number, progress: (share: number) => void): Promise<Blob> {
+    if (this.simple) throw new Error('This board takes no photographs')
     const canvas = this.renderer.domElement
     return this.onFilm(shape, pixels, async () => {
       await this.expose(EXPOSURE, progress)
@@ -928,7 +962,7 @@ export class Stage {
     const r = this.renderer
     const before = r.getRenderTarget()
     // a shader depends on what it draws into
-    r.setRenderTarget(this.frame)
+    r.setRenderTarget(this.simple ? null : this.frame)
     const compiled = r.compileAsync(what, this.camera, this.scene)
     r.setRenderTarget(before)
     // a context lost meanwhile never says that it is done
@@ -958,6 +992,7 @@ export class Stage {
     } else this.controls.update()
     if (busy) this.disturb()
     if (this.awaited) return
+    if (this.simple) return this.sketch(now)
     // the moving frame is drawn first, so the picture on show is up to date
     if (this.held && this.samples > 0) {
       if (this.stowing) this.stow()
@@ -988,7 +1023,21 @@ export class Stage {
     }
   }
 
+  /** A frame of a simple stage: drawn only when something changed. */
+  private sketch(now: number) {
+    if (this.samples) return
+    this.samples = 1
+    this.light.position.copy(this.sunAt)
+    this.light.shadow.radius = WHOLE_WINDOW
+    this.renderer.shadowMap.needsUpdate = this.shadowsStale
+    this.shadowsStale = false
+    this.camera.updateMatrixWorld()
+    this.renderer.setRenderTarget(null)
+    this.renderer.render(this.scene, this.camera)
+    this.last = now
+  }
+
   get settled(): boolean {
-    return this.samples > SAMPLES
+    return this.samples > (this.simple ? 0 : SAMPLES)
   }
 }

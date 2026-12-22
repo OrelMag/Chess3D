@@ -334,7 +334,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     let drawing: Drawn | null = null
     if (/&(spin|light|real)\b/.test(flags)) {
       const { LightBoard, RealBoard, spin } = await import('./scene/light')
-      drawing = /&real\b/.test(flags) ? await RealBoard.open() : /&light\b/.test(flags) ? new LightBoard() : spin()
+      drawing = /&real\b/.test(flags) ? await RealBoard.open('blue') : /&light\b/.test(flags) ? new LightBoard() : spin()
       r.frames = 0
       keep(r)
     }
