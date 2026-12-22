@@ -7,6 +7,9 @@
 /** The woods a go board can be made of. Settings are built from this list. */
 export const GO_WOODS = {
   kaya: { name: 'Kaya', colour: [238, 193, 116], contrast: 1.5, bands: '232, 186, 132', grain: '176, 100, 38', lines: 1, ink: 'rgba(18, 12, 8, 0.9)' },
+  katsura: { name: 'Katsura', colour: [196, 140, 92], contrast: 1.7, bands: '214, 176, 150', grain: '120, 66, 36', lines: 0.5, ink: 'rgba(14, 9, 6, 0.92)' },
+  bamboo: { name: 'Bamboo', colour: [226, 188, 122], contrast: 0.7, bands: '214, 178, 128', grain: '150, 96, 44', lines: 0.7, ink: 'rgba(18, 12, 8, 0.9)', strips: true },
+  walnut: { name: 'Walnut', colour: [108, 74, 52], contrast: 2.3, bands: '190, 160, 140', grain: '58, 30, 16', lines: 1, ink: 'rgba(8, 4, 2, 0.95)' },
   red: { name: 'Deep red', colour: [122, 42, 30], contrast: 2.0, bands: '190, 120, 110', grain: '80, 20, 14', lines: 0.9, ink: 'rgba(10, 4, 2, 0.94)' },
 } satisfies Record<string, Wood>
 interface Wood {
@@ -20,6 +23,8 @@ interface Wood {
   /** how strongly the years show */
   lines: number
   ink: string
+  /** glued up from narrow strips, as bamboo is, which has no years but joints */
+  strips?: boolean
 }
 export type GoWood = keyof typeof GO_WOODS
 export const isGoWood = (s: string): s is GoWood => Object.hasOwn(GO_WOODS, s)
@@ -74,6 +79,7 @@ const BEND = -0.0006
 
 /** The three pictures of a board of this wood: its top without the lines, the end grain and the long side. */
 export function slab(maple: Picture, wood: Wood): { top: HTMLCanvasElement; end: HTMLCanvasElement; side: HTMLCanvasElement } {
+  if (wood.strips) return laminated(maple, wood)
   const rnd = randoms(19)
   // the years from one long side to the other: close together in lean years, further apart in good ones
   const years: { x: number; wide: number; dark: number }[] = []
@@ -155,6 +161,49 @@ export function slab(maple: Picture, wood: Wood): { top: HTMLCanvasElement; end:
     for (let i = 0; i <= 64; i++) s.lineTo((i / 64) * TOP, line(i / 64))
     for (let i = 64; i >= 0; i--) s.lineTo((i / 64) * TOP, line(i / 64) + wide)
     s.fill()
+  }
+  return { top, end, side }
+}
+
+/** A board of bamboo: strips some 6 mm wide on edge, each a cane of its own with its joints, their fibres seen end on at the ends. */
+function laminated(maple: Picture, wood: Wood) {
+  const rnd = randoms(23)
+  const strips: { x: number; wide: number; tint: number; joints: number[] }[] = []
+  for (let x = 0, wide = 0; x < TOP; x += wide) {
+    wide = 25 + rnd() * 6
+    const joints: number[] = []
+    for (let y = rnd() * 900; y < TOP; y += 650 + rnd() * 500) joints.push(y)
+    strips.push({ x, wide, tint: rnd(), joints })
+  }
+  const top = dye(maple, TOP, TOP, wood)
+  const end = dye(maple, TOP, DEEP, { colour: wood.colour.map((v, i) => v * [0.86, 0.8, 0.72][i]), contrast: 0.2 }, true)
+  const side = dye(maple, TOP, DEEP, { colour: wood.colour.map((v, i) => v * [0.95, 0.92, 0.88][i]), contrast: 0.6 }, true)
+  const [t, e, s] = [top, end, side].map((c) => c.getContext('2d')!)
+  for (const g of [t, e, s]) g.globalCompositeOperation = 'multiply'
+  const ink = (g: CanvasRenderingContext2D, colour: string, alpha: number, x: number, y: number, w: number, h: number) => {
+    g.fillStyle = `rgba(${colour}, ${alpha})`
+    g.fillRect(x, y, w, h)
+  }
+  for (const { x, wide, tint, joints } of strips) {
+    ink(t, wood.bands, tint * 0.6, x, 0, wide, TOP)
+    ink(e, wood.bands, tint * 0.6, x, 0, wide, DEEP)
+    // the glue line
+    ink(t, wood.grain, 0.38, x, 0, 1.1, TOP)
+    ink(e, wood.grain, 0.55, x, 0, 1.4, DEEP)
+    // fibres, closer together towards the cane's outside, which is one edge of the strip
+    for (let i = 0; i < 9; i++) ink(t, wood.grain, 0.05 + rnd() * 0.12, x + wide * rnd() ** 1.6, 0, 0.9, TOP)
+    for (let i = 0; i < 260; i++) ink(e, wood.grain, 0.15 + rnd() * 0.35, x + wide * rnd() ** 1.6, rnd() * DEEP, 1.6, 1.6)
+    // a joint: a darker line with a pale one beside it
+    for (const y of joints) {
+      ink(t, wood.grain, 0.34, x + 1, y, wide - 1, 3)
+      ink(t, wood.bands, 0.7, x + 1, y - 9, wide - 1, 9)
+    }
+  }
+  // the long side is the flat of the outermost strip
+  for (let i = 0; i < 90; i++) ink(s, wood.grain, 0.04 + rnd() * 0.1, 0, rnd() * DEEP, TOP, 1)
+  for (const y of strips[0].joints) {
+    ink(s, wood.grain, 0.3, y, 0, 3, DEEP)
+    ink(s, wood.bands, 0.6, y - 9, 0, 9, DEEP)
   }
   return { top, end, side }
 }

@@ -308,14 +308,35 @@ function turned(outline: [number, number][], sharp = false): LatheGeometry {
   g.computeVertexNormals()
   return g
 }
+/** What the bowls are turned from. Settings are built from this list. */
+export const GO_BOWLS = {
+  chestnut: { name: 'Chestnut', colour: [126, 74, 40], contrast: 1.8, grain: '90, 45, 20', lines: 1, roughness: 0.42, clearcoat: 0.45 },
+  mulberry: { name: 'Mulberry', colour: [168, 112, 48], contrast: 2.6, grain: '92, 48, 14', lines: 1.7, roughness: 0.38, clearcoat: 0.5 },
+  cherry: { name: 'Cherry', colour: [146, 84, 50], contrast: 2.2, grain: '120, 56, 34', lines: 0.7, roughness: 0.45, clearcoat: 0.35 },
+  rosewood: { name: 'Rosewood', colour: [74, 34, 28], contrast: 2.4, grain: '20, 8, 8', lines: 2.6, roughness: 0.34, clearcoat: 0.6 },
+  lacquer: { name: 'Black lacquer', colour: [13, 11, 11], contrast: 0.2, grain: '0, 0, 0', lines: 0, roughness: 0.3, clearcoat: 1 },
+} satisfies Record<string, Turning>
+interface Turning {
+  name: string
+  colour: number[]
+  contrast: number
+  grain: string
+  /** how strongly the grain shows */
+  lines: number
+  roughness: number
+  clearcoat: number
+}
+export type GoBowls = keyof typeof GO_BOWLS
+export const isGoBowls = (s: string): s is GoBowls => Object.hasOwn(GO_BOWLS, s)
+
 /** The wood of the bowls, its grain running up them. */
-function turnedWood(maple: HTMLCanvasElement): HTMLCanvasElement {
-  const c = dye(maple, 1024, 1024, { colour: [126, 74, 40], contrast: 1.8 })
+function turnedWood(maple: HTMLCanvasElement, wood: Turning): HTMLCanvasElement {
+  const c = dye(maple, 1024, 1024, wood)
   const g = c.getContext('2d')!
   const rnd = randoms(19)
   g.globalCompositeOperation = 'multiply'
   for (let x = 0; x < 1024; x += 6 + rnd() * 6) {
-    g.fillStyle = `rgba(90, 45, 20, ${0.1 + rnd() * 0.16})`
+    g.fillStyle = `rgba(${wood.grain}, ${(0.1 + rnd() * 0.16) * wood.lines})`
     g.fillRect(x, 0, 0.8 + rnd() * 2.2, 1024)
   }
   return c
@@ -379,6 +400,7 @@ export class Goban {
   private dirty = true
   /** a stone has just come down */
   onland: () => void = () => {}
+  private lacquered: MeshPhysicalMaterial
   /** each player's bowl and lid: Black's bowl holds black stones, and Black's lid the white stones Black has taken */
   private bowls: Record<'b' | 'w', { bowl: Mesh; lid: Mesh }>
   /** the stones in the bowls and lids, black and white */
@@ -475,11 +497,8 @@ export class Goban {
     this.stones = { b: mesh('b', stone(false, false), true), w: mesh('w', stone(true, false), true), bd: mesh('b', stone(false, true), false), wd: mesh('w', stone(true, true), false) }
     this.setStones('shell', false)
 
-    const bowlWood = new CanvasTexture(turnedWood(maple.image as HTMLCanvasElement))
-    bowlWood.colorSpace = SRGBColorSpace
-    bowlWood.wrapS = bowlWood.wrapT = RepeatWrapping
-    bowlWood.repeat.set(3, 1)
-    const lacquered = new MeshPhysicalMaterial({ map: bowlWood, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.3, side: DoubleSide })
+    const lacquered = (this.lacquered = new MeshPhysicalMaterial({ clearcoat: 0.45, clearcoatRoughness: 0.3, side: DoubleSide }))
+    this.setBowlWood('chestnut')
     const bowlShape = turned(BOWL_OUTLINE)
     const lidShape = turned(lidOutline(), true)
     const part = (g: LatheGeometry) => {
@@ -619,6 +638,23 @@ export class Goban {
     this.wood = this.saw(name)
     this.paint()
   }
+  /** Turns the bowls from another wood; what lies in them stays. */
+  setBowlWood(name: GoBowls) {
+    if (name === this.bowlName) return
+    this.bowlName = name
+    const wood = GO_BOWLS[name]
+    const m = this.lacquered
+    m.map?.dispose()
+    m.map = new CanvasTexture(turnedWood(this.maple.image as HTMLCanvasElement, wood))
+    m.map.colorSpace = SRGBColorSpace
+    m.map.wrapS = m.map.wrapT = RepeatWrapping
+    m.map.repeat.set(3, 1)
+    m.roughness = wood.roughness
+    m.clearcoat = wood.clearcoat
+    m.clearcoatRoughness = name === 'lacquer' ? 0.08 : 0.3
+    m.needsUpdate = true
+  }
+  private bowlName: GoBowls | null = null
   /** Letters and numbers around the board, or none. */
   setLabels(on: boolean) {
     if (on === this.labels) return

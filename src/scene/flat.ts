@@ -353,6 +353,8 @@ export class FlatTable {
     onland: () => {},
     setWood: (w: GoWood) => ((this.wood = w), this.draw()),
     setStones: (s: GoStones) => ((this.stoneLook = s in GO_STONES ? s : 'shell'), this.draw()),
+    // the bowls are only in the photographs
+    setBowlWood: () => {},
     setLabels: (on: boolean) => ((this.labels = on), this.draw()),
     showNumbers: (numbers: ArrayLike<number> | null) => ((this.numbers = numbers), this.draw()),
     suggest: (p: number | null, colour: 'b' | 'w' = 'b') => ((this.advice = p === null ? null : { p, colour }), this.draw()),

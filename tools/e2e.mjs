@@ -1,7 +1,13 @@
-// Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/
+// Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
+// The parts (chess, games, watch, phone, go, views, offline) need nothing of one another, so several runs can share them out:
+// node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
+const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'offline']
+const parts = process.argv[3]?.split(',') ?? PARTS
+for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
+const plays = (name) => parts.includes(name)
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })
 const context = await b.newContext({ viewport: { width: 1400, height: 800 } })
 let p = await context.newPage()
@@ -13,14 +19,6 @@ const watch = (p) => {
 }
 watch(p)
 const step = (s) => console.log('ok', s)
-await p.goto(url)
-await p.waitForSelector('#new-game[open]')
-await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
-await p.screenshot({ path: '.shots/e-new.png' })
-await p.locator('#level').fill('1500')
-assert.equal(await p.textContent('#level-name'), 'Club player')
-await p.click('text=Start game')
-
 const at = (sq, y = 0) => p.evaluate(([sq, y]) => {
   const { stage, pieces } = staunton.table
   const v = pieces.all[0].position.clone().set(sq.charCodeAt(0) - 97 - 3.5, y, 4.5 - Number(sq[1])).project(stage.camera)
@@ -30,6 +28,22 @@ const click = async (sq, y) => p.mouse.click(...(await at(sq, y)))
 const plies = () => p.evaluate(() => staunton.game().ply)
 const until = (n) => p.waitForFunction((n) => staunton.game().ply >= n, n, { timeout: 90000 })
 const quiet = () => p.waitForFunction(() => !staunton.table.pieces.moving && staunton.game().playersTurn, null, { timeout: 30000 })
+const standing = () => p.evaluate(() => staunton.table.pieces.all.filter((q) => q.square).map((q) => q.color + q.type + q.square).sort().join())
+/** A game on the table, for a part that is not played after the first one. */
+const sitDown = async () => {
+  await p.goto(url); await p.waitForSelector('#new-game[open]')
+  await p.evaluate(() => { document.querySelector('#new-game').close(); staunton.begin({ elo: 600, playerElo: 600, player: 'w', time: null }) })
+}
+
+if (plays('chess')) {
+await p.goto(url)
+await p.waitForSelector('#new-game[open]')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+await p.screenshot({ path: '.shots/e-new.png' })
+await p.locator('#level').fill('1500')
+assert.equal(await p.textContent('#level-name'), 'Club player')
+await p.click('text=Start game')
+
 await p.waitForTimeout(1200)
 
 await click('e2', 0.4)
@@ -93,7 +107,6 @@ await p.screenshot({ path: '.shots/e-mate.png' })
 step('checkmate')
 
 // looking back through the finished game, then going over it
-const standing = () => p.evaluate(() => staunton.table.pieces.all.filter((q) => q.square).map((q) => q.color + q.type + q.square).sort().join())
 const end = await standing()
 await p.keyboard.press('ArrowLeft')
 assert.notEqual(await standing(), end)
@@ -164,6 +177,9 @@ await p.evaluate(() => staunton.begin({ elo: 2400, playerElo: 2400, player: 'b',
 await until(1)
 step('2400 opens with ' + (await p.evaluate(() => staunton.game().history[0].san)))
 
+}
+if (plays('games')) {
+if (!plays('chess')) await sitDown()
 // two people at one board, which turns to whoever is to move
 const facing = (side) => p.waitForFunction((side) => {
   const { stage, pieces } = staunton.table
@@ -244,6 +260,9 @@ await p.waitForFunction(() => !staunton.game().settings.puzzle)
 assert.equal(await p.isVisible('#next-puzzle'), false)
 step('a solved puzzle played on as a game')
 
+}
+if (plays('watch')) {
+if (!plays('chess') && !plays('games')) await sitDown()
 // two artificial players, set up through the dialog
 await p.click('#new'); await p.check('input[value=watch]')
 await p.locator('#white-level').fill('1100'); await p.locator('#level').fill('2650')
@@ -264,6 +283,8 @@ await p.evaluate(() => staunton.begin({ elo: 2650, playerElo: 600, player: 'w', 
 await p.waitForFunction(() => staunton.game().result, null, { timeout: 180000 })
 step('watched to the end: ' + (await p.textContent('#you-state')) + ` after ${await plies()} half-moves`)
 
+}
+if (plays('phone')) {
 const phone = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
 p = await phone.newPage(); watch(p)
 await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForTimeout(800)
@@ -277,6 +298,8 @@ await p.click('#panel-toggle'); await p.waitForTimeout(300)
 await p.screenshot({ path: '.shots/m-panel.png' })
 step('phone: tap to move')
 
+}
+if (plays('go')) {
 // go: two players on a 9×9 board, clicked with the mouse, counted, kept over a reload, and chess back again
 const goTable = await b.newContext({ viewport: { width: 1400, height: 800 } })
 p = await goTable.newPage(); watch(p)
@@ -356,6 +379,9 @@ await click('e2', 0.4); await click('e4')
 assert.equal(await plies(), 1)
 step('go: chess comes back to the table')
 
+await goTable.close()
+}
+if (plays('views')) {
 // the 2D board, chosen in Settings: another page, with the game kept, and the 3D one back again
 const above = await b.newContext({ viewport: { width: 1200, height: 800 } })
 p = await above.newPage(); watch(p)
@@ -398,13 +424,14 @@ await p.screenshot({ path: '.shots/e-go-flat.png' })
 await p.evaluate(() => staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', time: null }))
 await p.waitForFunction(() => !document.body.classList.contains('flat') && window.staunton?.table.pieces.all?.length === 32)
 step('go: drawn from photographs on an iPhone’s graphics card, and chess in 3D after it')
-await goTable.close()
-
+}
+if (plays('offline')) {
 // offline after one visit: the worker keeps the site, and Stockfish plays without a connection
 const away = await b.newContext({ viewport: { width: 1200, height: 800 } })
 p = await away.newPage(); watch(p)
 await p.goto(url); await p.waitForFunction(() => window.staunton)
 await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 60000 })
+assert.deepEqual(problems, []) // what went wrong until now, before the line below clears the list
 await away.setOffline(true)
 // a reply of any kind would mean the connection is still there
 assert.equal(await p.evaluate(() => fetch('nothing-' + Math.random()).then(() => 'answered', () => 'refused')), 'refused')
@@ -414,6 +441,7 @@ await p.evaluate(() => { document.querySelector('dialog[open]')?.close(); staunt
 await p.fill('#typed-move', 'e4'); await p.press('#typed-move', 'Enter')
 await p.waitForFunction(() => staunton.game().ply >= 2, null, { timeout: 60000 })
 step('offline: the site opens again and Stockfish answers')
+}
 assert.deepEqual(problems, [])
 await b.close()
-console.log('all passed')
+console.log(parts.length === PARTS.length ? 'all passed' : `passed: ${parts.join(', ')}`)

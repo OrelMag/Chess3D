@@ -12,6 +12,7 @@ npm test                                     # rules, clocks, move encoding, opp
 npm run build                                # types + static site in dist/
 node tools/shoot.mjs out.png W H "js" [url]  # screenshot; default url http://localhost:5199/#debug
 node tools/e2e.mjs <url>                     # plays a built site in Chrome with a real mouse
+node tools/e2e.mjs <url> go,phone            # only these parts (chess, games, watch, phone, go, views, offline), to run several at once
 node tools/online.mjs <url> [shots]          # two browsers play chess and go online through the dialogs
 ```
 

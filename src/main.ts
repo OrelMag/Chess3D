@@ -11,7 +11,7 @@ import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { FlatTable } from './scene/flat'
 import { kept as keptPictures, portray } from './scene/portrait'
 import { Table, type Stones } from './scene/table'
-import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
+import { GO_BOWLS, GO_STONES, GO_WOODS, isGoBowls, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
 import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
@@ -86,6 +86,8 @@ interface Preferences {
   goWood: string
   goStones: string
   goWear: string
+  /** what the bowls are turned from */
+  goBowls: string
   /** handicap stones in the last go game set up */
   goHandicap: number
   /** whether the last go game was against the computer, the colour played against it, and the rank it played at */
@@ -119,7 +121,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -718,7 +720,7 @@ function enterGo(g: Go, animate = true) {
 }
 /** What the photographs of the go board show; others are taken when any of it changes. */
 const pictureKey = (g: Go) =>
-  JSON.stringify([g.size, sideNear(g), prefs.goWood, prefs.goStones, prefs.goWear, prefs.goCoordinates, backdrop(), surface(), prefs.shadows, prefs.soft])
+  JSON.stringify([g.size, sideNear(g), prefs.goWood, prefs.goStones, prefs.goWear, prefs.goBowls, prefs.goCoordinates, backdrop(), surface(), prefs.shadows, prefs.soft])
 const pageSize = () => [$('scene').clientWidth, $('scene').clientHeight] as const
 /**
  * Gives the game to the page without the scene, in a process of its own: loaded again in the same one, that page died
@@ -799,6 +801,7 @@ const sideNear = (g: Go): Color => (g.settings.online ? (g.settings.online.me ==
 function dressGo() {
   table.goban.setWood(isGoWood(prefs.goWood) ? prefs.goWood : 'kaya')
   table.goban.setStones(isGoStones(prefs.goStones) ? prefs.goStones : 'shell', prefs.goWear === 'worn')
+  table.goban.setBowlWood(isGoBowls(prefs.goBowls) ? prefs.goBowls : 'chestnut')
   table.goban.setLabels(prefs.goCoordinates)
   table.stage.disturb(false)
 }
@@ -2463,6 +2466,11 @@ offer('go-woods', 'go-wood', Object.entries(GO_WOODS).map(([value, w]) => [value
 })
 offer('go-stones', 'go-stone', Object.entries(GO_STONES).map(([value, w]) => [value, w.name]), prefs.goStones, (value) => {
   prefs.goStones = value
+  savePrefs()
+  if (go) dressGo()
+})
+offer('go-bowls', 'go-bowl', Object.entries(GO_BOWLS).map(([value, w]) => [value, w.name]), prefs.goBowls, (value) => {
+  prefs.goBowls = value
   savePrefs()
   if (go) dressGo()
 })
