@@ -257,9 +257,22 @@
             <label><input type="radio" name="go-who" value="computer" checked /><span>Play the computer</span></label>
             <label><input type="radio" name="go-who" value="people" /><span>Two players</span></label>
             <label><input type="radio" name="go-who" value="online" /><span>Online</span></label>
+            <label><input type="radio" name="go-who" value="lesson" /><span>Lessons</span></label>
             <label><input type="radio" name="go-who" value="problem" /><span>Problems</span></label>
             <label><input type="radio" name="go-who" value="corner" /><span>Corners</span></label>
           </fieldset>
+          <div id="go-lesson-section">
+            <fieldset aria-label="Lessons">
+              <label><input type="radio" name="go-book" value="gofirst" checked /><span>First lessons</span></label>
+              <label><input type="radio" name="go-book" value="gotactics" /><span>Tactics</span></label>
+              <label><input type="radio" name="go-book" value="gostrategy" /><span>Strategy</span></label>
+            </fieldset>
+            <p id="go-lesson-about"></p>
+            <label class="pick" for="go-lesson-choice">Lesson
+              <select id="go-lesson-choice"></select>
+            </label>
+            <p class="note">You play Black and find the moves, White answers. <span id="go-lesson-done"></span></p>
+          </div>
           <div id="go-corner-choice">
             <label class="pick" for="go-corner">Sequence
               <select id="go-corner"><option value="any">Any of them</option></select>

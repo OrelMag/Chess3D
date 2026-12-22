@@ -127,6 +127,7 @@ Nothing is in progress. Suggested order:
 - [x] Lessons in tactics and strategy on the 3D board, with arrows and outlined squares (`2a4f110`)
 - [x] A rules aide: why a move is not allowed, and what the rules say of the position (`2a4f110`)
 - [x] The German Knight set of the clubs (`bc704aa`)
+- [x] Lessons at go on the common ideas: ladders, nets, snapbacks, races, seki, ko threats, shape and sente (`COMMIT`)
 
 ## Upkeep
 

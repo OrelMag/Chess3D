@@ -3,6 +3,8 @@
  * one thing about it and asks for one move, or a few with set answers between them. No DOM.
  */
 import type { Move } from 'chess.js'
+import type { GoSize } from './go'
+import { GO_STRATEGY, GO_TACTICS } from './golessons'
 import { san, STRATEGY, TACTICS } from './tactics'
 
 interface Told {
@@ -30,11 +32,17 @@ export interface ChessStep extends Told {
   turns: { ok: (m: Move) => boolean; reply?: string }[]
 }
 export interface GoStep extends Told {
-  /** stones on a board of nine lines; the player has Black */
+  /** lines of the board, nine when not said */
+  size?: GoSize
+  /** points outlined until the first move */
+  show?: string[]
+  /** the stones on the board; the player has Black */
   b: string[]
   w: string[]
   /** the points that do what is asked, or null for any */
   ok: string[] | null
+  /** White's answer to that, and what Black should play then, as often as it goes on */
+  then?: { reply: string; ok: string[] }[]
 }
 
 export const CHESS_COURSE: ChessStep[] = [
@@ -284,6 +292,14 @@ export const BOOKS = {
   strategy: { name: 'Strategy', about: 'What to do when there is nothing to take: the centre, open files, outposts, weak pawns, the endgame.', steps: () => STRATEGY },
 }
 export type BookName = keyof typeof BOOKS
+/** The courses at go. */
+export const GO_BOOKS = {
+  gofirst: { name: 'First lessons', about: 'Placing and taking stones, connecting, ko, two eyes and the end of the game. For those who have never played.', steps: () => GO_COURSE },
+  gotactics: { name: 'Tactics', about: 'Ladders, nets, snapbacks, races, false eyes, seki and ko threats: how stones are caught, and how they live.', steps: () => GO_TACTICS },
+  gostrategy: { name: 'Shape and strategy', about: 'Corners first, cutting and connecting, running out, invading, sente and the monkey jump: where the good moves are when nothing is in atari.', steps: () => GO_STRATEGY },
+}
+export type GoBookName = keyof typeof GO_BOOKS
+export const isGoBook = (s: string | undefined): s is GoBookName => !!s && Object.hasOwn(GO_BOOKS, s)
 export const isBook = (s: string | undefined): s is BookName => !!s && Object.hasOwn(BOOKS, s)
 
 export type CourseStage = 'yours' | 'reply' | 'wrong' | 'done'
@@ -297,6 +313,12 @@ export function chessStage(s: ChessStep, moves: readonly Move[]): CourseStage {
   return (moves.length + 1) / 2 === s.turns.length ? 'done' : 'reply'
 }
 export function goStage(s: GoStep, moves: readonly string[]): CourseStage {
-  if (!moves.length) return 'yours'
-  return !s.ok || s.ok.includes(moves[0]) ? 'done' : 'wrong'
+  for (let i = 0; i < moves.length; i += 2) {
+    const ok = goWanted(s, i)
+    if (ok && !ok.includes(moves[i])) return 'wrong'
+  }
+  if (moves.length % 2 === 0) return 'yours'
+  return (moves.length - 1) / 2 === (s.then?.length ?? 0) ? 'done' : 'reply'
 }
+/** The points asked for when this many moves have been made, or null for any. */
+export const goWanted = (s: GoStep, made: number): string[] | null => (made ? s.then![made / 2 - 1].ok : s.ok)

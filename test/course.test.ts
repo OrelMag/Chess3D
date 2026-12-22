@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { BOOKS, CHESS_COURSE, chessStage, GO_COURSE, goStage } from '../src/course'
+import { BOOKS, CHESS_COURSE, chessStage, GO_BOOKS, GO_COURSE, goStage, goWanted } from '../src/course'
 import { endingOf } from '../src/game'
 import { Go } from '../src/go'
 
@@ -68,4 +68,54 @@ describe('first lessons at go', () => {
     }
   })
   it('refuses another move', () => expect(goStage(GO_COURSE[1], ['A1'])).toBe('wrong'))
+})
+describe('lessons on tactics and shape at go', () => {
+  const steps = [...GO_BOOKS.gotactics.steps(), ...GO_BOOKS.gostrategy.steps()]
+  const played = (title: string) => play(steps.find((s) => s.title === title)!)
+  /** goes through a lesson by the moves shown in it; what each of them took */
+  function play(s: (typeof steps)[number]) {
+    const g = new Go({ size: s.size ?? 9, scoring: 'area', komi: 7, setup: { b: s.b, w: s.w }, first: 'b' })
+    const took: number[] = []
+    const koAt: number[] = []
+    for (let i = 0; goStage(s, g.moves) !== 'done'; i++) {
+      expect(goStage(s, g.moves), s.title).toBe('yours')
+      const m = goWanted(s, g.moves.length)!.find((p) => g.legal(g.parse(p)!))
+      expect(m, `${s.title}, move ${i + 1}`).toBeTruthy()
+      g.play(m!)
+      took.push(g.captured.length)
+      const reply = s.then?.[i]?.reply
+      if (reply) {
+        expect(goStage(s, g.moves), s.title).toBe('reply')
+        expect(g.play(reply), `${s.title}: ${reply}`).toBe(true)
+        if (g.koPoint >= 0) koAt.push(i)
+      }
+    }
+    return { g, took, koAt }
+  }
+  it.each(steps.map((s) => [s.title, s] as const))('%s: can be done to the end, on a sound board', (_, s) => {
+    expect(new Set([...s.b, ...s.w]).size).toBe(s.b.length + s.w.length)
+    const g = new Go({ size: s.size ?? 9, scoring: 'area', komi: 7, setup: { b: s.b, w: s.w }, first: 'b' })
+    // no stone stands without a liberty, and what is outlined or asked for is on the board
+    for (const p of [...s.b, ...s.w]) expect(g.chainAt(g.board, g.parse(p)!).liberties, p).toBeGreaterThan(0)
+    for (const p of [...(s.show ?? []), ...(s.ok ?? []), ...(s.then ?? []).flatMap((t) => [t.reply, ...t.ok])]) expect(g.parse(p), p).not.toBeNull()
+    play(s)
+  })
+  it('takes what the lessons say', () => {
+    expect(played('The ladder').took.at(-1)).toBe(8)
+    expect(played('The net').took.at(-1)).toBe(3)
+    expect(played('The snapback').took).toEqual([0, 3])
+    expect(played('A race').took.at(-1)).toBe(3)
+    expect(played('Double atari').took.at(-1)).toBe(1)
+    const breaker = played('The ladder breaker').g
+    expect(breaker.chainAt(breaker.board, breaker.parse('B5')!).liberties).toBe(3)
+    expect(played('A threat for the ko')).toMatchObject({ took: [1, 0, 0, 1], koAt: [1] })
+  })
+  it('knows the seki it speaks of: whoever plays inside is taken', () => {
+    const s = steps.find((s) => s.title === 'Life without eyes')!
+    const g = new Go({ size: 9, scoring: 'area', komi: 7, setup: { b: s.b, w: s.w }, first: 'b' })
+    g.play('C2')
+    g.play('C1')
+    expect(g.captured.length).toBe(5)
+    expect(goStage(s, ['C2'])).toBe('wrong')
+  })
 })

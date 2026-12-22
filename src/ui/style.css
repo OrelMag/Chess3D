@@ -1233,6 +1233,14 @@ body:not(.go) .go-only {
   color: var(--ink);
 }
 
+/* ---- lessons at go ---- */
+#go-section:not(.lesson) #go-lesson-section,
+#go-section.lesson > :not(#go-who, #go-lesson-section, #go-guide-note) {
+  display: none;
+}
+#go-lesson-section {
+  margin-top: 12px;
+}
 /* ---- corner sequences ---- */
 #go-section:not(.corner) #go-corner-choice,
 #go-section.corner > :not(#go-who, #go-corner-choice, #go-guide-note) {

@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, rules, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, golessons, rules, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'rules', 'offline']
+const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'rules', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -668,22 +668,11 @@ for (const [tab, part] of [['room', 'backdrops'], ['play', 'sound'], ['board', '
 await p.keyboard.press('Escape')
 step('settings: each part opens')
 }
-if (plays('lessons')) {
-// first lessons: a wrong move is taken back with a hint, a reload stays at the step, and every step can be done to the end
-await p.goto(url); await p.waitForSelector('#new-game[open]')
-await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
-await p.click('#chess-lessons')
+// ---- lessons, at chess and at go
 const title = () => p.textContent('#course-title')
 const done = () => p.waitForFunction(() => document.querySelector('#course').classList.contains('done'), null, { timeout: 15000 })
 /** goes to the next step, from one that is done or not */
 const next = async () => { const was = await title(); await p.click('#course-next'); await p.waitForFunction((was) => document.querySelector('#course-title').textContent !== was, was) }
-await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-course.png' })
-await click('d2', 0.3); await click('d4')
-await p.waitForFunction(() => /e2/.test(document.querySelector('#course-hint').textContent) && !staunton.game().ply, null, { timeout: 15000 })
-await quiet(); await click('e2', 0.3); await click('e4'); await done()
-await next(); await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
-assert.equal(await title(), 'The pawn takes sideways')
-step('lessons: a wrong move is taken back with a hint, and a reload stays at the step')
 /** makes every move a lesson asks for */
 const solve = async () => {
   for (;;) {
@@ -692,6 +681,18 @@ const solve = async () => {
     await p.click('#course-show')
   }
 }
+if (plays('lessons')) {
+// first lessons: a wrong move is taken back with a hint, a reload stays at the step, and every step can be done to the end
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+await p.click('#chess-lessons')
+await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-course.png' })
+await click('d2', 0.3); await click('d4')
+await p.waitForFunction(() => /e2/.test(document.querySelector('#course-hint').textContent) && !staunton.game().ply, null, { timeout: 15000 })
+await quiet(); await click('e2', 0.3); await click('e4'); await done()
+await next(); await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+assert.equal(await title(), 'The pawn takes sideways')
+step('lessons: a wrong move is taken back with a hint, and a reload stays at the step')
 const seen = [await title()]
 for (;;) {
   await solve()
@@ -717,16 +718,23 @@ await solve(); assert.equal(await p.textContent('#course-next'), 'Strategy')
 step('lessons: all of tactics')
 await next(); for (let i = 1; i < 12; i++) { await solve(); await next() }
 await solve(); assert.equal(await p.textContent('#course-next'), 'Play a game')
-await p.click('#course-next'); await p.check('input[value=lesson]')
+await p.click('#course-next'); await p.check('input[name=mode][value=lesson]')
 assert.equal(await p.textContent('#lesson-done'), 'All of 12 done.')
 await p.check('input[name=book][value=tactics]'); await p.selectOption('#lesson-choice', '5'); await p.click('#new-start')
 await p.waitForFunction(() => document.querySelector('#course-title').textContent === 'The pin')
 // a rule is said in the card
 await quiet(); await p.waitForTimeout(1500); await click('b5', 0.4); await click('e5')
 await p.waitForFunction(() => /bishop does not move like that/.test(document.querySelector('#course-hint').textContent))
-await p.click('#new'); await p.check('input[name=game][value=go]'); await p.click('#go-lessons')
-await p.waitForFunction(() => staunton.go()?.settings.problem?.course)
 step('lessons: all of strategy, and one chosen from the list')
+}
+
+if (plays('golessons')) {
+const table = await fresh({ viewport: { width: 1400, height: 800 } })
+p = await table.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+await p.check('input[name=game][value=go]'); await p.click('#go-lessons')
+await p.waitForFunction(() => staunton.go()?.settings.problem?.course)
 const steps = [await title()]
 for (;;) {
   if (steps.length === 2) {
@@ -735,17 +743,41 @@ for (;;) {
     await p.screenshot({ path: '.shots/e-course-go.png' })
   }
   await p.click('#course-show'); await done()
-  if ((await p.textContent('#course-next')) === 'Play a game') break
+  if ((await p.textContent('#course-next')) === 'Tactics') break
   await next(); steps.push(await title())
 }
 assert.equal(steps.length, 11)
+// ladders and the rest: White answers, a wrong move takes back only itself, and a ko taken back too soon is explained in the card
+await next(); assert.match(await p.textContent('#course-count'), /^Tactics, lesson 1 of 12/)
+const stone = async (at) => { await p.fill('#go-typed-move', at); await p.press('#go-typed-move', 'Enter') }
+const moves = (n) => p.waitForFunction((n) => staunton.go().moves.length === n && !document.querySelector('#course-show').disabled, n, { timeout: 15000 })
+assert.equal(await p.evaluate(() => staunton.table.goban.labels), true)
+for (let i = 1; i < 12; i++) {
+  if ((await title()) === 'The ladder') {
+    await stone('C5'); await moves(2); await stone('G7'); await p.waitForTimeout(300); await moves(2)
+    assert.match(await p.textContent('#course-hint'), /two liberties/)
+    await p.screenshot({ path: '.shots/e-ladder.png' })
+  }
+  await solve(); await next()
+}
+assert.equal(await title(), 'A threat for the ko')
+await stone('F5'); await moves(2); await stone('D8'); await moves(4); await stone('F5')
+await p.waitForFunction(() => /ko straight back/.test(document.querySelector('#course-hint').textContent))
+await solve(); step('lessons: all of tactics at go, with ladders and a ko')
+await next(); for (let i = 1; i < 10; i++) { await solve(); await next() }
+await solve(); assert.equal(await p.textContent('#course-next'), 'Play a game')
+await p.click('#course-next'); await p.check('input[name=go-who][value=lesson]')
+assert.equal(await p.textContent('#go-lesson-done'), 'All of 10 done.')
+await p.check('input[name=go-book][value=gotactics]'); await p.selectOption('#go-lesson-choice', '4'); await p.click('#new-start')
+await p.waitForFunction(() => document.querySelector('#course-title').textContent === 'The net')
+await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone')); assert.equal(await title(), 'The net')
 await p.waitForTimeout(900); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1200)
 await p.screenshot({ path: '.shots/e-course-phone.png' })
-await p.setViewportSize({ width: 1400, height: 800 }); await p.click('#course-next')
+await p.setViewportSize({ width: 1400, height: 800 }); await p.click('#new')
 await p.check('input[name=game][value=chess]'); await p.check('input[value=play]'); await p.click('#new-start')
 await p.waitForFunction(() => !document.body.classList.contains('course') && document.querySelector('#course').hidden)
 assert.equal(await p.isVisible('#resign'), true)
-step('lessons: all of go, and then a game with its own controls')
+step('lessons: shape at go, one chosen from the list, and then a game with its own controls')
 }
 
 if (plays('rules')) {
