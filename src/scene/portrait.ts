@@ -14,7 +14,7 @@ import type { Table } from './table'
 
 const CACHE = 'staunton-portrait'
 /** changed when the pictures are made differently, so that old ones are taken again */
-const VERSION = 3
+const VERSION = 4
 /** pixels of the photographs to a CSS pixel, and samples averaged in each */
 export const DENSITY = 2.25
 const SAMPLES = 36

@@ -36,6 +36,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { MM } from './layout'
 import { occlusionGLSL, occluders } from './occlusion'
 import { LETTERS, starPoints, type GoSize } from '../go'
+import { dye, GO_WOODS, slab, type GoWood } from './slab'
 import { BOWL_H, BOWL_MOST, BOWL_OUTLINE, BOWL_R, bowlScale, inBowl, inLid, LID_R, lidOutline, lidScale, STONE, stonesInSet, TAKEN_SHOWN } from './pile'
 
 export const ACROSS = 22 * MM
@@ -45,13 +46,7 @@ export const MARGIN = 25 * MM
 /** a table board: two sun thick for 19 lines, thinner for the small boards, as they are made */
 export const gobanHeight = (n: GoSize) => ({ 9: 36, 13: 45, 19: 60 })[n] * MM
 
-/** The woods a go board can be made of. Settings are built from this list. */
-export const GO_WOODS = {
-  kaya: { name: 'Kaya', colour: [240, 196, 116], contrast: 1.6, bands: '235, 190, 140', grain: '196, 118, 46', ink: 'rgba(18, 12, 8, 0.9)' },
-  red: { name: 'Deep red', colour: [122, 42, 30], contrast: 2.0, bands: '190, 120, 110', grain: '80, 20, 14', ink: 'rgba(10, 4, 2, 0.94)' },
-} satisfies Record<string, { name: string; colour: number[]; contrast: number; bands: string; grain: string; ink: string }>
-export type GoWood = keyof typeof GO_WOODS
-export const isGoWood = (s: string): s is GoWood => Object.hasOwn(GO_WOODS, s)
+export { GO_WOODS, isGoWood, type GoWood } from './slab'
 
 /** What the stones are made of: black and white. Settings are built from this list. */
 export const GO_STONES = {
@@ -65,8 +60,8 @@ export const isGoStones = (s: string): s is GoStones => Object.hasOwn(GO_STONES,
 /** Each material's colour and finish, new: black first, then white. */
 const FINISH: Record<GoStones, [Finish, Finish]> = {
   shell: [
-    { colour: [0.018, 0.018, 0.02], roughness: 0.42, clearcoat: 0 },
-    { colour: [0.97, 0.96, 0.92], roughness: 0.22, clearcoat: 0.35 },
+    { colour: [0.024, 0.025, 0.028], roughness: 0.52, clearcoat: 0 },
+    { colour: [0.97, 0.955, 0.915], roughness: 0.24, clearcoat: 0.35 },
   ],
   marble: [
     { colour: [0.03, 0.03, 0.033], roughness: 0.16, clearcoat: 0.7 },
@@ -105,17 +100,28 @@ float scratch(vec2 q, vec2 dir, float seed) {
 `
 /** The figure of each kind of stone, worked out in millimetres across the stone. */
 const FIGURE = /* glsl */ `
-vec3 q = vLocal * ${(1 / MM).toFixed(3)} + vSeed;
+vec3 l = vLocal * ${(1 / MM).toFixed(3)};
+// each stone was cut from its own place in the block, and no two are quite alike
+vec3 own = fract(vSeed * vec3(1.0, 57.31, 917.7));
+vec3 q = l + own * vec3(400.0, 90.0, 400.0);
 float stoneRough = 0.0;
 if (stoneLook < 0.5) {
   if (stoneWhite > 0.5) {
-    // the shell's growth lines run straight across each stone, with clouds of denser shell between
-    float band = vLocal.x * 210.0 + sin(vLocal.z * 40.0) * 0.6 + fbm(q * 0.2) * 1.5;
-    float rings = 0.5 + 0.5 * sin(band) * sin(band * 0.37 + 1.3);
-    diffuseColor.rgb *= (1.0 - 0.05 * smoothstep(0.55, 1.0, rings)) * (0.97 + 0.03 * fbm(q * 0.15));
+    // the shell's growth lines run nearly straight across each stone, fine in some and broad in others.
+    // Where they are finer than a pixel their average takes over, so that they never shimmer
+    float period = mix(1.0, 2.7, own.x * own.x);
+    float bow = (own.y - 0.5) * 0.024;
+    float u = (l.x + bow * l.z * l.z + 0.9 * noise3(vec3(l.xz * 0.11, own.z * 60.0))) / period;
+    float seen = 1.0 - smoothstep(0.3, 0.75, fwidth(u));
+    float wave = 0.5 + 0.5 * sin(6.2832 * u);
+    float line = mix(0.3, smoothstep(0.45, 0.98, wave), seen) * (0.7 + 0.3 * sin(u * 1.7 + own.y * 6.0));
+    diffuseColor.rgb *= 1.0 - vec3(0.12, 0.14, 0.18) * line * mix(0.45, 1.15, own.z);
+    // clouds of denser shell, and stones a little warmer or cooler than their neighbours
+    diffuseColor.rgb *= 0.965 + 0.05 * fbm(q * 0.15);
+    diffuseColor.rgb *= mix(vec3(1.0, 0.975, 0.93), vec3(0.985, 0.995, 1.0), own.y);
   } else {
-    // slate is a fine even grain
-    diffuseColor.rgb *= 0.8 + 0.4 * noise3(q * 4.0);
+    // slate is a fine even grain, some stones a shade greyer
+    diffuseColor.rgb *= (0.8 + 0.4 * noise3(q * 4.0)) * mix(0.8, 1.45, own.x);
     stoneRough += 0.08 * (noise3(q * 1.5) - 0.5);
   }
 } else if (stoneLook < 1.5) {
@@ -199,60 +205,16 @@ function lens(d: number, h: number) {
   return g
 }
 
+/** Room beside a stone's shape for which stone each copy is. */
+function seeded(g: LatheGeometry, most: number) {
+  g.setAttribute('seed', new InstancedBufferAttribute(new Float32Array(most), 1))
+  return g
+}
+
 /** Deterministic noise, so a board looks the same on every visit. */
 const randoms = (seed: number) => () => {
   seed = (seed * 16807) % 2147483647
   return seed / 2147483647
-}
-
-/** The board's wood: the maple veneer re-dyed, its figure deepened, and turned so the grain runs from player to player. */
-function timber(maple: CanvasImageSource & { width: number; height: number }, w: number, h: number, wood: (typeof GO_WOODS)[GoWood]): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  const g = c.getContext('2d', { willReadFrequently: true })!
-  g.save()
-  g.translate(w / 2, h / 2)
-  g.rotate(Math.PI / 2)
-  g.drawImage(maple, -h / 2, -w / 2, h, w)
-  g.restore()
-  const picture = g.getImageData(0, 0, w, h)
-  const d = picture.data
-  let mean = 0
-  for (let i = 0; i < d.length; i += 4) mean += d[i] + d[i + 1] + d[i + 2]
-  mean /= (d.length / 4) * 3
-  const [R, G, B] = wood.colour
-  for (let i = 0; i < d.length; i += 4) {
-    const v = Math.max(0.5, 1 + wood.contrast * ((d[i] + d[i + 1] + d[i + 2]) / 3 / mean - 1))
-    d[i] = R * v ** 0.8
-    d[i + 1] = G * v
-    d[i + 2] = B * v ** 1.25
-  }
-  g.putImageData(picture, 0, 0)
-  // fine straight grain, the mark of a quarter-sawn board: a darker line of late wood every year or so,
-  // closer together in some years than others, over broad bands of slightly deeper colour
-  const rnd = randoms(19)
-  g.globalCompositeOperation = 'multiply'
-  for (let x = 0, band = 0; x < w; x += band) {
-    band = 30 + rnd() * 120
-    g.fillStyle = `rgba(${wood.bands}, ${rnd() * 0.35})`
-    g.fillRect(x, 0, band, h)
-  }
-  for (let x = 0, year = 8; x < w; x += year) {
-    if (rnd() < 0.08) year = 4 + rnd() * 12
-    const wide = 0.8 + rnd() * 2.2
-    g.fillStyle = `rgba(${wood.grain}, ${0.1 + rnd() * 0.16})`
-    // a line drifts a little along its length, as grain does
-    g.beginPath()
-    const drift = (rnd() - 0.5) * 6
-    g.moveTo(x, 0)
-    g.lineTo(x + drift, h)
-    g.lineTo(x + drift + wide, h)
-    g.lineTo(x + wide, 0)
-    g.fill()
-  }
-  g.globalCompositeOperation = 'source-over'
-  return c
 }
 
 /**
@@ -346,6 +308,18 @@ function turned(outline: [number, number][], sharp = false): LatheGeometry {
   g.computeVertexNormals()
   return g
 }
+/** The wood of the bowls, its grain running up them. */
+function turnedWood(maple: HTMLCanvasElement): HTMLCanvasElement {
+  const c = dye(maple, 1024, 1024, { colour: [126, 74, 40], contrast: 1.8 })
+  const g = c.getContext('2d')!
+  const rnd = randoms(19)
+  g.globalCompositeOperation = 'multiply'
+  for (let x = 0; x < 1024; x += 6 + rnd() * 6) {
+    g.fillStyle = `rgba(90, 45, 20, ${0.1 + rnd() * 0.16})`
+    g.fillRect(x, 0, 0.8 + rnd() * 2.2, 1024)
+  }
+  return c
+}
 interface Placed {
   colour: 1 | 2
   /** offset from the point, and turn */
@@ -356,6 +330,8 @@ interface Placed {
   lift: number
   /** 1 standing, 0 gone */
   scale: number
+  /** which stone it is, from 0 to 1: its figure and shade */
+  seed: number
 }
 interface Motion {
   point: number
@@ -369,7 +345,9 @@ export class Goban {
   size: GoSize = 19
   private block: Mesh
   private top: MeshPhysicalMaterial
+  /** the long sides, and the ends that face the players */
   private sides: MeshPhysicalMaterial
+  private ends: MeshPhysicalMaterial
   private wood: HTMLCanvasElement
   private stones: Record<'b' | 'w' | 'bd' | 'wd', InstancedMesh>
   private ghost: Mesh
@@ -388,7 +366,6 @@ export class Goban {
   private woodName: GoWood = 'kaya'
   /** letters and numbers in the margin */
   private labels = false
-  private sideMap: CanvasTexture
   /** shared by the stones' shaders: which kind of stone, and whether worn */
   private look = { value: 0 }
   private wear = { value: 0 }
@@ -413,13 +390,10 @@ export class Goban {
   /** the bowls stand before and behind the board on an upright screen, beside it otherwise */
   private tall = false
 
-  constructor(private maple: Texture, private px: number, anisotropy: number) {
-    this.wood = timber(maple.image as HTMLCanvasElement, 2048, 2048, GO_WOODS.kaya)
-    const side = (this.sideMap = new CanvasTexture(this.wood))
-    side.colorSpace = SRGBColorSpace
-    side.wrapS = side.wrapT = RepeatWrapping
-    side.anisotropy = anisotropy
-    this.sides = new MeshPhysicalMaterial({ map: side, roughness: 0.55, sheen: 0.3, sheenRoughness: 0.6, color: new Color(0.92, 0.88, 0.84) })
+  constructor(private maple: Texture, private px: number, private anisotropy: number) {
+    this.sides = new MeshPhysicalMaterial({ roughness: 0.5, sheen: 0.3, sheenRoughness: 0.6 })
+    this.ends = new MeshPhysicalMaterial({ roughness: 0.6, sheen: 0.3, sheenRoughness: 0.6 })
+    this.wood = this.saw('kaya')
     this.top = new MeshPhysicalMaterial({ roughness: 0.38, specularIntensity: 0.55 })
     this.pointsTexture.magFilter = this.pointsTexture.minFilter = NearestFilter
     this.top.onBeforeCompile = (s) => {
@@ -463,7 +437,7 @@ export class Goban {
           reflectedLight.indirectSpecular *= mix(1.0, sky, 0.7);`,
         )
     }
-    this.block = new Mesh(undefined, [this.sides, this.sides, this.top, this.sides, this.sides, this.sides])
+    this.block = new Mesh(undefined, [this.sides, this.sides, this.top, this.sides, this.ends, this.ends])
     this.block.castShadow = this.block.receiveShadow = true
     this.group.add(this.block)
 
@@ -473,11 +447,10 @@ export class Goban {
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, { stoneLook: this.look, stoneWear: this.wear, stoneWhite: isWhite })
         s.vertexShader = s.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vLocal, vSeed;')
-          // each stone is its own piece of shell or marble: where it lies picks the part of the block it was cut from
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;\nvSeed = vec3(instanceMatrix[3].x, 0.0, instanceMatrix[3].z) * 400.0;')
+          .replace('#include <common>', '#include <common>\nattribute float seed;\nvarying vec3 vLocal;\nvarying float vSeed;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;\nvSeed = seed;')
         s.fragmentShader = s.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vLocal, vSeed;\nuniform float stoneLook, stoneWear, stoneWhite;\n' + NOISE)
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;\nvarying float vSeed;\nuniform float stoneLook, stoneWear, stoneWhite;\n' + NOISE)
           .replace('#include <map_fragment>', '#include <map_fragment>\n' + FIGURE)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + stoneRough, 0.04, 1.0);')
       }
@@ -491,7 +464,7 @@ export class Goban {
       return m
     }
     const mesh = (c: 'b' | 'w', m: MeshPhysicalMaterial, shadow: boolean) => {
-      const i = new InstancedMesh(lens(STONE[c].d, STONE[c].h), m, CAP)
+      const i = new InstancedMesh(seeded(lens(STONE[c].d, STONE[c].h), CAP), m, CAP)
       i.count = 0
       i.castShadow = shadow
       i.receiveShadow = true
@@ -502,7 +475,7 @@ export class Goban {
     this.stones = { b: mesh('b', stone(false, false), true), w: mesh('w', stone(true, false), true), bd: mesh('b', stone(false, true), false), wd: mesh('w', stone(true, true), false) }
     this.setStones('shell', false)
 
-    const bowlWood = new CanvasTexture(timber(maple.image as HTMLCanvasElement, 1024, 1024, { name: 'Chestnut', colour: [126, 74, 40], contrast: 1.8, bands: '200, 150, 120', grain: '90, 45, 20', ink: '' }))
+    const bowlWood = new CanvasTexture(turnedWood(maple.image as HTMLCanvasElement))
     bowlWood.colorSpace = SRGBColorSpace
     bowlWood.wrapS = bowlWood.wrapT = RepeatWrapping
     bowlWood.repeat.set(3, 1)
@@ -517,7 +490,11 @@ export class Goban {
     }
     this.bowls = { b: { bowl: part(bowlShape), lid: part(lidShape) }, w: { bowl: part(bowlShape), lid: part(lidShape) } }
     const loose = (c: 'b' | 'w') => {
-      const i = new InstancedMesh(lens(STONE[c].d, STONE[c].h), this.stones[c].material, BOWL_MOST + TAKEN_SHOWN)
+      const i = new InstancedMesh(seeded(lens(STONE[c].d, STONE[c].h), BOWL_MOST + TAKEN_SHOWN), this.stones[c].material, BOWL_MOST + TAKEN_SHOWN)
+      // the stones in the bowls and lids stay the ones they are
+      const seed = i.geometry.attributes.seed
+      const rnd = randoms(c === 'b' ? 101 : 211)
+      for (let k = 0; k < seed.count; k++) seed.setX(k, rnd())
       i.castShadow = i.receiveShadow = true
       i.frustumCulled = false
       i.count = 0
@@ -623,13 +600,23 @@ export class Goban {
     }
   }
 
+  /** Paints the sides of a block of this wood, and gives back the picture of its top. */
+  private saw(name: GoWood): HTMLCanvasElement {
+    const { top, end, side } = slab(this.maple.image as HTMLCanvasElement, GO_WOODS[name])
+    for (const [m, c] of [[this.ends, end], [this.sides, side]] as const) {
+      m.map?.dispose()
+      m.map = new CanvasTexture(c)
+      m.map.colorSpace = SRGBColorSpace
+      m.map.anisotropy = this.anisotropy
+      m.needsUpdate = true
+    }
+    return top
+  }
   /** Makes the board of another wood; the stones stay. */
   setWood(name: GoWood) {
     if (name === this.woodName) return
     this.woodName = name
-    this.wood = timber(this.maple.image as HTMLCanvasElement, 2048, 2048, GO_WOODS[name])
-    this.sideMap.image = this.wood
-    this.sideMap.needsUpdate = true
+    this.wood = this.saw(name)
     this.paint()
   }
   /** Letters and numbers around the board, or none. */
@@ -679,16 +666,16 @@ export class Goban {
     this.block.geometry.dispose()
     const h = gobanHeight(n)
     const box = new RoundedBoxGeometry(w, h, d, 4, 2.5 * MM)
-    // the sides show the wood at its own scale, not the picture of the top stretched down them
+    // each face shows its own picture whole; the ends take up the top's years where the edge meets them
     const p = box.attributes.position
-    const nrm = box.attributes.normal
     const uv = box.attributes.uv
-    for (let i = 0; i < p.count; i++) {
-      const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]
-      if (nrm.getY(i) > 0.7) uv.setXY(i, x / w + 0.5, z / d + 0.5)
-      else if (Math.abs(nrm.getX(i)) > 0.5) uv.setXY(i, (z + d / 2) / 6, (y + h) / 6)
-      else uv.setXY(i, (x + w / 2) / 6, (y + h) / 6)
-    }
+    for (const { start, count, materialIndex } of box.groups)
+      for (let i = start; i < start + count; i++) {
+        const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]
+        if (materialIndex! < 2) uv.setXY(i, z / d + 0.5, y / h + 0.5)
+        else if (materialIndex! < 4) uv.setXY(i, x / w + 0.5, z / d + 0.5)
+        else uv.setXY(i, x / w + 0.5, y / h + 0.5)
+      }
     this.block.geometry = box
     this.block.position.y = -h / 2
     this.paint()
@@ -798,7 +785,7 @@ export class Goban {
       const was = this.placed.get(p)
       if (c && (!was || was.colour !== c || was.scale < 1)) {
         // a stone lands a little off the point and turned its own way
-        const s: Placed = { colour: c as 1 | 2, dx: (rnd() - 0.5) * 1.2 * MM, dz: (rnd() - 0.5) * 1.2 * MM, yaw: rnd() * Math.PI * 2, lift: 0, scale: 1 }
+        const s: Placed = { colour: c as 1 | 2, dx: (rnd() - 0.5) * 1.2 * MM, dz: (rnd() - 0.5) * 1.2 * MM, yaw: rnd() * Math.PI * 2, lift: 0, scale: 1, seed: rnd() }
         this.placed.set(p, s)
         this.motions = this.motions.filter((m) => m.point !== p)
         if (animate && p === view.last) {
@@ -866,11 +853,13 @@ export class Goban {
       const [x, z] = this.centre(p)
       q.setFromAxisAngle(up, s.yaw)
       m.compose(new Vector3(x + s.dx, s.lift, z + s.dz), q, new Vector3(s.scale, s.scale, s.scale))
+      this.stones[key].geometry.attributes.seed.setX(counts[key], s.seed)
       this.stones[key].setMatrixAt(counts[key]++, m)
     }
     for (const k of Object.keys(counts) as (keyof typeof counts)[]) {
       this.stones[k].count = counts[k]
       this.stones[k].instanceMatrix.needsUpdate = true
+      this.stones[k].geometry.attributes.seed.needsUpdate = true
     }
     let labels = 0
     if (this.numbered) {
