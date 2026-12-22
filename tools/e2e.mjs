@@ -466,12 +466,13 @@ await click('e2', 0.4); await click('e4')
 assert.equal(await plies(), 1)
 step('go: chess after a problem, seen whole')
 
-// an iPhone with the network on the graphics card: go is played on the live board, in a page that never makes the whole
+// an iPhone with the network on the graphics card, and the live board asked for: go is played on it, in a page that never makes the whole
 // scene, which had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
 const small = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
 p = await small.newPage(); watch(p)
 await p.addInitScript(() => {
   if (!localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on')
+  if (!localStorage.getItem('staunton.goLive')) localStorage.setItem('staunton.goLive', '"on"')
   const make = HTMLCanvasElement.prototype.getContext
   window.scenes = 0
   HTMLCanvasElement.prototype.getContext = function (kind, ...r) { if (/webgl/.test(kind)) window.scenes++; return make.call(this, kind, ...r) }
@@ -531,6 +532,11 @@ await p.waitForTimeout(400)
 }
 assert.equal(`${await played()} ${await p.evaluate(() => `${window.scenes} ${document.querySelector('#go-gpu').checked}`)}`, 'E5 C3 G7 C7 0 true')
 await p.screenshot({ path: '.shots/e-go-flat.png' })
+// and with nothing asked for, as visitors have it, the photographs are what go is played on
+await p.evaluate(() => { localStorage.setItem('staunton.goLive', '"off"'); localStorage.removeItem('staunton.goBoard') })
+await p.reload()
+await p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured, null, { timeout: 45000 })
+assert.match(await p.evaluate(() => document.querySelector('#go-gpu-note').textContent), /photographs of the 3D one/)
 await p.evaluate(() => staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', time: null }))
 await on(null); await p.waitForFunction(() => window.staunton?.table.pieces.all?.length === 32)
 step('go: photographs where the live board had the page ended, and chess in 3D after it')

@@ -284,17 +284,22 @@ let go: Go | null = (() => {
 /**
  * The page a game is played on: `full` has the whole 3D scene, and is chess's; `live` has the go board alone in 3D
  * (`live.ts`), light enough to stand beside the network on an iPhone's or iPad's graphics card, where the whole scene had
- * the browser end the page; `flat` has no 3D at all (`flat.ts`), for the 2D board if chosen in Settings, and for the
- * photographed one where the live board had the page ended too. A game with a friend keeps the whole scene, and the
+ * the browser end the page, but not used for now; `flat` has no 3D at all (`flat.ts`), for the 2D board if chosen in
+ * Settings, and for the photographed one on such a card. A game with a friend keeps the whole scene, and the
  * processor, as loading the page again would break the connection.
  */
 const invited = /[#&]join=/.test(location.hash)
 type Page = 'full' | 'live' | 'flat'
+/**
+ * The live board is off: beside it too the browser ended the page, in 9 of its last 16 runs on a phone, and why is not
+ * known (docs/iphone-gpu.md). `staunton.goLive` set to `on` brings it back, for trying it.
+ */
+const liveWished = read<string>('staunton.goLive') === 'on'
 const pageFor = (g: Go | null): Page => {
   if (siteTesting || invited || !g || g.settings.online) return 'full'
   if (prefs.goView === '2d') return 'flat'
   if (!appleMobile() || !graphicsLikely()) return 'full'
-  return liveBoardFell() ? 'flat' : 'live'
+  return liveWished && !liveBoardFell() ? 'live' : 'flat'
 }
 /**
  * Set by a page drawn flat whose photographs of the 3D board are missing or of another board: the page loaded next
@@ -961,7 +966,6 @@ const pageSize = () => [$('scene').clientWidth, $('scene').clientHeight] as cons
  * the browser changes process where the site's isolation ends. Offline, or before the service worker isolates the
  * site, the page is only loaded again.
  */
-const HOP_WAIT = 4000
 async function handOver(why: string) {
   try {
     table.stage.pack()
@@ -972,8 +976,6 @@ async function handOver(why: string) {
   const there = (crossOriginIsolated || appleMobile()) && !read('staunton.noHop') && (await fetch('hop.html', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false))
   if (!there) return reloadFor(why)
   write('staunton.reloadReason', why)
-  // the phone needs a while to take back what the chess scene held
-  if (appleMobile()) write('staunton.hopWait', HOP_WAIT)
   location.replace(hop)
 }
 /** Whether the lines are named at the edge: when it is wished, and in lessons, which speak of points by name. */
@@ -3152,9 +3154,9 @@ function showGraphics() {
         : appleMobile()
           ? goGpu.checked && graphicsBarred() && go?.settings.online
             ? 'Not used in a game with a friend, which keeps the 3D board.'
-            : liveBoardFell()
+            : liveWished && liveBoardFell()
               ? `Ten times faster than the processor. The browser ended the page while the 3D board stood beside it, ${liveBoardFall() ?? 'no one knows when'}. So the board is now shown from photographs taken on this device, and the view cannot be turned. Turn this off and on again to try the 3D board once more.`
-              : 'Ten times faster than the processor. The 3D board is then drawn a little more simply, to leave room for it.'
+              : 'Ten times faster than the processor. The board is then shown from photographs of the 3D one, taken on this device when a game begins, and the view cannot be turned: the browser may end a page that has both.'
           : ''
   note.textContent = text
   note.hidden = !text
