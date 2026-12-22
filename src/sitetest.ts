@@ -57,6 +57,8 @@ interface Run {
   /** asked for graph capture, and whether the network has it */
   capture?: boolean
   captured?: boolean
+  /** why the card was not used */
+  refused?: string
   /** the average time a look took, as the page waits for it, over the looks after the first 10 */
   avgMs?: number
   timed?: number
@@ -202,7 +204,10 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   }
   // `&lab`: begins by itself and tells the server how it goes, for a machine with nobody at it (`tools/webkit`)
   const lab = /&lab\b/.test(location.hash)
-  if (lab) o.chooseGraphics(true)
+  if (lab) {
+    o.chooseGraphics(true)
+    o.goPlayer.patient = true
+  }
   if (run || lab) void begin()
   async function begin() {
     // the box stays on top all through the run, so that nothing else is pressed
@@ -253,6 +258,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         }
         r.at = Date.now()
         r.gpu = o.goPlayer.gpu
+        r.refused = o.goPlayer.refused
         if (o.table?.stage.firstStowed !== undefined) r.firstStowed = o.table.stage.firstStowed / 1000
         r.captured = o.goPlayer.captured
         r.starts = o.goPlayer.starts

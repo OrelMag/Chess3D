@@ -31,7 +31,7 @@ jobs:
           id=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b | tail -2
-      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 60 lab-out
+      - run: node tools/webkit/lab.mjs ${{ matrix.where }} ${{ matrix.where == 'sim' && '70 lab-out site bare game' || '45 lab-out site lost bare game steadygame capture' }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:

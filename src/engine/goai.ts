@@ -76,6 +76,9 @@ export class GoPlayer {
   captured = false
   /** for the site's test: nudge the worker's collector once the network is started (`collect` in `kata.worker.ts`) */
   collect = false
+  /** for the lab: a slow card is used all the same; and why the card was refused */
+  patient = false
+  refused?: string
   /** what the worker held after the last look, when counted */
   counts?: Counts
   /** the network has run here before: loading again is a restart, not a download */
@@ -175,6 +178,7 @@ export class GoPlayer {
             this.starting = false
             this.gpu = data.gpu
             this.captured = data.captured
+            this.refused = data.refused
             this.cores = data.threads
             // the worker times a 9×9 board
             this.times = new Map([[9, data.ms]])
@@ -207,7 +211,7 @@ export class GoPlayer {
       let card = false
       void useGraphics().then((gpu) => {
         card = gpu
-        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect, patient: this.patient } satisfies KataRequest)
       })
     })
   }

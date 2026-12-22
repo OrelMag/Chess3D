@@ -14,6 +14,10 @@ const VARIANTS = {
   noscene: '#site-test&lab&noscene',
   late: '#site-test&lab&late=25',
   capture: '#site-test&lab&capture&nonudge',
+  lost: '#site-test&lab&lost',
+  bare: '#site-test&lab&bare',
+  game: '#site-test&lab&game',
+  steadygame: '#site-test&lab&game&nohold&nothrift',
 }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' }
 mkdirSync(out, { recursive: true })
@@ -84,7 +88,7 @@ for (const name of asked.length ? asked : Object.keys(VARIANTS)) {
   }
   if (where === 'sim') run('xcrun', 'simctl', 'io', 'booted', 'screenshot', join(out, `${name}.png`))
   else run('screencapture', '-x', join(out, `${name}.png`))
-  console.log('last word:', JSON.stringify(last)?.slice(0, 900))
+  console.log('last word:', JSON.stringify(last)?.slice(0, 1500))
 }
 close()
 process.exit()

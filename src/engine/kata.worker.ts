@@ -20,7 +20,7 @@ export type KataRequest =
    * garbage collector, 0 for none; `capture`: on the card, capture the network's steps once and replay them;
    * `collect`: nudge the collector once the network is started, for the copies of its file left behind
    */
-  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean }
+  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean; patient?: boolean }
   | ({ type: 'think'; id: number } & Inputs)
   /** lets go of the network and all it holds on the graphics card, before the worker is ended */
   | { type: 'release' }
@@ -30,7 +30,7 @@ export type KataReply =
   /** downloaded, and starting: a step of it is done */
   | { type: 'starting' }
   /** where the network runs, on how many of the processor's cores, how long its first looks took, and whether captured */
-  | { type: 'ready'; gpu: boolean; ms: number; threads: number; captured: boolean }
+  | { type: 'ready'; gpu: boolean; ms: number; threads: number; captured: boolean; refused?: string }
   /** the graphics card failed during play, and the network has moved to the processor */
   | { type: 'processor' }
   /** `downloaded` when the network had come down whole, so that a second try need not fetch it again */
@@ -144,8 +144,11 @@ function counted(): Counts | undefined {
   const wasmMB = [...seen].reduce((n, m) => n + m.buffer.byteLength, 0) / 2 ** 20
   return { ...counts, wasmMB }
 }
-/** a graphics card slower than this a look is no better than the processor */
+/** a graphics card slower than this a look is no better than the processor; a lab's borrowed Mac may be */
 const SLOW = 600
+/** why the card was not used, for the site's test */
+let refused: string | undefined
+let patient = false
 
 const create = (buffer: ArrayBuffer, ep: 'wasm' | 'webgpu', capture = false) =>
   capture
@@ -310,10 +313,11 @@ async function load(
         if (capturing) captured = await hold(session)
         step()
         const ms = await trial(session, true)
-        if (ms > SLOW) throw new Error(`it takes ${Math.round(ms)} ms a look`)
+        if (ms > (patient ? 60_000 : SLOW)) throw new Error(`it takes ${Math.round(ms)} ms a look`)
         return { gpu: true, ms, threads: 1, captured: capturing }
       } catch (e) {
         const why = e instanceof Error ? e.message : e
+        refused = String(why)
         console.warn(capturing ? `The Go network's steps are not captured on the graphics card: ${why}` : `The Go network runs on the processor, as the graphics card would not: ${why}`)
         await session?.release().catch(() => undefined)
         letGo(captured)
@@ -321,6 +325,7 @@ async function load(
       }
     }
   } else {
+    if (allowed) refused = 'no graphics card for WebGPU'
     ort = await import('onnxruntime-web/wasm')
     ort.env.wasm.numThreads = cores(threads)
   }
@@ -349,6 +354,7 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
   }
   if (data.type === 'load') {
     nudgeEvery = data.nudge ?? 0
+    patient = !!data.patient
     if (data.count) count()
     let downloaded = false
     try {
@@ -358,7 +364,7 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       const { gpu, ms, threads, captured: replayed } = await load(buffer, data.gpu, data.threads, !!data.capture)
       onGpu = gpu
       model = gpu ? { url: data.model, bytes: data.bytes } : undefined
-      post({ type: 'ready', gpu, ms, threads, captured: replayed })
+      post({ type: 'ready', gpu, ms, threads, captured: replayed, refused })
       // the network's file, and its copy rewritten for capture, are left behind, 27 MB each, and a worker that makes
       // little garbage of its own keeps them for half a minute
       if (data.collect) shake(16)
