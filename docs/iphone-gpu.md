@@ -194,7 +194,9 @@ What follows from it:
 
 **In the game** since then, as the user chose: from the seat go is played on the photographs, and once the view is turned, closed in or seen from above, the board is drawn by hand, bowls and moving stones included (`src/scene/drawn.ts`). The network's steps are captured on that page, as in every run of the series. `&drawn` now draws the board of the game, which does more than the one that lived: bowls, stones in heaps, softer shadows, and 2.25 pixels a point in place of 1.75.
 
-*Real games with it, and a longer run: not yet.*
+**The tenth series**, `#site-test&batch` since then, gives that board ten minutes, twice, each time after two runs of 35 s of the live board in WebGL, to tell whether the phone is in a spell in which pages die.
+
+*Results, and real games with it: not yet.*
 
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.
 

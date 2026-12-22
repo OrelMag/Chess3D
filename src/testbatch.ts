@@ -6,20 +6,17 @@
  */
 import { chooseGraphics } from './engine/graphics'
 
-const KEY = 'staunton.siteTestNinth'
+const KEY = 'staunton.siteTestTenth'
 /**
- * The ninth series, before a board is written in another technology: does the page live with no board at all? Beside
- * the network on the card stand nothing, a board drawn by hand without WebGL (`scene/drawn.ts`), and the live board of
- * `live.ts`, which has died most. The deaths come in spells, so the three follow one another closely, each as often
- * first, second and third, and only what happens within a spell counts. All come from the chess scene, as the live
- * board died likeliest so. Every death so far came within 25 s.
+ * The tenth series: the board drawn by hand, as a game has it now (`flat.ts`), for ten minutes at a time. The one that
+ * lived the ninth series was plainer, and lived 35 s a run. The live board in WebGL comes twice before each: if it
+ * lives all four times the phone was in a good spell, and the long runs prove less.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
 const BASE = '&capture&nonudge&noscene&game'
-const NONE: Kind = [BASE, 'No board', 35, 200]
-const HAND: Kind = [`${BASE}&drawn`, 'Board without WebGL', 35, 200]
-const LIVE: Kind = [`${BASE}&real`, 'Light 3D board', 35, 200]
-const ORDER = [LIVE, NONE, HAND, NONE, HAND, LIVE, HAND, LIVE, NONE, LIVE, HAND, NONE, HAND, NONE, LIVE, NONE, LIVE, HAND]
+const HAND: Kind = [`${BASE}&drawn`, 'Board drawn by hand', 600, 200]
+const LIVE: Kind = [`${BASE}&real`, 'Light 3D board, for comparison', 35, 200]
+const ORDER = [LIVE, LIVE, HAND, LIVE, LIVE, HAND]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */
