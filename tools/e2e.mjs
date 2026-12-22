@@ -711,6 +711,8 @@ for (let i = 1; i < 15; i++) {
   await next()
   if (i === 2) {
     assert.equal(await title(), 'The royal fork'); assert.deepEqual(await pointed(), [0, 2])
+    await p.click('#course-watch'); await p.waitForFunction(() => document.querySelector('#course-watch').textContent === 'Try it yourself', null, { timeout: 30000 })
+    await p.click('#course-watch'); await p.waitForFunction(() => !staunton.game().ply && !document.querySelector('#course-show').disabled)
     await p.click('#course-show'); await p.waitForFunction(() => staunton.table.board.arrows.value.filter((v) => v.lengthSq()).length === 2)
   }
 }
@@ -752,13 +754,24 @@ await next(); assert.match(await p.textContent('#course-count'), /^Tactics, less
 const stone = async (at) => { await p.fill('#go-typed-move', at); await p.press('#go-typed-move', 'Enter') }
 const moves = (n) => p.waitForFunction((n) => staunton.go().moves.length === n && !document.querySelector('#course-show').disabled, n, { timeout: 15000 })
 assert.equal(await p.evaluate(() => staunton.table.goban.labels), true)
+/** the numbers on the go board, with which are moves already taken off again or still to come */
+const numbers = () => p.evaluate(() => [...document.querySelectorAll('#go-letters i')].map((i) => i.textContent + (i.className.includes('step') ? '*' : '')).sort((a, b) => parseInt(a) - parseInt(b)))
 for (let i = 1; i < 12; i++) {
   if ((await title()) === 'The ladder') {
+    // watched to the end it stays on the board as a diagram, and does not count as done
+    await p.click('#course-watch'); await p.waitForFunction(() => document.querySelector('#course-watch').textContent === 'Try it yourself', null, { timeout: 40000 })
+    const shown = await numbers(); assert.equal(shown.length, 15); assert.equal(shown.filter((n) => n.endsWith('*')).length, 7)
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('staunton.prefs')).learnt.some((l) => /ladder$/.test(l))), false)
+    await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-ladder-shown.png' })
+    await p.click('#course-watch'); await p.waitForFunction(() => !staunton.go().moves.length && !document.querySelector('#go-letters i'))
     await stone('C5'); await moves(2); await stone('G7'); await p.waitForTimeout(300); await moves(2)
     assert.match(await p.textContent('#course-hint'), /two liberties/)
     await p.screenshot({ path: '.shots/e-ladder.png' })
   }
-  await solve(); await next()
+  await solve()
+  if ((await title()) === 'The snapback') assert.deepEqual(await numbers(), ['1,3', '2*'])
+  if ((await title()) === 'Life without eyes') { assert.deepEqual(await numbers(), ['1', '2*', '3*']); await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-seki.png' }) }
+  await next()
 }
 assert.equal(await title(), 'A threat for the ko')
 await stone('F5'); await moves(2); await stone('D8'); await moves(4); await stone('F5')

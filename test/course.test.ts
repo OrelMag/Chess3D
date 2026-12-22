@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { BOOKS, CHESS_COURSE, chessStage, GO_BOOKS, GO_COURSE, goStage, goWanted } from '../src/course'
+import { BOOKS, CHESS_COURSE, chessStage, GO_BOOKS, GO_COURSE, goFollow, goStage, goWanted } from '../src/course'
 import { endingOf } from '../src/game'
 import { Go } from '../src/go'
 
@@ -109,6 +109,19 @@ describe('lessons on tactics and shape at go', () => {
     const breaker = played('The ladder breaker').g
     expect(breaker.chainAt(breaker.board, breaker.parse('B5')!).liberties).toBe(3)
     expect(played('A threat for the ko')).toMatchObject({ took: [1, 0, 0, 1], koAt: [1] })
+  })
+  it('goes on by the rules after the lesson, and takes what it says', () => {
+    const took: Record<string, number> = { 'From which side?': 3, 'Life without eyes': 4, 'Mend your cut': 1 }
+    const going = steps.filter((s) => s.follow)
+    expect(going.length).toBeGreaterThan(7)
+    for (const s of going) {
+      const { g } = play(s)
+      expect(goFollow(s, g.moves), s.title).toBe(s.follow)
+      for (const m of s.follow!.moves) expect(g.play(m), `${s.title}: ${m}`).toBe(true)
+      expect(g.captured.length, s.title).toBe(took[s.title] ?? 0)
+    }
+    // another way of doing it is not followed by moves that may not fit
+    expect(goFollow(steps.find((s) => s.title === 'Mend your cut')!, ['E4'])).toBeNull()
   })
   it('knows the seki it speaks of: whoever plays inside is taken', () => {
     const s = steps.find((s) => s.title === 'Life without eyes')!

@@ -43,6 +43,8 @@ export interface GoStep extends Told {
   ok: string[] | null
   /** White's answer to that, and what Black should play then, as often as it goes on */
   then?: { reply: string; ok: string[] }[]
+  /** how it goes on, White first, numbered on the board once it is done, with what there is to see in it */
+  follow?: { moves: string[]; say: string }
 }
 
 export const CHESS_COURSE: ChessStep[] = [
@@ -319,6 +321,11 @@ export function goStage(s: GoStep, moves: readonly string[]): CourseStage {
   }
   if (moves.length % 2 === 0) return 'yours'
   return (moves.length - 1) / 2 === (s.then?.length ?? 0) ? 'done' : 'reply'
+}
+/** What is shown after a lesson: how it goes on, unless Black took another of the ways allowed, which it need not fit. */
+export function goFollow(s: GoStep, moves: readonly string[]) {
+  const last = s.then?.at(-1)?.ok ?? s.ok
+  return s.follow && goStage(s, moves) === 'done' && moves[0] === s.ok?.[0] && moves.at(-1) === last?.[0] ? s.follow : null
 }
 /** The points asked for when this many moves have been made, or null for any. */
 export const goWanted = (s: GoStep, made: number): string[] | null => (made ? s.then![made / 2 - 1].ok : s.ok)

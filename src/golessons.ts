@@ -24,6 +24,7 @@ export const GO_TACTICS: GoStep[] = [
     ok: ['E2'],
     then: [{ reply: 'D1', ok: ['C1', 'E1'] }],
     done: 'It can only crawl along the first line now, one liberty at a time, and is lost. From the other side it would have run out into the open.',
+    follow: { moves: ['E1', 'F1'], say: 'If White crawls on to E1, Black takes three at F1.' },
     hint: 'Below is the edge, to the right the open board. Close the open side.',
   },
   {
@@ -122,6 +123,7 @@ export const GO_TACTICS: GoStep[] = [
     show: ['B1', 'C1', 'D1', 'C2'],
     ok: ['C1'],
     done: 'White can no longer make two eyes, wherever the next stone goes. Had White played there, the group would have lived. Remember: the other side’s best point is yours.',
+    follow: { moves: ['C2', 'B1'], say: 'If White tries C2, Black’s B1 leaves room for one eye only.' },
     hint: 'Of the four, one lies in the middle.',
   },
   {
@@ -140,6 +142,7 @@ export const GO_TACTICS: GoStep[] = [
     show: ['C1', 'C2'],
     ok: anywhereBut(['C1', 'C2'], 'C5'),
     done: 'Right: leave it as it is, to the end of the game. The two points belong to nobody.',
+    follow: { moves: ['C2', 'C1'], say: 'See what happens if White begins: C2, and Black takes four stones at C1.' },
     hint: 'If you fill C2, White takes four stones at C1. Any point outside will do.',
   },
   {
@@ -190,6 +193,7 @@ export const GO_STRATEGY: GoStep[] = [
     show: ['E4'],
     ok: ['F4', 'E3', 'E4'],
     done: 'The solid way is to fill E4. With F4 or E3 you make a tiger’s mouth instead: a white stone in it could be taken at once, and yours does more besides.',
+    follow: { moves: ['E4', 'E3'], say: 'If White cuts at E4 all the same, Black takes the stone at E3.' },
     hint: 'Fill the point, or put a stone beside it so that whoever enters is in atari.',
   },
   {
@@ -211,6 +215,7 @@ export const GO_STRATEGY: GoStep[] = [
     show: ['E6'],
     ok: ['E6'],
     done: 'A proverb says: bend at the head of two stones, even with your eyes shut. And when your own two stand like that, stretch before it happens to you.',
+    follow: { moves: ['F6', 'F7'], say: 'White usually bends back at F6, and you stay ahead at F7.' },
     hint: 'The head is the point the pair would move to next, away from the edge.',
   },
   {
@@ -231,6 +236,7 @@ export const GO_STRATEGY: GoStep[] = [
     w: ['D4', 'D6', 'D10', 'L4'],
     ok: ['J3'],
     done: 'If White comes between, you can catch or get round him. From two stones standing, go three spaces; from a wall of three, four.',
+    follow: { moves: ['K3', 'J4'], say: 'If White leans on you at K3, stand up at J4.' },
     hint: 'Along the third line to the right, with two empty points between.',
   },
   {
@@ -242,6 +248,7 @@ export const GO_STRATEGY: GoStep[] = [
     show: ['L3'],
     ok: ['L3'],
     done: 'There is room to live there, and White cannot prevent it. White gets a wall facing the middle for it, so do not hurry while other corners are open.',
+    follow: { moves: ['L4', 'K3', 'J4', 'J3'], say: 'White stops you on one side, and you crawl out along the other.' },
     hint: 'The point three lines from both edges, diagonally below the star point.',
   },
   {
@@ -253,6 +260,7 @@ export const GO_STRATEGY: GoStep[] = [
     ok: ['D1'],
     then: [{ reply: 'C1', ok: ['E1'] }],
     done: 'White must mend at C2 now, or lose the stone on the first line. You have gained two points, and it is your move again.',
+    follow: { moves: ['C2'], say: 'White’s answer at C2 is marked 4.' },
     hint: 'First D1, under White’s wall. Then connect it at E1.',
   },
   {
@@ -263,6 +271,7 @@ export const GO_STRATEGY: GoStep[] = [
     show: ['B1'],
     ok: ['B1'],
     done: 'White cannot cut it off, only push it back a little. On a big board it is worth eight points or so, and you usually keep the move.',
+    follow: { moves: ['B2', 'C1', 'D2', 'D1'], say: 'White pushes from B2 and D2, and you join up along the edge.' },
     hint: 'Count from E2: three lines to the left, and one down to the edge.',
   },
 ]

@@ -41,7 +41,7 @@ import { captureMove, CROSSCUT, isCaptureLevel } from './capturego'
 import { readGroup, type GroupRead } from './goread'
 import { goFacts, stillOpen } from './gorules'
 import { factsOf, MOVES, whyNot, whyNotTyped, whyStuck, type Fact } from './rules'
-import { BOOKS, chessStage, GO_BOOKS, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type Shown } from './course'
+import { BOOKS, chessStage, GO_BOOKS, goFollow, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type Shown } from './course'
 import { cornerKey, cornerProblem, CORNERS, pickCorner } from './corners'
 import { GO_LEVELS, leadsHome, pickGoProblem, region, solution, standing, type GoLevel, type GoProblem, type GoStage } from './goproblems'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
@@ -373,8 +373,8 @@ let goRead: { g: Go; key: string; r: GroupRead } | null = null
 function readStones(p: number) {
   const g = go!
   const again = readHere(g)?.stones.includes(p)
-  // a ladder read out would answer a problem or a lesson, and is not asked of the computer against a friend
-  const r = again ? null : readGroup(g, p, !g.settings.problem && !g.settings.online)
+  // a ladder read out would answer a problem, and is not asked of the computer against a friend
+  const r = again ? null : readGroup(g, p, (!g.settings.problem || !!course()) && !g.settings.online)
   goRead = r && { g, key: movesKey(g), r }
   if (r) rule(r.text, true)
   else if (course()) (courseRule = null), showCourse()
@@ -1067,6 +1067,7 @@ function showGo(animate: boolean) {
       : {}
   const read = readHere(g)
   // a ladder is numbered on the board, each number in the colour that plays there
+  if (lesson && !read?.line.length) showLetters(lessonNumbers(g))
   if (read?.line.length) showLetters(read.line.map((p, i) => ({ text: String(i + 1), p, as: i % 2 ? otherStone(read.first) : read.first })))
   showCoach(g)
   if (flat) void wearPictures()
@@ -1077,7 +1078,8 @@ function showGo(animate: boolean) {
       : { size: g.size, board: g.board, last: g.last, dead: guess?.dead ?? g.dead, owner: score?.owner ?? guess?.owner ?? null, taken: g.taken, liberties: read?.liberties.filter((p) => !read.line.includes(p)), ...help },
     performance.now(),
     animate,
-    prefs.lastMove || goViewed !== null,
+    // in a lesson the last stone bears its number
+    (prefs.lastMove || goViewed !== null) && !lesson,
   )
   table.goban.showNumbers(prefs.goNumbers ? (better ? moveNumbers(better, better.moves.length, better.board) : moveNumbers(g, past ? goViewed! : g.moves.length, onBoard)) : null, nearStone() === 'w')
   $('app').classList.toggle('past', looking)
@@ -1241,6 +1243,20 @@ function showGo(animate: boolean) {
 const captureEnd = (g: Go, winner: Stone) => {
   const n = g.captured.length
   return n ? `${STONE_NAME[winner]} takes ${n === 1 ? 'a stone' : `${n} stones`}${g.settings.capture! > 1 ? `, ${g.taken[winner]} in all,` : ''} and wins.` : `${STONE_NAME[otherStone(winner)]} has no move left. ${STONE_NAME[winner]} wins.`
+}
+/**
+ * The moves of a lesson, numbered on the board as in a diagram: on the stones, and as small stones of their own where
+ * they were taken again, so that a ladder is still seen when it is over. Once it is done, how it goes on as well.
+ */
+function lessonNumbers(g: Go): { text: string; p: number; as?: Stone }[] {
+  const all = [...g.moves, ...(goFollow(goLessonOf(g).told, g.moves)?.moves ?? [])]
+  const at = new Map<number, { n: number[]; by: Stone; later: boolean }>()
+  for (const [i, m] of all.entries()) {
+    const p = g.parse(m)!
+    // a point played on twice, as in a snapback, bears both numbers
+    at.set(p, { n: [...(at.get(p)?.n ?? []), i + 1], by: g.colourOf(i), later: i >= g.moves.length })
+  }
+  return [...at].map(([p, { n, by, later }]) => ({ p, text: n.join(','), as: later || !g.board[p] ? by : undefined }))
 }
 /** For each point, the move that put the stone now on it there, counting the first `upto` moves; 0 for none. */
 function moveNumbers(g: Go, upto: number, board: ArrayLike<number>): Uint16Array {
@@ -2048,9 +2064,12 @@ function lessonShows(): Shown {
 let courseHint = false
 /** why the move just tried in a lesson is not allowed, said in the card in place of the hint */
 let courseRule: string | null = null
+/** the lesson on the board plays itself, or has done so: it does not count as done */
+let courseWatched = false
 function startCourse(book: AnyBook, step = prefs[COURSE_PREF[book]]) {
   courseHint = false
   courseRule = null
+  courseWatched = false
   const all = isGoBook(book) ? GO_BOOKS[book].steps() : BOOKS[book].steps()
   // once gone through, they begin again
   if (!(step >= 0 && step < all.length)) step = 0
@@ -2107,6 +2126,7 @@ async function courseGoTurn(g: Go) {
 function courseDone() {
   const c = course()!
   courseHint = false
+  if (courseWatched) return showCourse()
   prefs[COURSE_PREF[c.book]] = c.step + 1
   const key = `${c.book}/${c.told.title}`
   if (!prefs.learnt.includes(key)) prefs.learnt = [...prefs.learnt, key]
@@ -2123,7 +2143,16 @@ function showCourse() {
   const last = step === of - 1
   $('course-count').textContent = `${c.book === 'gofirst' ? 'Go' : c.book === 'first' ? 'Chess' : bookOf(c.book).name}, lesson ${step + 1} of ${of}`
   $('course-title').textContent = told.title
-  $('course-text').textContent = now === 'done' ? told.done : told.text
+  const follow = go && goFollow(goLessonOf(go).told, go.moves)
+  $('course-text').textContent = now === 'done' ? `${told.done}${follow ? ` ${follow.say}` : ''}` : told.text
+  // a lesson of several moves can be watched first, then tried
+  const made = go ? go.moves.length : game.ply
+  const long = !!(go ? goLessonOf(go).told.then : lessonHere().steps[step].turns.length > 1)
+  const over = courseWatched && now === 'done'
+  button('course-watch').hidden = !long || (!courseWatched && made > 0)
+  button('course-watch').disabled = courseWatched && !over
+  button('course-watch').textContent = over ? 'Try it yourself' : courseWatched ? 'Watch…' : 'Watch it first'
+  button('course-watch').classList.toggle('primary', over)
   const hint = now === 'done' ? '' : (courseRule ?? (courseHint ? told.hint : ''))
   const fresh = $('course-hint').textContent !== hint
   $('course-hint').textContent = hint
@@ -2132,12 +2161,12 @@ function showCourse() {
   $('course').classList.toggle('done', now === 'done')
   button('course-back').disabled = !step
   button('course-show').hidden = now === 'done'
-  button('course-show').disabled = now !== 'yours'
+  button('course-show').disabled = now !== 'yours' || courseWatched
   // the lessons lead on to one another, and the last ones to a game
   const on = AFTER_BOOK[c.book]
   button('course-next').textContent = last && now === 'done' ? (on ? bookOf(on).name : 'Play a game') : now === 'done' ? 'Next' : 'Skip'
   button('course-next').hidden = last && now !== 'done'
-  button('course-next').classList.toggle('primary', now === 'done')
+  button('course-next').classList.toggle('primary', now === 'done' && !over)
 }
 button('course-back').onclick = () => {
   const c = course()
@@ -2154,7 +2183,23 @@ button('course-next').onclick = () => {
   openNewGame()
 }
 /** Makes the move that is asked for. */
-button('course-show').onclick = () => {
+button('course-watch').onclick = async () => {
+  const c = course()
+  if (!c) return
+  if (courseWatched) return startCourse(c.book, c.step)
+  courseWatched = true
+  showCourse()
+  const [g, chess] = [go, game]
+  // for as long as this lesson is on the board, a move whenever one is asked for, and time to see it
+  while (courseWatched && go === g && game === chess) {
+    const now = course()?.now
+    if (!now || now === 'done') return
+    if (now === 'yours') courseMove()
+    await new Promise((done) => setTimeout(done, c.go ? 650 : 900))
+  }
+}
+button('course-show').onclick = courseMove
+function courseMove() {
   const c = course()
   if (c?.now !== 'yours') return
   if (go) {
