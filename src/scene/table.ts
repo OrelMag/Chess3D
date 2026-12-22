@@ -8,7 +8,7 @@ import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardLook, type Marks } from './board'
 import { SURFACES, lay, type Surface, type SurfaceName } from './surfaces'
 import { Clock, CLOCK_REACH, type ClockState } from './clock'
-import { Goban } from './goban'
+import { Goban, type GoStand } from './goban'
 import { occluders } from './occlusion'
 import type { GoSize } from '../go'
 import { centre, DESIGNS, squareAt, thickness, type DesignName } from './layout'
@@ -170,6 +170,15 @@ export class Table {
     // the chess board's pictures leave the card while go is played, to leave room for the go network there
     if (on) this.stage.freeHidden()
     this.stage.disturb()
+  }
+
+  /** Changes the go board for one of another build; says whether it did, when the view should be framed again. */
+  setGoStand(stand: GoStand): boolean {
+    const { goban } = this
+    const size = goban.size
+    if (!goban.setStand(stand)) return false
+    if (this.stones) this.playGo(size, this.stones)
+    return true
   }
 
   /** Sets the go bowls out for the shape of the screen; says whether they moved, when the view should be framed again. */

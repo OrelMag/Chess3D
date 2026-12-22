@@ -251,7 +251,7 @@ export class Stage {
   private slow = 0
   private last = 0
   /** a turn of the camera to a set view, which also brings a panned view back to the middle of the board */
-  private glide: { from: Vector3; to: Vector3; start: number; length: number; leanFrom: number; leanTo: number; aimFrom: Vector3 } | null = null
+  private glide: { from: Vector3; to: Vector3; start: number; length: number; leanFrom: Vector2; leanTo: Vector2; aimFrom: Vector3 } | null = null
   private shadowsStale = true
   readonly modest: boolean
   /** the near and far men go a little soft, as through a camera */
@@ -399,9 +399,9 @@ export class Stage {
 
   /**
    * Where the board, and whatever else is asked for, falls across the picture from a distance:
-   * the leftmost and rightmost points, from -1 to 1 before the picture is shifted, and whether it fits from top to bottom.
+   * the outermost points on each side, from -1 to 1 before the picture is shifted.
    */
-  private spread(d: number, polar: number, azimuth: number): { left: number; right: number; upright: boolean } {
+  private spread(d: number, polar: number, azimuth: number): { left: number; right: number; top: number; bottom: number } {
     const c = this.camera.clone()
     c.clearViewOffset()
     c.position.setFromSphericalCoords(d, polar, azimuth)
@@ -414,36 +414,39 @@ export class Stage {
         ? [[-f.x - 0.4, 0, f.z + 0.4], [f.x + 0.4, 0, f.z + 0.4], [-f.x - 0.4, 0, -f.z - 0.4], [f.x + 0.4, 0, -f.z - 0.4], [-f.x, -f.h, f.z], [f.x, -f.h, f.z], [-f.x, -f.h, -f.z], [f.x, -f.h, -f.z]]
         : [[-wide, 0, 4.9], [wide, 0, 4.9], [-4.9, 0, -4.9], [4.9, 0, -4.9], [-3.5, 1.75, -3.5], [3.5, 1.75, -3.5]]
     ).map((p) => new Vector3(...p))
-    let [left, right, upright] = [Infinity, -Infinity, true]
+    let [left, right, top, bottom] = [Infinity, -Infinity, -Infinity, Infinity]
     for (const p of [...corners, ...this.also]) {
       const q = p.clone().project(c)
       left = Math.min(left, q.x)
       right = Math.max(right, q.x)
-      upright &&= Math.abs(q.y) < 0.9
+      top = Math.max(top, q.y)
+      bottom = Math.min(bottom, q.y)
     }
-    return { left, right, upright }
+    return { left, right, top, bottom }
   }
 
   /**
    * Distance at which the whole board, and whatever else is asked for, fits the window as seen from `azimuth`,
    * and how far the picture then leans sideways, as a share of its width, to keep them all beside the panel.
-   * Without a clock the board is centred and nothing leans.
+   * Without a clock the board is centred and nothing leans. A go board, which may stand high on its feet, leans up or
+   * down as well, so that the whole of it fills the picture; not on an upright screen, whose width decides.
    */
-  private fit(polar: number, azimuth = this.controls.getAzimuthalAngle()): { distance: number; lean: number } {
+  private fit(polar: number, azimuth = this.controls.getAzimuthalAngle()): { distance: number; lean: Vector2 } {
+    const middling = !!this.field && this.camera.aspect > 0.8
     const room = 1.92 - (2 * this.inset()) / this.renderer.domElement.clientWidth
     let [near, far] = [2.5, 60]
     for (let i = 0; i < 24; i++) {
       const d = (near + far) / 2
-      const { left, right, upright } = this.spread(d, polar, azimuth)
-      if (right - left <= room && upright) far = d
+      const { left, right, top, bottom } = this.spread(d, polar, azimuth)
+      if (right - left <= room && (middling ? top - bottom < 1.8 : top < 0.9 && bottom > -0.9)) far = d
       else near = d
     }
-    const { left, right } = this.spread(far, polar, azimuth)
-    return { distance: far, lean: this.also.length ? (left + right) / 4 : 0 }
+    const { left, right, top, bottom } = this.spread(far, polar, azimuth)
+    return { distance: far, lean: new Vector2(this.also.length ? (left + right) / 4 : 0, middling ? -(top + bottom) / 4 : 0) }
   }
-  /** share of the picture's width by which it leans; see `fit` */
-  private lean = 0
-  private setLean(lean: number) {
+  /** shares of the picture's width and height by which it leans; see `fit` */
+  private lean = new Vector2()
+  private setLean(lean: Vector2) {
     this.lean = lean
     this.aim(0, 0)
   }
@@ -626,8 +629,8 @@ export class Stage {
   private aim(dx: number, dy: number) {
     const { x: w, y: h } = this.renderer.getDrawingBufferSize(new Vector2())
     const inset = this.posing ? 0 : this.inset()
-    const lean = this.posing ? 0 : this.lean * w
-    this.camera.setViewOffset(w, h, (inset / 2) * this.renderer.getPixelRatio() + lean + dx, dy, w, h)
+    const lean = this.posing ? new Vector2() : this.lean
+    this.camera.setViewOffset(w, h, (inset / 2) * this.renderer.getPixelRatio() + lean.x * w + dx, lean.y * h + dy, w, h)
   }
 
   private pass(material: ShaderMaterial, target: WebGLRenderTarget | null) {
@@ -915,7 +918,7 @@ export class Stage {
       const t = Math.min(1, (now - this.glide.start) / this.glide.length)
       const k = t * t * (3 - 2 * t)
       this.controls.target.copy(this.glide.aimFrom).multiplyScalar(1 - k)
-      this.setLean(this.glide.leanFrom + (this.glide.leanTo - this.glide.leanFrom) * k)
+      this.setLean(this.glide.leanFrom.clone().lerp(this.glide.leanTo, k))
       this.place(new Vector3().lerpVectors(this.glide.from, this.glide.to, k))
       if (t === 1) this.glide = null
     } else this.controls.update()

@@ -389,6 +389,7 @@ export class FlatTable {
   }
   readonly pieces = { design: DESIGNS.staunton, onland: () => {}, at: () => undefined, release: () => {}, setKnights: () => {} }
   setBowls = () => false
+  setGoStand = () => false
   setClock = () => false
   onPage = () => null
   arrange = () => {}

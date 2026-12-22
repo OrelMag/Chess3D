@@ -43,8 +43,18 @@ export const ACROSS = 22 * MM
 export const ALONG = 23.7 * MM
 /** wood beyond the outer lines: wide enough that a stone on the edge sits well inside the board */
 export const MARGIN = 25 * MM
-/** a table board: two sun thick for 19 lines, thinner for the small boards, as they are made */
-export const gobanHeight = (n: GoSize) => ({ 9: 36, 13: 45, 19: 60 })[n] * MM
+/** What the board is: a slab for a table, or a thick block on four carved feet for the floor. Settings are built from this list. */
+export const GO_STANDS = { table: { name: 'Table board' }, floor: { name: 'Floor board on feet' } }
+export type GoStand = keyof typeof GO_STANDS
+export const isGoStand = (s: string): s is GoStand => Object.hasOwn(GO_STANDS, s)
+/**
+ * How thick a board is, and how high its feet hold it. A table board is two sun thick for 19 lines, thinner for the
+ * small boards, as they are made; a floor board of the four-sun class is a block of 115 mm standing 220 mm high.
+ */
+const BUILD: Record<GoStand, Record<GoSize, { block: number; feet: number }>> = {
+  table: { 9: { block: 36, feet: 0 }, 13: { block: 45, feet: 0 }, 19: { block: 60, feet: 0 } },
+  floor: { 9: { block: 70, feet: 68 }, 13: { block: 90, feet: 84 }, 19: { block: 115, feet: 105 } },
+}
 
 export { GO_WOODS, isGoWood, type GoWood } from './slab'
 
@@ -308,6 +318,31 @@ function turned(outline: [number, number][], sharp = false): LatheGeometry {
   g.computeVertexNormals()
   return g
 }
+/**
+ * A foot of a floor board, one unit high and wide, standing on its point: the fruit of the gardenia, as they are
+ * carved, a bulb of eight ribs with a deep groove between each two, drawn in under the board and again at the ground.
+ */
+function foot(): LatheGeometry {
+  const outline = new SplineCurve(
+    [[0, 0], [0.15, 0], [0.185, 0.02], [0.19, 0.07], [0.25, 0.16], [0.4, 0.32], [0.49, 0.5], [0.47, 0.67], [0.37, 0.8], [0.32, 0.86], [0.36, 0.92], [0.4, 1.001]].map(([r, y]) => new Vector2(r, y)),
+  ).getPoints(60)
+  const g = new LatheGeometry(outline.map((p) => new Vector2(Math.max(0, p.x), Math.min(1, Math.max(0, p.y)))), 128)
+  const p = g.attributes.position
+  const uv = g.attributes.uv
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]
+    const rib = Math.abs(Math.sin(4 * Math.atan2(z, x))) ** 0.55
+    // the ribs run out into the neck above and the heel below
+    const full = Math.sin(Math.PI * Math.min(1, Math.max(0, (y - 0.06) / 0.8))) ** 0.7
+    const k = 1 - 0.17 * full * (1 - rib)
+    p.setXYZ(i, x * k, y, z * k)
+    // the grain of the long side, turned to run up the foot
+    uv.setXY(i, y * 0.24, (Math.atan2(z, x) / Math.PI) * 0.5 + 0.5)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
 /** What the bowls are turned from. Settings are built from this list. */
 export const GO_BOWLS = {
   chestnut: { name: 'Chestnut', colour: [126, 74, 40], contrast: 1.8, grain: '90, 45, 20', lines: 1, roughness: 0.42, clearcoat: 0.45 },
@@ -562,6 +597,8 @@ export class Goban {
     // a small board's set comes in smaller bowls
     const BOWL_R = this.bowlR
     const LID_R = this.lidR
+    // from the seat a board on feet hides the floor beside it, so the bowls stand further out
+    const gap = this.stand === 'floor' ? hx * 0.28 : 0.3
     for (const c of ['b', 'w'] as const) {
       // each player's bowl is at their right hand; Black sits at +z
       const s = c === 'b' ? 1 : -1
@@ -570,8 +607,8 @@ export class Goban {
         bowl.position.set(s * hx * 0.45, -h, s * (hz + 0.3 + BOWL_R))
         lid.position.set(s * (hx * 0.45 - BOWL_R - LID_R - 0.3), -h, s * (hz + 0.3 + LID_R))
       } else {
-        bowl.position.set(s * (hx + 0.3 + BOWL_R), -h, s * hz * 0.4)
-        lid.position.set(s * (hx + 0.3 + LID_R), -h, s * (hz * 0.4 - BOWL_R - LID_R - 0.35))
+        bowl.position.set(s * (hx + gap + BOWL_R), -h, s * hz * 0.4)
+        lid.position.set(s * (hx + gap + LID_R), -h, s * (hz * 0.4 - BOWL_R - LID_R - 0.35))
       }
       bowl.rotation.y = lid.rotation.y = c === 'b' ? 0 : 2
       bowl.scale.setScalar(bowlScale(this.size))
@@ -697,10 +734,13 @@ export class Goban {
   /** Makes a new board of `n` lines; the stones on it go. */
   setSize(n: GoSize) {
     if (this.block.geometry.attributes.position && n === this.size) return
+    this.build(n)
+  }
+  private build(n: GoSize) {
     this.size = n
     const { w, d } = gobanSize(n)
     this.block.geometry.dispose()
-    const h = gobanHeight(n)
+    const h = BUILD[this.stand][n].block * MM
     const box = new RoundedBoxGeometry(w, h, d, 4, 2.5 * MM)
     // each face shows its own picture whole; the ends take up the top's years where the edge meets them
     const p = box.attributes.position
@@ -714,6 +754,7 @@ export class Goban {
       }
     this.block.geometry = box
     this.block.position.y = -h / 2
+    this.shoe()
     this.paint()
     this.lines.value.set(n, n)
     this.points.fill(0)
@@ -728,10 +769,43 @@ export class Goban {
     if (this.bowls) this.placeBowls(this.tall)
   }
 
+  /** Makes the board for a table or for the floor; says whether that changed it. Stones on it go. */
+  setStand(stand: GoStand): boolean {
+    if (stand === this.stand) return false
+    this.stand = stand
+    this.build(this.size)
+    return true
+  }
+  private stand: GoStand = 'table'
+  /** Puts the feet under a board that has them. */
+  private shoe() {
+    const { block, feet } = BUILD[this.stand][this.size]
+    for (const f of this.feet) f.visible = feet > 0
+    if (!feet) return
+    const { w, d } = gobanSize(this.size)
+    if (!this.feet.length) {
+      const g = foot()
+      for (let i = 0; i < 4; i++) {
+        const f = new Mesh(g, this.sides)
+        f.castShadow = f.receiveShadow = true
+        this.feet.push(f)
+        this.group.add(f)
+      }
+    }
+    // a foot is as wide as it is high, and stands a little in from the corner
+    const wide = feet * 1.06 * MM
+    this.feet.forEach((f, i) => {
+      f.scale.set(wide, feet * MM, wide)
+      f.position.set((i % 2 ? 1 : -1) * (w / 2 - wide * 0.62), -(block + feet) * MM, (i < 2 ? 1 : -1) * (d / 2 - wide * 0.62))
+    })
+  }
+  private feet: Mesh[] = []
+
   /** the board's footprint, half its width and depth, and its height */
   get half(): { x: number; z: number; h: number } {
     const { w, d } = gobanSize(this.size)
-    return { x: w / 2, z: d / 2, h: gobanHeight(this.size) }
+    const { block, feet } = BUILD[this.stand][this.size]
+    return { x: w / 2, z: d / 2, h: (block + feet) * MM }
   }
 
   /** Where a point is on the table. */

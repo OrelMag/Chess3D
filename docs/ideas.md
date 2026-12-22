@@ -71,7 +71,8 @@ Nothing is in progress. Suggested order:
 - [x] Bowls for the stones beside the board, with the stones taken in their lids (`1b45cbc`)
 - [x] Open an SGF file (`1b45cbc`)
 - [x] A go board sawn from one log, its years running over the edge into the end grain, and shell stones with their growth lines (`35dd2dc`)
-- [x] More woods for the go board (katsura, bamboo, walnut) and for the bowls (mulberry, cherry, rosewood, black lacquer)
+- [x] More woods for the go board (katsura, bamboo, walnut) and for the bowls (mulberry, cherry, rosewood, black lacquer) (`2c814f2`)
+- [x] A floor board: a thick go board on four carved feet, chosen in Settings
 - [x] Handicap stones (`1b45cbc`)
 - [x] The computer playing itself at go, each side at its own rank, with Pause (`84a9b86`)
 - [x] Stones in the bowls and lids that rest on one another, as real ones do (`84a9b86`)
