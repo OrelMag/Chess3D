@@ -36,7 +36,24 @@ Again no `JetsamEvent` and no crash report was left on the phone. So the copies 
 - The service worker is not the cause, nor is putting the scene away, which does not save the page either.
 - No run lost its WebGL context first, so there is no sign that Safari's graphics process dies before the page.
 
-**Next:** the same series in Safari, to see whether the limit is Brave's. And which part of the scene Safari really gives back: the lab's `stow`, `empty` and `small`.
+**The same series in Safari**, on the card this time:
+
+| Taken away | First run | Second run |
+| --- | --- | --- |
+| nothing | died at 17.6 s, 26 positions | lived, 92 positions |
+| the 3D scene | lived, 102 | lived, 97 |
+| putting the scene away | died at 14.0 s, 29 | died at 16.0 s, 29 |
+| the early start | died at 36.5 s, 26 | lived, 43 |
+| the service worker | lived, 91 | died at 20.9 s, 40 |
+
+- It is not Brave's: Safari dies too, but less surely, 5 runs of 8 with the scene against 8 of 8 in Brave.
+- Over both browsers no run without the scene died (0 of 4), and 13 of 16 with it did. A run lives for 42 s here, so this is not yet proof for a long game; the network alone read thousands of positions (`gpu-test.html`).
+- Never putting the scene away was the worst kind in Safari (2 of 2, and the earliest). Putting it away helps, and is not enough.
+- No run noted a lost WebGL or WebGPU device before it died.
+
+**Memory in Safari on a Mac** (the lab, the network on the processor): 935 MB with the scene, 570 MB with it put away (`&stow`), 200 MB with none. So putting it away does free some 365 MB, and as much again stays. All of it is below the 1.5 to 2 GB that WebKit's source gives for a page on an iPhone, so a plain limit on the page's memory is not shown to be the cause.
+
+**What is known to work** is a page that never makes the 3D scene.
 
 **Corrections to what follows:**
 
