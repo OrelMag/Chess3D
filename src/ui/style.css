@@ -33,6 +33,14 @@ body {
   outline: 0;
   object-fit: contain;
 }
+/* go drawn flat, on an iPhone's graphics card: there is no camera to move and nothing to photograph */
+.flat #scene {
+  background: radial-gradient(circle at 50% 45%, #6b4a33, #2a1a11 85%);
+}
+.flat #top,
+.flat #photo-open {
+  display: none;
+}
 #app {
   position: fixed;
   inset: 0;

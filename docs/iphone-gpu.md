@@ -53,7 +53,7 @@ Again no `JetsamEvent` and no crash report was left on the phone. So the copies 
 
 **Memory in Safari on a Mac** (the lab, the network on the processor): 935 MB with the scene, 570 MB with it put away (`&stow`), 200 MB with none. So putting it away does free some 365 MB, and as much again stays. All of it is below the 1.5 to 2 GB that WebKit's source gives for a page on an iPhone, so a plain limit on the page's memory is not shown to be the cause.
 
-**What is known to work** is a page that never makes the 3D scene.
+**What is known to work** is a page that never makes the 3D scene, and the user chose it on 22 December: with the card on, go on an iPhone or iPad is drawn flat (`src/scene/flat.ts`). `flat` in `main.ts` is decided once as the page loads, and starting go, or chess after it, loads the page again. A page with the scene never uses the card there (`barGraphics`), whatever the setting says; a game with a friend keeps the scene, and so the processor. Why the scene and the network together end the page is still not known. The site's test is not bound by the rule, so that it can still ask.
 
 **Corrections to what follows:**
 
@@ -62,7 +62,7 @@ Again no `JetsamEvent` and no crash report was left on the phone. So the copies 
 - **It is not certain that iOS ends the page.** The phone (an iPhone 17 on iOS 27.0.1, not 26) kept no `JetsamEvent` from the evening of the tests, nor any crash report of Safari's. Look for them after a crash in Settings › Privacy & Security › Analytics & Improvements › Analytics Data; the end of the name is the time.
 - **How WebKit counts, from its source:** buffers and textures on the card are billed to the page's process, whose limit on an iPhone is 1.5 GB (soft) and 2 GB (hard). The graphics process has a limit of its own of about 300 MB, by a WebKit commit and by [jetsam logs in this write-up](https://andersonmancini.dev/blog/endurance-racing-iphone-gpu-memory). One death of it loses the card but not the page; three within 30 s end every page.
 
-## What visitors get today
+## What visitors got before the flat board
 
 On iPhones and iPads:
 

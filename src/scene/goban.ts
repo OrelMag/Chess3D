@@ -41,7 +41,7 @@ import { BOWL_H, BOWL_MOST, BOWL_OUTLINE, BOWL_R, bowlScale, inBowl, inLid, LID_
 export const ACROSS = 22 * MM
 export const ALONG = 23.7 * MM
 /** wood beyond the outer lines: wide enough that a stone on the edge sits well inside the board */
-const MARGIN = 25 * MM
+export const MARGIN = 25 * MM
 /** a table board: two sun thick for 19 lines, thinner for the small boards, as they are made */
 export const gobanHeight = (n: GoSize) => ({ 9: 36, 13: 45, 19: 60 })[n] * MM
 
@@ -77,6 +77,8 @@ const FINISH: Record<GoStones, [Finish, Finish]> = {
     { colour: [0.93, 0.85, 0.7], roughness: 0.3, clearcoat: 0.2 },
   ],
 }
+/** the colours alone, black then white, for the flat board (`flat.ts`) */
+export const STONE_COLOURS = Object.fromEntries(Object.entries(FINISH).map(([k, f]) => [k, f.map((x) => x.colour)])) as Record<GoStones, number[][]>
 interface Finish {
   colour: number[]
   roughness: number

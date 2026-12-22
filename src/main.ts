@@ -8,11 +8,12 @@ import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
+import { FlatTable } from './scene/flat'
 import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { appleMobile, chooseGraphics, crashedAfter, crashedDoing, graphicsCrashed, graphicsPhase, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
+import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -213,6 +214,16 @@ let go: Go | null = (() => {
     return null
   }
 })()
+/**
+ * Whether this game of go wants the flat board (`flat.ts`): on an iPhone or iPad with the network on the graphics card,
+ * where the 3D scene beside it had the browser end the page. A game with a friend keeps the scene, and the processor,
+ * as loading the page again would break the connection.
+ */
+const invited = /[#&]join=/.test(location.hash)
+const wantsFlat = (g: Go | null) => appleMobile() && !siteTesting && !invited && !!g && !g.settings.online && graphicsLikely()
+/** this page draws go flat and never makes the scene; decided once, as it loads */
+const flat = wantsFlat(go)
+barGraphics(appleMobile() && !siteTesting && !flat)
 /** the review of a finished game of go, with the game and the number of moves it was made for */
 let goReviewOf: { g: Go; at: number; review: GoReview } | null =
   go?.result && savedGo?.review?.moves.length === go.moves.length ? { g: go, at: go.moves.length, review: savedGo.review } : null
@@ -644,6 +655,13 @@ function enterGo(g: Go, animate = true) {
   goViewed = null
   present()
   go = g
+  if (wantsFlat(g) && !flat) {
+    // the flat board needs a page without the scene: the game is kept, and that page takes it up
+    prefs.game = 'go'
+    savePrefs()
+    keepGo()
+    return reloadFor('go is drawn flat beside the graphics card')
+  }
   goSetAt = performance.now()
   // on an iPhone or iPad, Maia's memory goes to the go network: Safari ended the page with both there
   if (appleMobile()) maia.unload()
@@ -1251,6 +1269,12 @@ function begin(settings: Settings, setup?: Setup) {
   thinking = null // or the new game would wait for the old one's answer
   game = setup ? Game.load(settings, setup) : new Game(settings)
   started = true
+  if (flat) {
+    // chess needs the scene, which this page never made
+    review = null
+    keep()
+    return reloadFor('chess needs the 3D board')
+  }
   present()
   forgetReview()
   despair = { w: 0, b: 0 }
@@ -1774,10 +1798,12 @@ function showGraphics() {
     ? ''
     : graphicsCrashed()
       ? `Turned off: the page was reloaded while the computer’s go ran on the graphics card${crashedAfter() ? `, after it had read ${crashedAfter()} positions there` : ''}${crashedDoing() ? `, ${crashedDoing()}` : ''}, as Safari does when memory runs out. It plays on the processor, slower. Turn it on to try again.`
-      : goGpu.checked && goPlayer.state === 'ready' && !goPlayer.gpu
+      : goGpu.checked && !graphicsBarred() && goPlayer.state === 'ready' && !goPlayer.gpu
         ? 'The graphics card was tried here and answered wrongly, or slower than the processor, so the processor plays.'
         : appleMobile()
-          ? 'Ten times faster than the processor, but it needs some 200 MB more memory. If Safari runs out, it reloads the page, and this is turned off again.'
+          ? goGpu.checked && graphicsBarred() && go?.settings.online
+            ? 'Not used in a game with a friend, which keeps the 3D board.'
+            : 'Ten times faster than the processor. The board is drawn flat while it is on, as the browser ends the page with the 3D board beside it.'
           : ''
   note.textContent = text
   note.hidden = !text
@@ -1790,7 +1816,8 @@ goGpu.onchange = () => {
   chooseGraphics(goGpu.checked)
   // on an iPhone a second network started in the same page had Safari reload it, as the first one's memory on the
   // card is not given back in time: the page is loaded again instead, the game kept, and the network starts once
-  if (appleMobile() && goPlayer.started) {
+  if (appleMobile() && (goPlayer.started || flat || wantsFlat(go))) {
+    keepGo()
     reloadFor('the graphics card setting changed')
     return
   }
@@ -2034,6 +2061,12 @@ dialog('new-game').addEventListener('close', () => {
 /** A game against a friend: set out at once, and the invitation sent. */
 function startOnlineChess() {
   Object.assign(prefs, { mode: 'online', side: chosen('side'), time: chosen('time') })
+  if (flat) {
+    // an invitation would not outlive the page: chess's own page asks for the game again
+    leaveGo()
+    write('staunton.game', null)
+    return reloadFor('chess needs the 3D board')
+  }
   savePrefs()
   const [minutes, increment] = prefs.time.split('+').map(Number)
   const time: TimeControl | null = prefs.time === 'none' ? null : { minutes, increment }
@@ -3112,8 +3145,10 @@ async function open() {
     loading.classList.add('gone')
     return void import('./sitetest').then((t) => t.siteTest({ table: null, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   }
+  document.body.classList.toggle('flat', flat)
   try {
-    table = await Table.open(
+    if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'))
+    else table = await Table.open(
       $<HTMLCanvasElement>('scene'),
       { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
       design(),

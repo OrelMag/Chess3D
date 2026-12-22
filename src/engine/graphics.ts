@@ -77,9 +77,22 @@ export function chooseGraphics(on: boolean) {
   if (on) remember(null)
 }
 
+/**
+ * Whether the card is likely to be used, said at once, before the browser is asked for it: on an iPhone or iPad the
+ * page then draws go flat, with no 3D scene.
+ */
+export const graphicsLikely = () => graphicsWanted() && remembered() !== REFUSED && 'gpu' in navigator
+/**
+ * Set by a page with the 3D scene on an iPhone or iPad: the card is not used there whatever the setting says, as the
+ * two together had Safari and Brave end the page (docs/iphone-gpu.md).
+ */
+let barred = false
+export const barGraphics = (on: boolean) => (barred = on)
+export const graphicsBarred = () => barred
+
 /** Whether the network should run on the graphics card on this device. Page only. */
 export async function useGraphics(): Promise<boolean> {
-  if (!graphicsWanted() || remembered() === REFUSED) return false
+  if (barred || !graphicsWanted() || remembered() === REFUSED) return false
   return hasGraphics()
 }
 
