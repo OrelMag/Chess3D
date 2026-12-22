@@ -102,7 +102,19 @@ Each time the network had stopped reading and only stood by, and the scene had j
 
 If A and B live, a light scene of our own can be the live 3D board, and nothing need move to WebGPU. One device for both is possible (three's `WebGPURenderer` takes a `device`, onnxruntime's `env.webgpu.device` may be set), but the network runs in a worker, a device cannot be passed between threads, and the shaders written for WebGL would be written anew. In Chrome, posing as an iPhone, all fifteen live.
 
-*Results: not yet run on the phone.*
+**None of the fifteen died** (Brave, 22 December), nor the first two runs of a series begun before it:
+
+| Kind | Runs that lived | Positions in 100 s | Time a look, first run to last |
+| --- | --- | --- | --- |
+| A, a triangle | 5 of 5 | 789 to 1040 | 90 to 123 ms |
+| B, a light 3D board | 5 of 5 | 700 to 852 | 110 to 137 ms |
+| C, the site's scene, processor | 5 of 5 | 105 to 111 | 649 to 681 ms |
+
+- WebGL beside WebGPU does not end the page by itself, so nothing need move to WebGPU.
+- A live 3D board can stand beside the network on the card, drawn at some 60 frames a second all the while, if it is light. The site's own scene died in all five runs of the fourth series, some 15 s in. Which part of it does the harm is not known: B leaves out the chess board and men, the mirror, the averaging, the half-float pictures and the large canvases together.
+- The site's scene with the network on the processor, as iPhones have it at first, lived too, so the deaths of the first series there may have come from the start on the card that had failed before.
+- The looks grew slower through the series, in all kinds, though most runs had a process of their own: the phone growing warm is the likely reason, not measured.
+- Not shown: the site's scene on the card was not run again in this series, a run lasts 100 s where a game lasts far longer, and B is plainer than a board anyone would want. Every part added to it has to be tried on the phone again.
 
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.
 
