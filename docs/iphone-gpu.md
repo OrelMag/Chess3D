@@ -76,7 +76,19 @@ In Brave, on the card, 22 December:
 
 This does not settle it. The scene as before lived in two runs of three this time, though in the first series, also in Brave and on the card, it died in all four, so three lives of the lightest could be chance (some 30% likely at the rate of this series' first row). Emptying the canvases alone is not enough. Both deaths were the first two runs after the page was opened, which may matter: count runs by their place too.
 
-**The fourth series**, `#site-test&batch` since then, takes turns as a game does. `&cycle` (`src/scene/pack.ts`): a still picture takes the scene's place, `Stage.pack` lets go of all it holds on the card, the network reads 60 positions, and `Stage.unpack` sets the scene up again for 4 s. In Chrome, posing as an iPhone, it goes in some 340 ms and comes back in as long, and looks the same. Three runs of it and two of `&game`, the scene as before at a game's pace, 100 s each, in turn. A crash's line says where the scene was. The feature itself is not built: the flat board stays until this holds.
+**The fourth series**, `#site-test&batch` since then, takes turns as a game does. `&cycle` (`src/scene/pack.ts`): a still picture takes the scene's place, `Stage.pack` lets go of all it holds on the card, the network reads 60 positions, and `Stage.unpack` sets the scene up again for 4 s. In Chrome, posing as an iPhone, it goes in some 340 ms and comes back in as long, and looks the same. Three runs of it and two of `&game`, the scene as before at a game's pace, 100 s each, in turn. A crash's line says where the scene was. The feature itself is not built.
+
+**It died every time** (Brave, on the card, 22 December):
+
+| Run | Seconds after loading | Where the scene was |
+| --- | --- | --- |
+| 1, rebuilt | 13.3 to the last look, and 1.1 s more | back |
+| 2, as before | 13.5, and 1.8 s more | drawn again after 100 looks |
+| 3, rebuilt | 13.8, and 4.9 s more | back |
+| 4, as before | 15.4, and 1.4 s more | drawn again after 100 looks |
+| 5, rebuilt | 14.6, and 4.7 s more | back |
+
+Each time the network had stopped reading and only stood by, and the scene had just been set up again: gone in some 350 ms, back in 850 ms, dead 0.3 to 4 s after that, at the first turn of all. So it takes no reading to end the page: the 3D scene drawn in a page that holds the network on the card is enough, and nothing that puts the scene away between turns can cure it. **A live 3D board beside the card is given up**, unless WebKit changes. What stays open is a board that only looks 3D, from pictures made beforehand, on a page without the scene.
 
 ## What visitors got before the flat board
 
