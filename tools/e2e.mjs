@@ -537,9 +537,28 @@ await p.evaluate(() => { localStorage.setItem('staunton.goLive', '"off"'); local
 await p.reload()
 await p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured, null, { timeout: 45000 })
 assert.match(await p.evaluate(() => document.querySelector('#go-gpu-note').textContent), /photographs of the 3D one/)
+// turned by hand the board is drawn, without WebGL, and a tap still finds its point; a captured stone goes to the lid
+const pictured = () => p.evaluate(() => !!staunton.table.pictured)
+const still = () => p.waitForFunction(() => !staunton.table.stage.glide && !staunton.table.goban.motions.length)
+await p.evaluate(() => staunton.enterGo(new staunton.Go({ size: 9, scoring: 'area', komi: 7.5 }), false))
+await p.waitForTimeout(1300); await tap('E5'); await still()
+await p.evaluate(() => { const { camera, controls } = staunton.table.stage; camera.position.applyAxisAngle(camera.up, 0.6); controls.update() })
+await p.waitForTimeout(150)
+assert.equal(await pictured(), false, 'the photographs stay though the view was turned')
+await tap('E4'); await still()
+await p.screenshot({ path: '.shots/e-go-drawn.png' })
+for (const m of ['A1', 'D5', 'B1', 'F5', 'C1', 'E6']) { await tap(m); await still() }
+assert.equal(await played(), 'E5 E4 A1 D5 B1 F5 C1 E6')
+assert.deepEqual(await p.evaluate(() => [staunton.go().taken.w, staunton.table.goban.loose.w.lid.length, staunton.table.goban.stones().standing.length]), [1, 1, 7])
+await p.evaluate(() => document.querySelector('#top').click()); await p.waitForTimeout(1300); await tap('G7'); await still()
+assert.equal(await pictured(), false)
+await p.screenshot({ path: '.shots/e-go-drawn-top.png' })
+await p.evaluate(() => document.querySelector('#top').click()); await p.waitForFunction(() => staunton.table.pictured)
+await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-go-seat.png' })
+assert.equal(await p.evaluate(() => window.scenes), 0, 'the page made a WebGL context')
 await p.evaluate(() => staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', time: null }))
 await on(null); await p.waitForFunction(() => window.staunton?.table.pieces.all?.length === 32)
-step('go: photographs where the live board had the page ended, and chess in 3D after it')
+step('go: photographs on an iPhone’s graphics card, the board drawn by hand once turned, and chess in 3D after it')
 }
 if (plays('library')) {
 // the library: games finished and left, chess and go, opened again, deleted and brought back, and saved as a file

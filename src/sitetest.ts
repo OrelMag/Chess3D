@@ -345,7 +345,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     let drawing: Drawn | null = null
     if (/&(spin|light|real|first|drawn)\b/.test(flags)) {
       const { LightBoard, RealBoard, spin } = await import('./scene/light')
-      drawing = /&drawn\b/.test(flags) ? new (await import('./scene/drawn')).DrawnBoard() : /&first\b/.test(flags) ? await (await import('./scene/first')).FirstBoard.open() : /&real\b/.test(flags) ? await RealBoard.open('blue') : /&light\b/.test(flags) ? new LightBoard() : spin()
+      drawing = /&drawn\b/.test(flags) ? new (await import('./scene/light')).HandBoard() : /&first\b/.test(flags) ? await (await import('./scene/first')).FirstBoard.open() : /&real\b/.test(flags) ? await RealBoard.open('blue') : /&light\b/.test(flags) ? new LightBoard() : spin()
       r.frames = 0
       keep(r)
     }

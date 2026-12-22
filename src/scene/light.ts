@@ -32,6 +32,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { Go } from '../go'
 import type { BackdropName } from './backdrop'
 import { ACROSS, ALONG, gobanSize } from './goban'
+import { FlatTable } from './flat'
 import { LiveTable } from './live'
 import { STONE } from './pile'
 
@@ -212,6 +213,28 @@ export class LightBoard implements Drawn {
 
 /** the view turns for this long, then stands still for as long, in milliseconds */
 const TURNING = 10_000
+
+/** The board without WebGL as a game has it before its photographs (`FlatTable`), its view turning half of the time. */
+export class HandBoard implements Drawn {
+  readonly canvas = document.createElement('canvas')
+  frames = 0
+  private table: FlatTable
+  constructor() {
+    this.canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;touch-action:none'
+    document.body.append(this.canvas)
+    this.table = FlatTable.open(this.canvas, 'blue', false) as unknown as FlatTable
+    this.table.stage.resize()
+    this.table.playGo(19, { touch: () => null, place: () => {} })
+    this.table.stage.view('w', 'seat', 0, false)
+    this.table.onframe = () => this.frames++
+    const { controls } = this.table.stage
+    controls.autoRotateSpeed = 4
+    setInterval(() => (controls.autoRotate = Math.floor(performance.now() / TURNING) % 2 === 0), 250)
+  }
+  show(g: Go) {
+    this.table.goban.show({ size: g.size, board: g.board, last: g.last, dead: new Set(), owner: null, taken: g.taken }, performance.now(), true, true)
+  }
+}
 
 /** The live go board of a game (`LiveTable`), its view turning half of the time. */
 export class RealBoard implements Drawn {

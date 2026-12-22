@@ -440,7 +440,8 @@ function goTurnBoard() {
 
 // ---- the computer at go -------------------------------------------------------------
 const goPlayer = new GoPlayer()
-goPlayer.capture = page === 'live'
+// on a phone's card as in the test runs that lived
+goPlayer.capture = goOnly && appleMobile()
 /**
  * The live board is set up and drawn before the network is started beside it, and then left a moment: the two at once,
  * just after chess, had the browser end the page on an iPhone (docs/iphone-gpu.md). Twelve seconds at most.
@@ -1011,7 +1012,10 @@ let wearing = ''
 async function wearPictures() {
   const g = go
   if (!flat || !g) return
-  if (prefs.goView === '2d') {
+  const plan = prefs.goView === '2d'
+  document.body.classList.toggle('plan', plan)
+  ;(table as unknown as FlatTable).setPlan(plan)
+  if (plan) {
     if (wearing !== '2d') (table as unknown as FlatTable).dress(null, side)
     wearing = '2d'
     return
@@ -3155,8 +3159,8 @@ function showGraphics() {
           ? goGpu.checked && graphicsBarred() && go?.settings.online
             ? 'Not used in a game with a friend, which keeps the 3D board.'
             : liveWished && liveBoardFell()
-              ? `Ten times faster than the processor. The browser ended the page while the 3D board stood beside it, ${liveBoardFall() ?? 'no one knows when'}. So the board is now shown from photographs taken on this device, and the view cannot be turned. Turn this off and on again to try the 3D board once more.`
-              : 'Ten times faster than the processor. The board is then shown from photographs of the 3D one, taken on this device when a game begins, and the view cannot be turned: the browser may end a page that has both.'
+              ? `Ten times faster than the processor. The browser ended the page while the 3D board stood beside it, ${liveBoardFall() ?? 'no one knows when'}. So the board is now shown from photographs taken on this device, and drawn by hand while the view is turned. Turn this off and on again to try the 3D board once more.`
+              : 'Ten times faster than the processor. The board is then shown from photographs of the 3D one, taken on this device when a game begins, and drawn by hand while the view is turned: the browser may end a page that has the 3D scene as well.'
           : ''
   note.textContent = text
   note.hidden = !text
@@ -4985,7 +4989,7 @@ async function open() {
   document.body.classList.toggle('flat', flat)
   document.body.classList.toggle('live', page === 'live')
   try {
-    if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'))
+    if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'), backdrop(), prefs.goView === '2d')
     else if (page === 'live') table = (await LiveTable.open($<HTMLCanvasElement>('scene'), backdrop(), (f) => loading.style.setProperty('--done', String(f)))).asTable
     else table = await Table.open(
       $<HTMLCanvasElement>('scene'),
