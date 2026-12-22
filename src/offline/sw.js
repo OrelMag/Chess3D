@@ -46,6 +46,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== location.origin) return
   // "Try again" goes past every copy kept, in case that is what is broken; and Maia's network is kept by her worker
   if (request.cache === 'reload' || url.pathname.endsWith('.onnx')) return
+  // the page between two of the site's own comes without the headers below, for the browser to change process (`hop.html`)
+  if (url.pathname.endsWith('/hop.html')) return
   event.respondWith(answer(request).then(isolated))
 })
 

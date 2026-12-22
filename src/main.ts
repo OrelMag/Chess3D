@@ -360,12 +360,13 @@ function spareCard() {
   clearTimeout(settling)
   if ((goPlayer.state === 'loading' && graphics === true) || (looking && goPlayer.gpu)) {
     table.stage.hold(true)
-    if (looking) doing('while the computer read there, the scene put away')
+    if (looking) doing(flat ? 'while the computer read there, on a page without the 3D scene' : 'while the computer read there, the scene put away')
   }
   // the picture stays held between the looks of one reading, which follow one another within milliseconds
   else
     unhold = window.setTimeout(() => {
       table.stage.hold(false)
+      if (flat) return doing('while the network waited, on a page without the 3D scene')
       doing('as the scene was drawn again after a reading')
       settling = window.setTimeout(() => doing('with the scene drawn and the network waiting'), 4000)
     }, 400)
@@ -682,7 +683,7 @@ function enterGo(g: Go, animate = true) {
     prefs.game = 'go'
     savePrefs()
     keepGo()
-    void takePictures(g).finally(() => reloadFor('go is drawn without the 3D scene beside the graphics card'))
+    void takePictures(g).finally(() => void handOver('go is drawn without the 3D scene beside the graphics card'))
     return
   }
   goSetAt = performance.now()
@@ -716,13 +717,32 @@ function enterGo(g: Go, animate = true) {
 const pictureKey = (g: Go) =>
   JSON.stringify([g.size, sideNear(g), prefs.goWood, prefs.goStones, prefs.goWear, prefs.goCoordinates, backdrop(), surface(), prefs.shadows, prefs.soft])
 const pageSize = () => [$('scene').clientWidth, $('scene').clientHeight] as const
+/**
+ * Gives the game to the page without the scene, in a process of its own: loaded again in the same one, that page died
+ * 6 s later on an iPhone, the memory of the scene and its photographs not yet given back. `hop.html` lies between, as
+ * the browser changes process where the site's isolation ends. Offline, or before the service worker isolates the
+ * site, the page is only loaded again.
+ */
+async function handOver(why: string) {
+  try {
+    table.stage.pack()
+  } catch {
+    // it goes with the page
+  }
+  const hop = `hop.html${location.search}${location.hash}`
+  const there = crossOriginIsolated && !read('staunton.noHop') && (await fetch('hop.html', { cache: 'no-store' }).then((r) => r.ok, () => false))
+  if (!there) return reloadFor(why)
+  write('staunton.reloadReason', why)
+  location.replace(hop)
+}
 /** Sets the board out in the scene and photographs it for the page without one, unless that was done before. */
 async function takePictures(g: Go) {
   const loading = $('loading')
   try {
     side = sideNear(g)
     const key = pictureKey(g)
-    session('staunton.portrayed', key + pageSize())
+    // not the tab's own storage, which may not follow it into another process
+    write('staunton.portrayed', key + pageSize())
     if (await keptPictures(key, ...pageSize())) return
     loading.classList.remove('gone')
     loading.querySelector('span')!.textContent = 'Setting up the go board'
@@ -751,7 +771,7 @@ async function wearPictures() {
   if (wearing !== wanted || go !== g) return pictures?.board.close()
   ;(table as unknown as FlatTable).dress(pictures, sideNear(g))
   // once for each board: a browser that keeps no pictures has the board from above
-  if (pictures || session('staunton.portrayed') === wanted) return
+  if (pictures || read<string>('staunton.portrayed') === wanted) return
   const again = () => {
     if (wearing !== wanted || go !== g) return
     // Settings stays open until the player has chosen everything

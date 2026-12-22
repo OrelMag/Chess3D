@@ -14,6 +14,9 @@ const VARIANTS = {
   noscene: '#site-test&lab&noscene',
   late: '#site-test&lab&late=25',
   capture: '#site-test&lab&capture&nonudge',
+  // from the page that photographs the go board to the one that plays, loaded again or by way of hop.html
+  again: '?hand=again#debug',
+  hop: '?hand=hop#debug',
   lost: '#site-test&lab&lost',
   bare: '#site-test&lab&bare',
   stow: '#site-test&lab&stow',
@@ -30,6 +33,20 @@ let last = null
 let opened = 0
 const DIST = process.env.DIST ?? 'dist'
 const PORT = 5199
+/** plays the visitor for `again` and `hop`: waits for the service worker, then begins a game of go with the card on */
+const VISITOR = `<script>if (/[?&]hand=/.test(location.search)) {
+  localStorage.setItem('staunton.kataGpuChoice', 'on')
+  if (/again/.test(location.search)) localStorage.setItem('staunton.noHop', '1')
+  setInterval(() => {
+    const s = window.staunton
+    navigator.sendBeacon('report', JSON.stringify({ looks: 0, ms: performance.now(), where: crossOriginIsolated ? 'isolated' : 'not isolated', phase: document.body?.classList.contains('flat') ? 'PLAYING, pictured ' + !!s?.table.pictured : s ? 'with the scene' : 'loading' }))
+    if (!s || document.body.classList.contains('flat')) return
+    if (!crossOriginIsolated) { if (navigator.serviceWorker.controller && performance.now() > 8000) location.reload(); return }
+    if (sessionStorage.begun || performance.now() < 5000) return
+    sessionStorage.begun = 1
+    s.enterGo(new s.Go({ size: 19, scoring: 'area', komi: 7.5 }))
+  }, 500)
+}</script>`
 createServer((q, a) => {
   const path = decodeURIComponent(new URL(q.url, 'http://x').pathname)
   if (path.endsWith('/report')) {
@@ -49,7 +66,7 @@ createServer((q, a) => {
   a.setHeader('cache-control', 'no-store')
   // a Mac with a touch screen is what the site takes for an iPad
   if (where === 'mac' && extname(file) === '.html')
-    return void a.end(readFileSync(file, 'utf8').replace('<head>', '<head><script>Object.defineProperty(navigator,"maxTouchPoints",{get:()=>5})</script>'))
+    return void a.end(readFileSync(file, 'utf8').replace('<head>', '<head><script>Object.defineProperty(navigator,"maxTouchPoints",{get:()=>5})</script>' + VISITOR))
   createReadStream(file).pipe(a)
 }).listen(PORT)
 

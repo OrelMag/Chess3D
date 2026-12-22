@@ -31,8 +31,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { where: mac, variant: empty, dist: dist }
-          - { where: mac, variant: gone, dist: dist }
+          - { where: mac, variant: again, dist: dist }
+          - { where: mac, variant: hop, dist: dist }
+          - { where: mac, variant: hop, dist: dist }
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -46,11 +47,11 @@ jobs:
           id=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b | tail -2
-      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 50 lab-out ${{ matrix.variant }}
+      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 70 lab-out ${{ matrix.variant }}
         env:
           DIST: ${{ matrix.dist }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: lab-${{ matrix.where }}-${{ matrix.variant }}-${{ matrix.dist }}
+          name: lab-${{ matrix.where }}-${{ matrix.variant }}-${{ strategy.job-index }}
           path: lab-out
