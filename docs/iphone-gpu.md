@@ -1,6 +1,6 @@
 # The go network on an iPhone's graphics card
 
-Status, 22 December 2026: **a way round it is in sight:** with a board drawn on an ordinary canvas, without WebGL, no run died where the live 3D one died in four of six (the ninth series). The cause itself is not known. With the card on, go is played on photographs of the 3D board. A light live board stood beside the network for ten minutes twice, then died in 9 runs of 16, in spells that look like the phone's own state, and is switched off. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
+Status, 22 December 2026: **a way round it holds so far:** with a board drawn on an ordinary canvas, without WebGL, none of 8 runs died, two of them of ten minutes, where the live 3D one died in 5 of 10 (the ninth and tenth series). The game uses it; real games are still to show that it holds. The cause itself is not known. With the card on, go is played on photographs of the 3D board. A light live board stood beside the network for ten minutes twice, then died in 9 runs of 16, in spells that look like the phone's own state, and is switched off. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
 
 The phone used for every test: a recent iPhone (15 to 17), iOS 27.0.1, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
 
@@ -196,7 +196,17 @@ What follows from it:
 
 **The tenth series**, `#site-test&batch` since then, gives that board ten minutes, twice, each time after two runs of 35 s of the live board in WebGL, to tell whether the phone is in a spell in which pages die.
 
-*Results, and real games with it: not yet.*
+| Run | Result | Time a look |
+| --- | --- | --- |
+| 1, live board | died at 16.2 s, 63 positions | |
+| 2, live board | lived 35 s | 159 ms |
+| 3, drawn by hand | lived 600 s, 4423 positions, 44 turns | 104 ms |
+| 4 and 5, live board | lived 35 s each | 236 and 253 ms |
+| 6, drawn by hand | lived 600 s, 3690 positions, 36 turns | 132 ms |
+
+**The board drawn by hand lived both times** (Brave, 22 December), and nothing slowed within its ten minutes. Over the ninth and tenth series boards drawn by hand died in none of 8 runs, and the live one in 5 of 10. Since every death so far came within 25 s of the start, a long run counts as one start and not as many: were the two alike, so uneven a split would come about once in some 35 times, and once in some 170 with the six runs without a board counted in. That is good evidence and not proof, and the live board had lived ten minutes twice as well before it died. The live board died once in four here, so the spell was a mild one.
+
+*Real games with it: not yet.*
 
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.
 
