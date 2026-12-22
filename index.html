@@ -73,10 +73,6 @@
           <p id="maia-reason"></p>
           <button id="maia-retry">Try again</button>
         </div>
-        <form id="typed" class="chess playing">
-          <label for="typed-move">Type a move</label>
-          <input id="typed-move" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nf3" />
-        </form>
         <div class="chess tools watching" hidden>
           <button id="pause">Pause</button>
           <button id="pace" aria-pressed="false">Faster</button>
@@ -92,7 +88,7 @@
           <p id="explained" role="status" hidden></p>
           <div class="tools"><button id="explain">Explain last move</button></div>
         </div>
-        <button id="next-puzzle" class="chess" class="primary" hidden>Next puzzle</button>
+        <button id="next-puzzle" class="chess primary" hidden>Next puzzle</button>
         <div id="go-status" class="go-only">
           <p id="go-summary" role="status"></p>
           <table id="go-count" hidden>
@@ -126,10 +122,6 @@
           <button id="go-pause" hidden>Pause</button>
           <button id="go-pace" aria-pressed="false" hidden>Faster</button>
         </div>
-        <form id="go-typed" class="go-only">
-          <label for="go-typed-move">Type a move</label>
-          <input id="go-typed-move" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="D4" />
-        </form>
         <div id="go-counting" class="tools go-only" hidden>
           <button id="go-resume">Resume play</button>
           <button id="go-done" class="primary">Done</button>
@@ -163,17 +155,30 @@
             <button id="rematch" hidden>Rematch</button>
           </div>
         </div>
-        <a id="go-guide" class="go-only" href="./go.html" target="_blank" rel="noopener">How to play Go</a>
-        <a id="chess-guide" class="chess" href="./chess.html" target="_blank" rel="noopener">How to play chess</a>
         <div class="tools">
           <button id="flip">Flip</button>
           <button id="top">Top view</button>
         </div>
         <div class="tools">
           <button id="library-open">Games</button>
-          <button id="photo-open">Photo</button>
           <button id="settings-open">Settings</button>
         </div>
+        <details id="more">
+          <summary>More</summary>
+          <div>
+            <form id="typed" class="chess playing">
+              <label for="typed-move">Type a move</label>
+              <input id="typed-move" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nf3" />
+            </form>
+            <form id="go-typed" class="go-only">
+              <label for="go-typed-move">Type a move</label>
+              <input id="go-typed-move" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="D4" />
+            </form>
+            <button id="photo-open">Take a photo</button>
+            <a id="chess-guide" class="chess" href="./chess.html" target="_blank" rel="noopener">How to play chess</a>
+            <a id="go-guide" class="go-only" href="./go.html" target="_blank" rel="noopener">How to play Go</a>
+          </div>
+        </details>
         <button id="new" class="primary">New game</button>
       </aside>
       <button id="panel-toggle" aria-controls="panel" aria-expanded="false">Menu</button>
@@ -446,99 +451,115 @@
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog">
         <h1 id="settings-title">Settings</h1>
-        <fieldset id="go-view" class="go-only">
-          <legend>View of the go board</legend>
-          <label><input type="radio" name="go-view" value="3d" /><span>3D</span></label>
-          <label><input type="radio" name="go-view" value="2d" /><span>2D, from above</span></label>
-        </fieldset>
-        <p class="note go-only" id="go-view-note" hidden>Used from the next game: loading the page again now would break the connection to your friend.</p>
-        <fieldset id="go-stands" class="go-only">
-          <legend>Kind of go board</legend>
-        </fieldset>
-        <fieldset id="go-woods" class="go-only">
-          <legend>Go board</legend>
-        </fieldset>
-        <fieldset id="go-stones" class="go-only">
-          <legend>Go stones</legend>
-        </fieldset>
-        <fieldset id="go-wear" class="go-only">
-          <legend>Stones</legend>
-          <label><input type="radio" name="go-wear" value="new" /><span>New</span></label>
-          <label><input type="radio" name="go-wear" value="worn" /><span>Worn</span></label>
-        </fieldset>
-        <fieldset id="go-bowls" class="go-only">
-          <legend>Go bowls</legend>
-        </fieldset>
-        <fieldset id="designs" class="chess">
-          <legend>Set</legend>
-        </fieldset>
-        <fieldset id="white-woods" class="chess">
-          <legend>White pieces</legend>
-        </fieldset>
-        <fieldset id="black-woods" class="chess">
-          <legend>Black pieces</legend>
-        </fieldset>
-        <fieldset id="boards" class="chess">
-          <legend>Board</legend>
-        </fieldset>
-        <fieldset id="border-choice" class="chess">
-          <legend>Board border</legend>
-          <label><input type="radio" name="border" value="inlaid" /><span>Inlaid</span></label>
-          <label><input type="radio" name="border" value="plain" /><span>Plain</span></label>
-        </fieldset>
-        <fieldset id="lacquer-choice" class="chess">
-          <legend>Lacquer</legend>
-          <label><input type="radio" name="lacquer" value="glossy" /><span>Glossy</span></label>
-          <label><input type="radio" name="lacquer" value="matt" /><span>Matt</span></label>
-        </fieldset>
-        <fieldset id="condition-choice" class="chess">
-          <legend>Condition</legend>
-          <label><input type="radio" name="condition" value="new" /><span>New</span></label>
-          <label><input type="radio" name="condition" value="worn" /><span>Worn</span></label>
-        </fieldset>
-        <fieldset id="knights-choice" class="chess">
-          <legend>Knights face</legend>
-          <label><input type="radio" name="knights" value="ahead" /><span>The opponent</span></label>
-          <label><input type="radio" name="knights" value="king" /><span>Their king</span></label>
-        </fieldset>
-        <fieldset id="backdrops">
-          <legend>Background</legend>
-        </fieldset>
-        <fieldset id="surfaces">
-          <legend>Table</legend>
-        </fieldset>
-        <label class="check"><input id="soft" type="checkbox" /><span>Camera focus: near and far pieces go soft</span></label>
-        <label class="check"><input id="shadows" type="checkbox" checked /><span>Shadows</span></label>
-        <label class="check chess"><input id="coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
-        <label class="check go-only"><input id="go-coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
-        <label class="check go-only"><input id="go-show-moves" type="checkbox" /><span>List of the moves</span></label>
-        <label class="check go-only"><input id="go-numbers" type="checkbox" /><span>Move numbers on the stones</span></label>
-        <label class="check go-only"><input id="go-names" type="checkbox" /><span>Names of the moves and openings</span></label>
-        <label class="check go-only"><input id="go-atari" type="checkbox" /><span>Mark stones in atari, and a point closed by ko</span></label>
-        <label class="check go-only" id="go-gpu-row" hidden><input id="go-gpu" type="checkbox" /><span>Graphics card for the computer’s go</span></label>
-        <p class="note go-only" id="go-gpu-note" hidden></p>
-        <label class="check"><input id="last-move" type="checkbox" /><span>Outline the last move</span></label>
-        <label class="check chess"><input id="show-clock" type="checkbox" /><span>Chess clock beside the board in timed games</span></label>
-        <label class="check chess"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
-        <label class="check"><input id="sound" type="checkbox" checked /><span>Sound</span></label>
-        <div class="tools">
-          <button type="button" id="copy-pgn" class="chess">Copy game (PGN)</button>
-          <button type="button" id="copy-fen" class="chess">Copy position (FEN)</button>
-          <button type="button" id="copy-sgf" class="go-only">Copy game (SGF)</button>
-          <button type="button" id="save-sgf" class="go-only">Save game (SGF)</button>
-          <button type="button" id="export-stl" class="chess">Pieces for 3D printing (STL)</button>
-          <button type="button" id="export-gltf" class="chess">Pieces for Blender (glTF)</button>
+        <div id="settings-tabs" role="tablist" aria-label="Settings">
+          <button type="button" role="tab" id="tab-pieces" aria-controls="set-pieces"><span class="chess">Pieces</span><span class="go-only">Stones</span></button>
+          <button type="button" role="tab" id="tab-board" aria-controls="set-board">Board</button>
+          <button type="button" role="tab" id="tab-room" aria-controls="set-room">Room</button>
+          <button type="button" role="tab" id="tab-play" aria-controls="set-play">Play</button>
         </div>
-        <button type="button" id="install" hidden>Install as an app</button>
-        <details>
-          <summary>About the opponent</summary>
-          <p>
-            Up to 2600 you play Maia‑3, a network from the University of Toronto trained on human games. It picks moves that people of
-            the chosen rating choose, mistakes included. Ratings follow Lichess. From 1900 up it also calculates with Stockfish. Beyond
-            2600 you play Stockfish itself.
-          </p>
-          <p>Everything runs on your device. <a href="./credits.html">Credits and licences</a></p>
-        </details>
+        <section role="tabpanel" id="set-pieces" aria-labelledby="tab-pieces">
+          <fieldset id="designs" class="chess">
+            <legend>Set</legend>
+          </fieldset>
+          <fieldset id="white-woods" class="chess">
+            <legend>White pieces</legend>
+          </fieldset>
+          <fieldset id="black-woods" class="chess">
+            <legend>Black pieces</legend>
+          </fieldset>
+          <fieldset id="condition-choice" class="chess">
+            <legend>Condition</legend>
+            <label><input type="radio" name="condition" value="new" /><span>New</span></label>
+            <label><input type="radio" name="condition" value="worn" /><span>Worn</span></label>
+          </fieldset>
+          <fieldset id="knights-choice" class="chess">
+            <legend>Knights face</legend>
+            <label><input type="radio" name="knights" value="ahead" /><span>The opponent</span></label>
+            <label><input type="radio" name="knights" value="king" /><span>Their king</span></label>
+          </fieldset>
+          <fieldset id="go-stones" class="go-only">
+            <legend>Go stones</legend>
+          </fieldset>
+          <fieldset id="go-wear" class="go-only">
+            <legend>Stones</legend>
+            <label><input type="radio" name="go-wear" value="new" /><span>New</span></label>
+            <label><input type="radio" name="go-wear" value="worn" /><span>Worn</span></label>
+          </fieldset>
+          <fieldset id="go-bowls" class="go-only">
+            <legend>Go bowls</legend>
+          </fieldset>
+          <div class="tools chess">
+            <button type="button" id="export-stl" class="chess">Pieces for 3D printing (STL)</button>
+            <button type="button" id="export-gltf" class="chess">Pieces for Blender (glTF)</button>
+          </div>
+        </section>
+        <section role="tabpanel" id="set-board" aria-labelledby="tab-board">
+          <fieldset id="boards" class="chess">
+            <legend>Board</legend>
+          </fieldset>
+          <fieldset id="border-choice" class="chess">
+            <legend>Board border</legend>
+            <label><input type="radio" name="border" value="inlaid" /><span>Inlaid</span></label>
+            <label><input type="radio" name="border" value="plain" /><span>Plain</span></label>
+          </fieldset>
+          <fieldset id="lacquer-choice" class="chess">
+            <legend>Lacquer</legend>
+            <label><input type="radio" name="lacquer" value="glossy" /><span>Glossy</span></label>
+            <label><input type="radio" name="lacquer" value="matt" /><span>Matt</span></label>
+          </fieldset>
+          <fieldset id="go-view" class="go-only">
+            <legend>View of the go board</legend>
+            <label><input type="radio" name="go-view" value="3d" /><span>3D</span></label>
+            <label><input type="radio" name="go-view" value="2d" /><span>2D, from above</span></label>
+          </fieldset>
+          <p class="note go-only" id="go-view-note" hidden>Used from the next game: loading the page again now would break the connection to your friend.</p>
+          <fieldset id="go-stands" class="go-only">
+            <legend>Kind of go board</legend>
+          </fieldset>
+          <fieldset id="go-woods" class="go-only">
+            <legend>Go board</legend>
+          </fieldset>
+          <label class="check chess"><input id="coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
+          <label class="check go-only"><input id="go-coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
+        </section>
+        <section role="tabpanel" id="set-room" aria-labelledby="tab-room">
+          <fieldset id="backdrops">
+            <legend>Background</legend>
+          </fieldset>
+          <fieldset id="surfaces">
+            <legend>Table</legend>
+          </fieldset>
+          <label class="check"><input id="shadows" type="checkbox" checked /><span>Shadows</span></label>
+          <label class="check"><input id="soft" type="checkbox" /><span>Camera focus: near and far pieces go soft</span></label>
+        </section>
+        <section role="tabpanel" id="set-play" aria-labelledby="tab-play">
+          <label class="check"><input id="last-move" type="checkbox" /><span>Outline the last move</span></label>
+          <label class="check chess"><input id="show-clock" type="checkbox" /><span>Chess clock beside the board in timed games</span></label>
+          <label class="check chess"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
+          <label class="check go-only"><input id="go-show-moves" type="checkbox" /><span>List of the moves</span></label>
+          <label class="check go-only"><input id="go-numbers" type="checkbox" /><span>Move numbers on the stones</span></label>
+          <label class="check go-only"><input id="go-names" type="checkbox" /><span>Names of the moves and openings</span></label>
+          <label class="check go-only"><input id="go-atari" type="checkbox" /><span>Mark stones in atari, and a point closed by ko</span></label>
+          <label class="check go-only" id="go-gpu-row" hidden><input id="go-gpu" type="checkbox" /><span>Graphics card for the computer’s go</span></label>
+          <p class="note go-only" id="go-gpu-note" hidden></p>
+          <label class="check"><input id="sound" type="checkbox" checked /><span>Sound</span></label>
+          <button type="button" id="install" hidden>Install as an app</button>
+          <div class="tools">
+            <button type="button" id="copy-pgn" class="chess">Copy game (PGN)</button>
+            <button type="button" id="copy-fen" class="chess">Copy position (FEN)</button>
+            <button type="button" id="copy-sgf" class="go-only">Copy game (SGF)</button>
+            <button type="button" id="save-sgf" class="go-only">Save game (SGF)</button>
+          </div>
+          <details>
+            <summary>About the opponent</summary>
+            <p>
+              Up to 2600 you play Maia‑3, a network from the University of Toronto trained on human games. It picks moves that people of
+              the chosen rating choose, mistakes included. Ratings follow Lichess. From 1900 up it also calculates with Stockfish. Beyond
+              2600 you play Stockfish itself.
+            </p>
+            <p>Everything runs on your device. <a href="./credits.html">Credits and licences</a></p>
+          </details>
+        </section>
         <div class="actions"><button class="primary">Done</button></div>
       </form>
     </dialog>

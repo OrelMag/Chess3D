@@ -10,6 +10,8 @@ const relayOnly = process.argv[4] === 'relay'
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })
 const open = async (name, browser = b) => {
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } })
+  // moves are typed, in the part of the menu that More opens
+  await ctx.addInitScript(() => { const k = 'staunton.prefs', v = JSON.parse(localStorage.getItem(k) ?? '{}'); if (v.more === undefined) localStorage.setItem(k, JSON.stringify({ ...v, more: true })) })
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin })
   // no way out but a relay, and no relay given: as two phones on mobile networks that let no direct connection through
   if (relayOnly)

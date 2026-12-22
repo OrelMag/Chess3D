@@ -6,7 +6,7 @@ import { Chess, type Move, type Square } from 'chess.js'
 import { Game, ONLINE_GRACE, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
-import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
+import { SURFACES, isSurface, type Surface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { FlatTable } from './scene/flat'
 import { kept as keptPictures, portray } from './scene/portrait'
@@ -68,6 +68,8 @@ interface Preferences {
   /** letters and numbers in the board's frame */
   coordinates: boolean
   /** what the board stands on */
+  /** the menu's seldom used part stays open */
+  more: boolean
   surface: string
   evaluation: boolean
   sound: boolean
@@ -150,7 +152,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, goCourse: 0, opening: 'italian', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, goCourse: 0, opening: 'italian', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -3094,6 +3096,12 @@ addEventListener('keydown', (e) => {
   }
   if (go || posing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
   if ((e.target as HTMLElement).closest?.('input, select, textarea')) return
+  // a move can be typed at once: its first letter opens the place for it
+  const typed = $<HTMLInputElement>('typed-move')
+  if (/^[a-hNBRQKO0]$/.test(e.key) && !$('typed').hidden && !typed.disabled) {
+    more.open = true
+    return typed.focus()
+  }
   const to = { ArrowLeft: shown() - 1, ArrowRight: shown() + 1, Home: 0, End: game.ply }[e.key]
   if (to === undefined) return
   e.preventDefault()
@@ -3126,7 +3134,40 @@ function lookFrom(top: boolean) {
 }
 button('top').onclick = () => lookFrom(!above)
 button('panel-toggle').onclick = () => openPanel(!$('panel').classList.contains('open'))
-button('settings-open').onclick = () => dialog('settings').showModal()
+button('settings-open').onclick = () => {
+  // on a small screen the board stands over the settings, so that what is chosen can be seen
+  openPanel(false)
+  dialog('settings').showModal()
+}
+// Settings in four parts, one on show at a time; the arrow keys go from one to the next
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('#settings-tabs button')]
+function showTab(tab: HTMLButtonElement) {
+  for (const t of tabs) {
+    t.setAttribute('aria-selected', String(t === tab))
+    t.tabIndex = t === tab ? 0 : -1
+    $(t.getAttribute('aria-controls')!).hidden = t !== tab
+  }
+  dialog('settings').scrollTop = 0
+}
+for (const [i, t] of tabs.entries()) {
+  t.onclick = () => showTab(t)
+  t.onkeydown = (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const next = tabs[(i + step + tabs.length) % tabs.length]
+    showTab(next)
+    next.focus()
+  }
+}
+showTab(tabs[0])
+const more = $<HTMLDetailsElement>('more')
+more.open = prefs.more
+more.ontoggle = () => {
+  if (more.open === prefs.more) return
+  prefs.more = more.open
+  savePrefs()
+}
 
 $('typed').addEventListener('submit', (e) => {
   e.preventDefault()
@@ -3189,18 +3230,24 @@ sound.onchange = () => {
   setSound(sound.checked)
   savePrefs()
 }
-/** Fills a group of settings with one button for each thing to choose from. */
-function offer(group: string, name: string, choices: [value: string, label: string][], current: string, pick: (value: string) => void) {
-  for (const [value, text] of choices) {
+/** Fills a group of settings with one button for each thing to choose from, with a sample of its colours where it has some. */
+function offer(group: string, name: string, choices: [value: string, label: string, sample?: string][], current: string, pick: (value: string) => void) {
+  for (const [value, text, sample] of choices) {
     const label = document.createElement('label')
     const input = Object.assign(document.createElement('input'), { type: 'radio', name, value, checked: value === current })
     input.onchange = () => pick(value)
-    label.append(input, Object.assign(document.createElement('span'), { textContent: text }))
+    const words = Object.assign(document.createElement('span'), { textContent: text })
+    if (sample) {
+      const i = Object.assign(document.createElement('i'), { className: 'sample' })
+      i.style.background = sample
+      words.prepend(i)
+    }
+    label.append(input, words)
     $(group).append(label)
   }
 }
 for (const [i, side, name] of [[0, 'w', 'white-wood'], [1, 'b', 'black-wood']] as const)
-  offer(`${name}s`, name, Object.entries(TIMBERS).filter(([, t]) => t.side === side).map(([value, t]) => [value, t.name]), timbers()[i], () => {
+  offer(`${name}s`, name, Object.entries(TIMBERS).filter(([, t]) => t.side === side).map(([value, t]) => [value, t.name, `linear-gradient(100deg, ${t.early}, ${t.streak} 55%, ${t.late})`]), timbers()[i], () => {
     prefs.set = `${chosen('white-wood')}/${chosen('black-wood')}`
     savePrefs()
     table.setTimbers(...timbers())
@@ -3262,7 +3309,7 @@ offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d
     if (value === prefs.design) say('These pieces could not be downloaded. Check the connection, then choose them again.')
   })
 })
-offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.name]), veneers(), (value) => {
+offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.name, `conic-gradient(rgb(${b.dark[0]}) 25%, rgb(${b.light[0]}) 0 50%, rgb(${b.dark[0]}) 0 75%, rgb(${b.light[0]}) 0)`]), veneers(), (value) => {
   prefs.board = value
   savePrefs()
   woodOnly()
@@ -3341,7 +3388,8 @@ function setBackdrop(name: BackdropName) {
   )
 }
 const backdrop = (): BackdropName => (isBackdrop(prefs.backdrop) ? prefs.backdrop : 'blue')
-const backdrops = Object.entries(BACKDROPS).map(([value, b]): [string, string] => [value, b.name])
+const ROOM_LIGHT = { day: 'linear-gradient(#b9b48f, #4b3324)', evening: 'linear-gradient(#e09a48, #3a1c0f)' }
+const backdrops = Object.entries(BACKDROPS).map(([value, b]): [string, string, string] => [value, b.name, b.colour ? `#${b.colour.getHexString()}` : ROOM_LIGHT[b.room]])
 offer('backdrops', 'backdrop', backdrops, backdrop(), pickBackdrop)
 for (const [value, name] of backdrops) $('photo-backdrop').append(new Option(name, value))
 /** Settings and photo mode offer the same choice. */
@@ -3358,7 +3406,7 @@ function setSurface(name: SurfaceName) {
   })
 }
 const surface = (): SurfaceName => (isSurface(prefs.surface) ? prefs.surface : 'background')
-offer('surfaces', 'surface', Object.entries(SURFACES).map(([value, t]) => [value, t.name]), surface(), (value) => {
+offer('surfaces', 'surface', Object.entries(SURFACES).map(([value, t]: [string, Surface]) => [value, t.name, t.file && (t.sample ?? `#${t.tint.toString(16).padStart(6, '0')}`)]), surface(), (value) => {
   prefs.surface = value
   savePrefs()
   setSurface(surface())

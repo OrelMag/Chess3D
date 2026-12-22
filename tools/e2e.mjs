@@ -9,7 +9,10 @@ const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
 const b = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] })
-const context = await b.newContext({ viewport: { width: 1400, height: 800 } })
+// moves are typed all through, in the part of the menu that More opens
+const opened = () => { const k = 'staunton.prefs', v = JSON.parse(localStorage.getItem(k) ?? '{}'); if (v.more === undefined) localStorage.setItem(k, JSON.stringify({ ...v, more: true })) }
+const fresh = async (how) => { const c = await b.newContext(how); await c.addInitScript(opened); return c }
+const context = await fresh({ viewport: { width: 1400, height: 800 } })
 let p = await context.newPage()
 const problems = []
 const watch = (p) => {
@@ -285,7 +288,7 @@ step('watched to the end: ' + (await p.textContent('#you-state')) + ` after ${aw
 
 }
 if (plays('phone')) {
-const phone = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
+const phone = await fresh({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
 p = await phone.newPage(); watch(p)
 await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForTimeout(800)
 await p.screenshot({ path: '.shots/m-new.png' })
@@ -301,7 +304,7 @@ step('phone: tap to move')
 }
 if (plays('go')) {
 // go: two players on a 9×9 board, clicked with the mouse, counted, kept over a reload, and chess back again
-const goTable = await b.newContext({ viewport: { width: 1400, height: 800 } })
+const goTable = await fresh({ viewport: { width: 1400, height: 800 } })
 p = await goTable.newPage(); watch(p)
 await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForTimeout(500)
 await p.check('input[name=game][value=go]')
@@ -406,13 +409,13 @@ await goTable.close()
 }
 if (plays('views')) {
 // the 2D board, chosen in Settings: another page, with the game kept, and the 3D one back again
-const above = await b.newContext({ viewport: { width: 1200, height: 800 } })
+const above = await fresh({ viewport: { width: 1200, height: 800 } })
 p = await above.newPage(); watch(p)
 await p.goto(url); await p.waitForSelector('#new-game[open]')
 await p.check('input[name=game][value=go]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-who][value="people"]')
 await p.click('#new-start'); await p.waitForTimeout(800)
 const look = async (view, flat) => {
-  await p.click('#settings-open'); await p.check(`input[name=go-view][value="${view}"]`)
+  await p.click('#settings-open'); await p.click('#tab-board'); await p.check(`input[name=go-view][value="${view}"]`)
   await p.evaluate(() => document.querySelector('#settings').close())
   await p.waitForFunction((flat) => document.body.classList.contains('flat') === flat && window.staunton?.go() && document.querySelector('#loading').classList.contains('gone'), flat)
 }
@@ -463,7 +466,7 @@ step('go: chess after a problem, seen whole')
 
 // an iPhone with the network on the graphics card: go is drawn from photographs of the 3D board, in a page that never makes the scene, which
 // had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
-const small = await b.newContext({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
+const small = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
 p = await small.newPage(); watch(p)
 await p.addInitScript(() => {
   localStorage.setItem('staunton.kataGpuChoice', 'on')
@@ -488,7 +491,7 @@ step('go: drawn from photographs on an iPhone’s graphics card, and chess in 3D
 }
 if (plays('library')) {
 // the library: games finished and left, chess and go, opened again, deleted and brought back, and saved as a file
-const shelf = await b.newContext({ viewport: { width: 1200, height: 860 }, acceptDownloads: true })
+const shelf = await fresh({ viewport: { width: 1200, height: 860 }, acceptDownloads: true })
 p = await shelf.newPage(); watch(p)
 await sitDown()
 await p.click('#library-open'); await p.waitForSelector('#library[open]')
@@ -681,7 +684,7 @@ step('lessons: all of go, and then a game with its own controls')
 
 if (plays('offline')) {
 // offline after one visit: the worker keeps the site, and Stockfish plays without a connection
-const away = await b.newContext({ viewport: { width: 1200, height: 800 } })
+const away = await fresh({ viewport: { width: 1200, height: 800 } })
 p = await away.newPage(); watch(p)
 await p.goto(url); await p.waitForFunction(() => window.staunton)
 await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 60000 })
