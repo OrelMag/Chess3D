@@ -51,6 +51,12 @@ export const DESIGNS = {
     size: sizes({ p: [16.4, 46.9], r: [18.4, 52], n: [18.4, 65.8], b: [18, 73.8], q: [20, 84.9], k: [21, 95] }),
     crown: { r: 13.4 * MM, h: 80.8 * MM },
   },
+  german: {
+    name: 'German Knight',
+    file: 'german.glb',
+    size: sizes({ p: [14.3, 48.4], r: [15.6, 53], n: [16.1, 69.8], b: [15.9, 69.7], q: [17.8, 80.8], k: [17.9, 95] }),
+    crown: { r: 12.95 * MM, h: 73.4 * MM },
+  },
   lewis: {
     name: 'Lewis',
     file: 'lewis.glb',

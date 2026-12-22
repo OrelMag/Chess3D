@@ -1,4 +1,4 @@
-"""Build public/models/staunton.glb:  python tools/pieces/build.py [PIECES] [--fast] [--dubrovnik | --lewis]"""
+"""Build public/models/staunton.glb:  python tools/pieces/build.py [PIECES] [--fast] [--dubrovnik | --german | --lewis]"""
 import pathlib
 import sys
 
@@ -7,6 +7,7 @@ import numpy as np
 from skimage.measure import marching_cubes
 
 import dubrovnik
+import german
 import knight
 import lewis_scan
 import profiles
@@ -16,7 +17,8 @@ from sdf import Grid, extrude, poly_sdf, smax, smin
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / "public" / "models"
 FAST = "--fast" in sys.argv
-DUBROVNIK = "--dubrovnik" in sys.argv
+# a second or third set, drawn in millimetres in a module of its own
+OTHER = dubrovnik if "--dubrovnik" in sys.argv else german if "--german" in sys.argv else None
 LEWIS = "--lewis" in sys.argv
 SEGMENTS = 112
 # height (profile px) above which a piece is carved, and its triangle budget
@@ -24,12 +26,12 @@ CARVED = {"R": (270, 14000), "N": (None, 72000), "B": (254, 16000), "Q": (360, 1
 CARVED = {k: (a and a * MM, n) for k, (a, n) in CARVED.items()}
 FINIAL = {}                # height above which the wood is that of the other side
 SEAT, KNIGHT_TOP, sculpt = KNIGHT_SEAT * MM, 63, knight.field
-if DUBROVNIK:
-    CARVED, FINIAL, SEAT, KNIGHT_TOP, sculpt = dubrovnik.CARVED, dubrovnik.FINIAL, dubrovnik.KNIGHT_SEAT, dubrovnik.KNIGHT_TOP, dubrovnik.knight_field
+if OTHER:
+    CARVED, FINIAL, SEAT, KNIGHT_TOP, sculpt = OTHER.CARVED, OTHER.FINIAL, OTHER.KNIGHT_SEAT, OTHER.KNIGHT_TOP, OTHER.knight_field
 
 
 def outline(piece):
-    return profiles.outline(piece, 0.15, dubrovnik.PROFILES, dubrovnik.SCALE) if DUBROVNIK else profiles.outline(piece)
+    return profiles.outline(piece, 0.15, OTHER.PROFILES, OTHER.SCALE) if OTHER else profiles.outline(piece)
 
 
 def half_profile(piece):
@@ -51,8 +53,8 @@ def turned_field(piece, g):
 
 
 def carve(piece, F, g):
-    if DUBROVNIK:
-        return dubrovnik.carve(piece, F, g)
+    if OTHER:
+        return OTHER.carve(piece, F, g)
     x, y, z = g.mesh()
     a, r = np.arctan2(z, x), np.sqrt(x * x + z * z)
     px = MM
@@ -170,7 +172,7 @@ def build(piece):
         cut = CARVED.get(piece)
         parts.append(revolve(piece, g, F, cut[0] if cut else None))
         if cut:
-            r = max(np.abs(half_profile(piece)[half_profile(piece)[:, 1] > cut[0]][:, 0]).max(), 4.4) + 0.5
+            r = max(np.abs(half_profile(piece)[half_profile(piece)[:, 1] > cut[0]][:, 0]).max(), 4.4, getattr(OTHER, "REACH", {}).get(piece, 0)) + 0.5
             fine = Grid([-r, cut[0] - 0.5, -r], [r, top, r], 0.14 if FAST else 0.09)
             Ff = carve(piece, turned_field(piece, fine), fine)
             parts.append(carved_mesh(Ff, fine, cut[1], cut[0]))
@@ -197,6 +199,6 @@ def finish(piece, g, F, parts):
 if __name__ == "__main__":
     want = next((a for a in sys.argv[1:] if not a.startswith("-")), "PNBRQK")
     OUT.mkdir(parents=True, exist_ok=True)
-    name = ("lewis.glb" if LEWIS else "dubrovnik.glb" if DUBROVNIK else "staunton.glb") if want == "PNBRQK" and not FAST else f"_{want}.glb"
+    name = ("lewis.glb" if LEWIS else f"{OTHER.__name__}.glb" if OTHER else "staunton.glb") if want == "PNBRQK" and not FAST else f"_{want}.glb"
     write_glb(OUT / name, {k: build(k) for k in want}, lewis_scan.COPYRIGHT if LEWIS else None)
     print("wrote", OUT / name, (OUT / name).stat().st_size // 1024, "KB")

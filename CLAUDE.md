@@ -111,13 +111,14 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - `profiles.py` holds turned profiles in **photo pixels**: the king is 576 px and 95 mm tall. `MM` converts. Heights come from the outline (where camera height does not shift them), not the near rim. If a height changes, update `DESIGNS` in `src/scene/layout.ts`.
 - `knight.py` is traced at five units per photo pixel, y down, nose to the left.
 - `build.py` carves with signed distance fields. In its space +x faces the piece's own player and z runs across the board; the output swaps the two.
-- `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb`, `dubrovnik.glb` and `lewis.glb`: run the full build (`--dubrovnik` or `--lewis` for the others), then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.
+- `build.py PIECES --fast` writes a git-ignored preview `public/models/_PIECES.glb`. The site loads only `staunton.glb`, `dubrovnik.glb`, `german.glb` and `lewis.glb`: run the full build (`--dubrovnik`, `--german` or `--lewis` for the others), then `npx gltf-transform meshopt` on it. Delete previews before building the site, or they end up in `dist/`.
 - `lewis_scan.py` builds the Lewis set from the British Museum's scans, which stay out of the repository: set `LEWIS_SCANS` to the folder they were unpacked in. `PIECES` gives each scan's facing and real height. Each man wears a picture baked from the museum's photograph (`bake`), shipped in `lewis.glb` with its UVs; in the site `ivory.ts` shades it, and every design with `photographed` gets that material instead of wood.
 - `lewis.glb` is CC BY-NC-SA 4.0, not GPL (`public/models/lewis.LICENSE.txt`, `licence` in `DESIGNS`, which the downloads carry). Keep the British Museum credit in `public/credits.html`.
 - A design with `figures` has every man face the other side; the knights' setting does not apply.
 - Render pieces for review with `blender -b -P tools/pieces/preview.py -- in.glb out.png PIECES AZIMUTHS`; `review.sh` takes the program from `BLENDER` when it is not on the path. Azimuth 180 shows a figure's face.
 - Wear (`woodWear` in `wood.ts`) changes colour only, never shape or polish. Edge wear is 0.5 on a flat surface.
 - `dubrovnik.py` holds the whole second set in millimetres. Its knight must stay our own sculpt: do not trace the 1950 one.
+- `german.py` holds the German Knight set in millimetres. Its knight is sawn, not carved: `wide` is the thickness of the wood at each point, and planes and saw cuts only change that.
 - `COLOR_0` carries ambient occlusion (r), edge wear (g) and finials in the other side's wood (b). The wood shader needs all three.
 
 ## Conventions
