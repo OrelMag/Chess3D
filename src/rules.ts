@@ -54,7 +54,7 @@ export function whyNot(c: Chess, from: string, to: string): string | null {
   if (!p || from === to) return null
   const me = c.turn()
   if (p.color !== me) return `It is ${SIDE[me]}’s move, and that is a ${SIDE[p.color].toLowerCase()} ${MAN[p.type]}.`
-  if (c.moves({ verbose: true }).some((m) => m.from === from && m.to === to)) return null
+  if (c.moves({ square: from as Square, verbose: true }).some((m) => m.to === to)) return null
   const there = c.get(to as Square)
   const man = `The ${MAN[p.type]}`
   const [df, dr] = [file(to) - file(from), rank(to) - rank(from)]
