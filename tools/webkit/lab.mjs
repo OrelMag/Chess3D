@@ -64,6 +64,9 @@ createServer((q, a) => {
   if (extname(file) === '.html') opened ||= Date.now()
   a.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream')
   a.setHeader('cache-control', 'no-store')
+  // isolated as the service worker makes the site, but for the page between two of its own
+  if (/^(again|hop)$/.test(asked[0]) && !path.endsWith('/hop.html'))
+    for (const [k, v] of [['cross-origin-opener-policy', 'same-origin'], ['cross-origin-embedder-policy', 'require-corp'], ['cross-origin-resource-policy', 'same-origin']]) a.setHeader(k, v)
   // a Mac with a touch screen is what the site takes for an iPad
   if (where === 'mac' && extname(file) === '.html')
     return void a.end(readFileSync(file, 'utf8').replace('<head>', '<head><script>Object.defineProperty(navigator,"maxTouchPoints",{get:()=>5})</script>' + VISITOR))
