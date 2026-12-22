@@ -66,6 +66,16 @@ Again no `JetsamEvent` and no crash report was left on the phone. So the copies 
 
 **The third series**, `#site-test&batch` since then, asks whether a lighter 3D scene could stand beside the card after all. Three kinds of run, three times each, `&capture&nonudge&slow` as before: the scene as before; put away with its canvases emptied (`&stow&empty`); and with the page's picture shrunk and every shape, shader and light let go too (`&stow&empty&small&gone`). Bringing such a scene back after a reading is not built.
 
+In Brave, on the card, 22 December:
+
+| Scene | Runs, in the order they came (1 to 9) |
+| --- | --- |
+| as before | 1 died at 17.8 s; 4 and 7 lived |
+| lighter | 2 died at 19.0 s; 5 and 8 lived |
+| lightest | 3, 6 and 9 lived |
+
+This does not settle it. The scene as before lived in two runs of three this time, though in the first series, also in Brave and on the card, it died in all four, so three lives of the lightest could be chance (some 30% likely at the rate of this series' first row). Emptying the canvases alone is not enough. Both deaths were the first two runs after the page was opened, which may matter: count runs by their place too.
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:
