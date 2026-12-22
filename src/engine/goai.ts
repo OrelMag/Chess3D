@@ -56,6 +56,8 @@ export class GoPlayer {
   onchange: () => void = () => {}
   /** a look begins (true) or ends (false), once the network is loaded: the page may spare the card meanwhile */
   onlook: (on: boolean) => void = () => {}
+  /** the browser took the graphics card away, for the site's test */
+  onlost: (reason: string) => void = () => {}
   private worker?: Worker
   private loading?: Promise<void>
   private waiting = new Map<number, { resolve: (r: KataReply & { type: 'thought' }) => void; reject: (e: Error) => void }>()
@@ -195,6 +197,8 @@ export class GoPlayer {
             // the processor's speed is learnt again from its looks
             this.times = new Map([[19, Math.max(this.lookAt(19), 500)]])
             return
+          case 'lost':
+            return this.onlost(data.reason)
           case 'thought':
             this.counts = data.counts
             this.waiting.get(data.id)?.resolve(data)

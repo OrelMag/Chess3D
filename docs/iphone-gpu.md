@@ -1,6 +1,6 @@
 # The go network on an iPhone's graphics card
 
-Status, 21 December 2026: **unsolved, paused; since then a likely cause was found and removed, see 22 December below.** The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
+Status, 21 December 2026: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
 
 The phone used for every test: a recent iPhone (15 to 17), iOS 27.0.1, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
 
@@ -8,9 +8,22 @@ The phone used for every test: a recent iPhone (15 to 17), iOS 27.0.1, Safari. T
 
 There is a way to see Safari's memory without a Mac of our own: GitHub's. `.github/workflows/webkit-lab.yml` runs `tools/webkit/lab.mjs` on a Mac for each variant, in Safari and in the iPhone simulator, and reads the memory of Safari's page and graphics processes each second with Apple's `footprint`. It starts on a push to the branch `iphone-gpu-cure`, or by hand. The simulator does not end a page that takes too much, and those Macs have run the go network on the processor so far, so it measures the site, not the card's share of the network.
 
-**The leading suspect: painting the chess board.** `marquetry` in `board.ts` cuts 68 pieces from a dyed 2048×2048 veneer, a canvas the page keeps in its own memory, into a canvas on the card. In the simulator WebKit's graphics process was sent a fresh copy of the whole veneer for each piece: 68 × 16 MB = 1,088 MB of raster data, and that is what `footprint` showed, in go as well as chess. It went away slowly: 1,128 MB at 12 s, 455 MB at 21 s, 58 MB at 30 s. A network started within that time shares the phone with it, and one started later does not, which is the pattern of the deaths. Chrome does not do this, which is why it never showed there. The boards are now painted in the page's memory (`inPage`). In the simulator the graphics process's highest footprint fell from 1,159, 1,160 and 1,145 MB in three runs to 113 MB in one, and its raster data from 1,088 MB to 64 KB.
+**A real fault, but not the crash: painting the chess board.** `marquetry` in `board.ts` cuts 68 pieces from a dyed 2048×2048 veneer, a canvas the page keeps in its own memory, into a canvas on the card. In the simulator WebKit's graphics process was sent a fresh copy of the whole veneer for each piece: 68 × 16 MB = 1,088 MB of raster data, and that is what `footprint` showed, in go as well as chess. It went away slowly: 1,128 MB at 12 s, 455 MB at 21 s, 58 MB at 30 s. A network started within that time shares the phone with it, and one started later does not, which is the pattern of the deaths. Chrome does not do this, which is why it never showed there. The boards are now painted in the page's memory (`inPage`). In the simulator the graphics process's highest footprint fell from 1,159, 1,160 and 1,145 MB in three runs to 113 MB in one, and its raster data from 1,088 MB to 64 KB.
 
-Whether a real iPhone holds those copies as the simulator does is not known: only the phone can say. `#site-test&batch` asks it (below).
+**The phone, with the fix, died as before** (four runs of four):
+
+| Run | Positions | Seconds after loading |
+| --- | --- | --- |
+| `&capture&nonudge&slow` | 23 | 16.3 |
+| `&nonudge` | 151 | 20.2 |
+| as the site plays | 144 | 25.6 |
+| `&capture&nonudge&slow` | 30 | 18.6 |
+
+Again no `JetsamEvent` and no crash report was left on the phone. So the copies were not the cause, and the deaths still keep to a time and not to a count.
+
+**Not yet tested: the service worker.** `gpu-test.html` does not register it, and every other test has run with it. In WebKit's source a service worker that has not stopped 10 s after it was told to (`workerTerminationTimeout` in `SWContextManager.h`) has its whole process ended, which leaves no crash report, and a service worker may share the page's process (`establishRemoteWorkerContextConnectionToNetworkProcess` in `WebProcessPool.cpp`). Whether that happens here is a guess until the series below has run.
+
+**The second series**, `#site-test&batch` since then, takes one suspect away in each run, all of them `&capture&nonudge&slow` otherwise, the kind that dies most regularly: nothing taken away, no 3D scene, the scene never put away, the network started 20 s late, and no service worker. Each run keeps what the page noticed before it died. WebGL and WebGPU both lost would mean that Safari's graphics process died first.
 
 **Corrections to what follows:**
 
@@ -50,8 +63,9 @@ The flags, added after `#site-test` with `&`:
 
 | Flag | What it does |
 | --- | --- |
-| `&batch` | Six short runs from one press of Start, of three kinds, going on by itself after a crash, with a result to copy. Set Auto-Lock to Never first: Safari keeps the screen on only for a page that was tapped, and each run is a new page. A run during which the page was hidden is done again |
+| `&batch` | Ten short runs from one press of Start, each with one suspect taken away (`src/testbatch.ts`), going on by itself after a crash, with a result to copy. Set Auto-Lock to Never first: Safari keeps the screen on only for a page that was tapped, and each run is a new page. A run during which the page was hidden is done again |
 | `&noscene` | No 3D scene is ever made |
+| `&nosw` | The service worker is let go first; the next visit brings it back |
 | `&nohold`, `&nothrift` | The scene does not stop drawing, or does not draw fewer pixels, while the network runs |
 | `&lab` | Starts by itself and reports to the server, for `tools/webkit/lab.mjs` |
 | `&lost` | Gives up the 3D scene's WebGL context first (in Safari this does not free its memory, see above) |

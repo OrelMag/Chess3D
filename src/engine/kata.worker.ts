@@ -26,6 +26,8 @@ export type KataRequest =
   | { type: 'release' }
 export type KataReply =
   | { type: 'released' }
+  /** the browser took the graphics card away, with its reason */
+  | { type: 'lost'; reason: string }
   | { type: 'progress'; fraction: number }
   /** downloaded, and starting: a step of it is done */
   | { type: 'starting' }
@@ -313,6 +315,7 @@ async function load(
         if (capturing) captured = await hold(session)
         step()
         const ms = await trial(session, true)
+        void ort.env.webgpu.device.then((d) => d.lost.then((l: { reason?: string; message?: string }) => post({ type: 'lost', reason: l.message || l.reason || 'no reason' })))
         if (ms > (patient ? 60_000 : SLOW)) throw new Error(`it takes ${Math.round(ms)} ms a look`)
         return { gpu: true, ms, threads: 1, captured: capturing }
       } catch (e) {

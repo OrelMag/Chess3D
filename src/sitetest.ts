@@ -31,6 +31,7 @@ import { firstThought, PRO } from './engine/kata'
 import type { GoPlayer } from './engine/goai'
 import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
+import { batch, BATCH_SECONDS, batchLength, batchOver, endBatch, keepBatch, summary, testFlags } from './testbatch'
 import type { Stones, Table } from './scene/table'
 import { Texture, type Material, type Object3D } from 'three'
 
@@ -86,6 +87,8 @@ interface Run {
   left?: string
   /** the engines' files the page fetched: a second onnxruntime or Stockfish beside the go network */
   engines?: string
+  /** what the page noticed, with the seconds since it loaded: the card lost, the service worker changed, a long standstill */
+  events?: string[]
   /** what asked for Maia during the test, which is refused it */
   maiaAsked?: string
 }
@@ -124,58 +127,8 @@ const describe = (r: Run) =>
   (r.fetched !== undefined ? `; fetched during the run: ${r.fetched || 'nothing'}` : '') +
   (r.maiaAsked ? `; Maia asked for (and refused) by ${r.maiaAsked}` : '')
 
-/**
- * `#site-test&batch`: a series of short runs from one press of Start, each in a page of its own. A page Safari ends is
- * loaded again at the same address, which counts that run as a crash and goes on with the next; should Safari give up
- * and show an error instead, opening the link again goes on too. The first two kinds died within 30 s in every run
- * before the boards were painted in the page's memory.
- */
-const BATCH = 'staunton.siteTestBatch'
-const SERIES = ['&capture&nonudge&slow', '&nonudge', '']
-const NAMES: Record<string, string> = { '&capture&nonudge&slow': 'captured, slow', '&nonudge': 'not nudged', '': 'as the site plays' }
-/** how long each run goes on after its page loads (`&batch=20` for less) */
-const BATCH_SECONDS = Number(/&batch=(\d+)/.exec(location.hash)?.[1] ?? 50)
-interface Batch {
-  at: number
-  running: boolean
-  /** Start was pressed, so a page loaded again goes on by itself */
-  begun?: boolean
-  results: string[]
-}
-const readBatch = (): Batch | null => {
-  try {
-    return JSON.parse(localStorage.getItem(BATCH) ?? 'null') as Batch | null
-  } catch {
-    return null
-  }
-}
-const keepBatch = (b: Batch) => {
-  try {
-    localStorage.setItem(BATCH, JSON.stringify(b))
-  } catch {
-    // the series cannot go on without it
-  }
-}
-const ORDER = [...SERIES, ...SERIES]
-
 export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void; maia: () => string }) {
-  const batching = /&batch\b/.test(location.hash)
-  const batch = batching ? (readBatch() ?? { at: 0, running: false, results: [] }) : null
-  if (batch?.running) {
-    // the run before this page never said that it had finished
-    let died: Run | null = null
-    try {
-      died = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Run | null
-    } catch {
-      // counted as a crash all the same
-    }
-    batch.results.push(`CRASHED after ${died?.looks ?? '?'} positions, ${((died?.sinceLoad ?? 0) / 1000).toFixed(1)} s after loading${died?.gpu ? '' : ', NOT on the card'}`)
-    batch.at++
-    batch.running = false
-    keepBatch(batch)
-  }
-  const over = !!batch && batch.at >= ORDER.length
-  const flags = batch ? '#site-test' + (ORDER[batch.at] ?? '') : location.hash
+  const flags = testFlags
   const bare = /(^#|&)bare\b/.test(flags)
   const lost = bare || /(^#|&)lost\b/.test(flags)
   const lateMatch = /(?:^#|&)late(?:=(\d+))?\b/.exec(flags)
@@ -213,10 +166,9 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   if (last && !last.done && reason && !last.left) last.left = `the site: ${reason}`
   const before = last ? `<p style="margin:0 0 10px">Last run ${last.done ? 'finished' : 'was cut short, most likely by the page being reloaded'}: ${describe(last)}.</p>` : ''
   box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${bare ? 'with the 3D scene and its canvases given up first' : lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}${settle ? ', starting once the picture has settled' : late ? `, starting ${lateSeconds} s after the page loads` : ''}${slow ? ', waiting 0.3 s between looks' : ''}${game ? ', at a game’s pace: 100 looks, then the scene drawn again for 3 s' : ''}${nudge ? ', nudging the collector every 4 looks' : ', not nudging the collector'}${capture ? ', its steps captured once and replayed' : ''}${collect ? ', the collector nudged once it has started' : ''}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
-  const summary = () => batch!.results.map((l, i) => `${i + 1}. ${NAMES[ORDER[i]]}: ${l}`).join('\n')
   if (batch) {
     const done = batch.results.length ? `<pre style="white-space:pre-wrap;font:14px/1.5 system-ui;margin:0 0 10px">${summary()}</pre>` : ''
-    box.innerHTML = `<p style="margin:0 0 10px">${over ? 'The series is finished.' : `${ORDER.length} short runs of the go network on the graphics card, about ${Math.ceil((ORDER.length * (BATCH_SECONDS + 8)) / 60)} minutes. Before you start, turn off the phone’s own lock: Settings › Display & Brightness › Auto-Lock › Never. Keep this page open. If Safari shows an error, open the link again.`}</p>${done}<button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">${over ? 'Copy the result' : 'Start'}</button> <span></span>`
+    box.innerHTML = `<p style="margin:0 0 10px">${batchOver ? 'The series is finished.' : `${batchLength} short runs of the go network on the graphics card, about ${Math.ceil((batchLength * (BATCH_SECONDS + 8)) / 60)} minutes. Before you start, turn off the phone’s own lock: Settings › Display & Brightness › Auto-Lock › Never. Keep this page open. If Safari shows an error, open the link again.`}</p>${done}<button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">${batchOver ? 'Copy the result' : 'Start'}</button> <span></span>`
   }
   document.body.append(box)
   let run = false
@@ -241,11 +193,11 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     o.table.playGo(19, o.stones)
     o.table.stage.disturb()
   }
-  if (over) {
+  if (batchOver) {
     button.onclick = () => {
       void navigator.clipboard.writeText(`${navigator.userAgent}\n${summary()}`).then(() => (state.textContent = 'Copied'))
       // the next visit begins a new series
-      localStorage.removeItem(BATCH)
+      endBatch()
     }
     return
   }
@@ -272,6 +224,18 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     o.chooseGraphics(true)
     o.goPlayer.patient = true
   }
+  // `&nosw`: the service worker is let go and the page loaded again without it; the site brings it back at the next visit
+  const worked = 'staunton.siteTestLetGo'
+  const tries = Number(sessionStorage.getItem(worked) ?? 0)
+  if (/(^#|&)nosw\b/.test(flags) && (run || batch?.begun) && navigator.serviceWorker?.controller && tries < 3) {
+    sessionStorage.setItem(worked, String(tries + 1))
+    if (run) sessionStorage.setItem(RUN, '1')
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((all) => Promise.all(all.map((g) => g.unregister())))
+      .finally(() => location.reload())
+    return
+  }
   if (run || lab || batch?.begun) void begin()
   async function begin() {
     if (batch) {
@@ -293,8 +257,8 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       // a phone that locks, or a page put behind another, is stopped by iOS: that run is no crash, and is done again
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
-          batch.running = false
-          keepBatch(batch)
+          batch!.running = false
+          keepBatch(batch!)
         } else location.reload()
       })
       // Start itself, pressed again after such a pause, finds the run it left
@@ -328,7 +292,22 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       keepBatch(batch)
     }
     let g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
+    // written at once, as the page may have only a moment left: Safari's graphics process dying first shows as both lost
+    const note = (what: string) => {
+      r.events = [...(r.events ?? []), `${(performance.now() / 1000).toFixed(1)} s ${what}`].slice(-12)
+      keep(r)
+    }
+    o.table?.stage.renderer.domElement.addEventListener('webglcontextlost', () => note('WebGL lost'))
+    o.goPlayer.onlost = (why) => note(`WebGPU lost (${why})`)
+    const sw = navigator.serviceWorker
+    note(sw?.controller ? 'with a service worker' : 'no service worker')
+    sw?.addEventListener('controllerchange', () => note('service worker took over'))
+    void sw?.getRegistration().then((g) => g?.addEventListener('updatefound', () => note('service worker updating')))
+    let ticked = performance.now()
     const ticking = setInterval(() => {
+      const now = performance.now()
+      if (now - ticked > 1500) note(`stood still ${((now - ticked) / 1000).toFixed(1)} s`)
+      ticked = now
       r.beat = Date.now()
       keep(r)
       if (lab) navigator.sendBeacon('report', JSON.stringify(r))
@@ -395,7 +374,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     r.done = true
     keep(r)
     if (batch?.running) {
-      batch.results.push(`${failed ? state.textContent : `${r.looks} positions in ${BATCH_SECONDS} s, no crash`}, ${(r.avgMs ?? r.ms).toFixed(0)} ms a look${r.gpu ? '' : ', NOT on the card'}`)
+      batch.results.push(`${failed ? state.textContent : `${r.looks} positions in ${BATCH_SECONDS} s, no crash`}, ${(r.avgMs ?? r.ms).toFixed(0)} ms a look${r.gpu ? '' : ', NOT on the card'}${r.events?.length ? ` [${r.events.join('; ')}]` : ''}`)
       batch.at++
       batch.running = false
       keepBatch(batch)

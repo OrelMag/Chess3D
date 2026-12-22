@@ -22,6 +22,7 @@ import { drawGoReport, goMoveName } from './ui/goanalysis'
 import { copyGame, isThinking, lookAhead, search, THINKING } from './gosearch'
 import { explainLast, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
+import { testFlags } from './testbatch'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, wakeSound } from './sound'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
@@ -3107,7 +3108,7 @@ setInterval(() => {
 async function open() {
   const loading = $('loading')
   // the test's `&noscene`: the page without a graphics context, which `&lost` only gives up once it was made
-  if (/^#site-test.*&noscene\b/.test(location.hash)) {
+  if (/^#site-test.*&noscene\b/.test(testFlags)) {
     loading.classList.add('gone')
     return void import('./sitetest').then((t) => t.siteTest({ table: null, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   }
@@ -3150,7 +3151,7 @@ async function open() {
   loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
-  if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))
+  if (import.meta.env.PROD && !/^#site-test.*&nosw\b/.test(testFlags)) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))
   fetch(`${import.meta.env.BASE_URL}openings.tsv`)
     .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
     .then((text) => {

@@ -48,6 +48,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/engine/download.ts` | Downloads a network once and keeps it in the browser's cache, for both workers |
 | `src/engine/kata.ts` | The go opponent's inputs (KataGo's features: liberties, ko, ladders, area, komi, and a rank as metadata) and its choice of move from the network's answer. No DOM |
 | `src/sitetest.ts` | `#site-test` (and `&lost`): the go network reading on the card beside the site itself, its count kept for after a crash |
+| `src/testbatch.ts` | The series of runs of `#site-test&batch`, one press of Start on the phone. `main.ts` reads its `testFlags` before the scene is made |
 | `gpu-test.html`, `src/gputest.ts` | The go network alone on the graphics card, counting positions and restarts so a crash on an iPhone says how far it got. Linked from nowhere |
 | `src/engine/unflatten.ts` | The go network rewritten as it loads for graph capture, so that no answer comes out of a Flatten, which capture does not replay |
 | `src/engine/{goai,kata.worker}.ts` | KataGo's Human SL network (`public/kata`, its own licence) in a worker, on the graphics card through WebGPU where there is one (ten times faster; checked against a known answer and timed at load), else in WebAssembly. Only one onnxruntime build is loaded. `goPlayer.lookAt(size)` is the measured time of a look. The network sees only the board's corner of the 19×19 grid (`cut`, `widen` in `kata.ts`), so small boards cost less |
