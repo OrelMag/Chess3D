@@ -841,6 +841,9 @@ function leaveGo() {
   prefs.game = 'chess'
   savePrefs()
   document.body.classList.remove('go')
+  showLetters([])
+  // a go problem had the camera in its corner
+  table.stage.focus(null)
   table.playGo(null)
 }
 const points = (n: number) => `${n} point${n === 1 ? '' : 's'}`
@@ -894,7 +897,7 @@ function showGo(animate: boolean) {
     if (score) return points(score[c].total)
     if (g.settings.problem) {
       const stage = goStanding(g)?.stage
-      return c === 'w' || looking ? '' : stage === 'yours' ? 'To play' : stage === 'solved' ? 'Solved' : stage === 'failed' ? 'That does not work' : ''
+      return c === 'w' || looking ? '' : stage === 'yours' ? 'To play' : stage === 'solved' ? 'Solved' : stage === 'failed' ? 'Not the solution' : ''
     }
     return g.turn === c && !looking ? 'To play' : ''
   }
@@ -1198,7 +1201,7 @@ function showGoProblem(g: Go, looking: boolean) {
   // the word Correct opens most of the authors' comments on a solution: the heading says it already
   const words = s?.at?.c?.replace(/^\W*(this is )?(also )?correct\b[.,!:]?\s*(if (?=[A-Z]))?/i, (_, __, ___, cond) => cond ?? '') ?? ''
   const said = s?.stage === 'solved' ? words && words[0].toUpperCase() + words.slice(1) : (s?.at?.c ?? '')
-  const head = !s || looking ? '' : s.stage === 'solved' ? (g.settings.problem!.done === 'shown' ? 'The answer.' : g.settings.problem!.missed ? 'Solved.' : 'Solved at the first try.') : s.stage === 'failed' ? 'That does not work.' : ''
+  const head = !s || looking ? '' : s.stage === 'solved' ? (g.settings.problem!.done === 'shown' ? 'The answer.' : g.settings.problem!.missed ? 'Solved.' : 'Solved at the first try.') : s.stage === 'failed' ? 'Not the solution.' : ''
   $('go-problem-note').replaceChildren(...(head ? [Object.assign(document.createElement('strong'), { textContent: head })] : []), ...(said ? [` ${said}`] : []))
   $('go-problem-note').hidden = !head && !said
   const of = goCollection ? [...goCollection.values()].filter((q) => q.level === p?.level) : []
@@ -1216,6 +1219,8 @@ button('go-problem-again').onclick = () => {
   const g = go
   if (!g?.settings.problem) return
   answering = null
+  // solved by the player after all, it counts, though not as solved at the first try
+  if (g.settings.problem.done === 'shown') markProblem(g, { done: undefined, missed: true })
   while (g.undo());
   goViewed = null
   say(null)

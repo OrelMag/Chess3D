@@ -444,9 +444,22 @@ await p.reload(); await p.waitForFunction(() => /^Solved/.test(document.querySel
 assert.match(await p.textContent('#go-problem-count'), /^1 of 140/)
 await p.screenshot({ path: '.shots/e-go-problem.png' })
 await p.click('#go-problem-next'); await p.waitForFunction((id) => staunton.go().settings.problem.id !== id, lines.id)
+// the answer shown, then found by the player after all, is no longer only shown
+await p.click('#go-problem-answer'); await p.waitForFunction(() => /^The answer/.test(document.querySelector('#go-problem-note').textContent), null, { timeout: 60000 })
+await p.click('#go-problem-again')
+assert.equal(await p.evaluate(() => staunton.go().settings.problem.done), undefined)
 await p.click('#go-problem-leave'); await p.waitForFunction(() => !staunton.go().settings.problem)
 assert.equal(await p.evaluate(() => staunton.go().moves.join(' ')), 'E5')
 step(`go: problem ${lines.id} solved, and back to the game set aside`)
+// chess straight after a problem: the camera, close to the problem's corner, comes back to the whole board
+await p.click('#new'); await p.check('input[name=go-who][value=problem]'); await p.click('#new-start')
+await p.waitForFunction(() => staunton.go().settings.problem && Math.hypot(...staunton.table.stage.controls.target.toArray()) > 0.3)
+await p.click('#new'); await p.check('input[name=game][value=chess]'); await p.check('input[value=local]'); await p.click('#new-start')
+await p.waitForTimeout(1500)
+assert.ok(await p.evaluate(() => Math.hypot(...staunton.table.stage.controls.target.toArray()) < 0.01), 'the camera still looks at the problem')
+await click('e2', 0.4); await click('e4')
+assert.equal(await plies(), 1)
+step('go: chess after a problem, seen whole')
 
 // an iPhone with the network on the graphics card: go is drawn from photographs of the 3D board, in a page that never makes the scene, which
 // had the browser end the page (docs/iphone-gpu.md); chess brings the scene back

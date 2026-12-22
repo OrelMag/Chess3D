@@ -10,8 +10,8 @@ export interface Branch {
   c?: string
   /** letters they put on the board there, by letter; a key that begins with △ is a triangle */
   l?: Record<string, string>
-  /** the problem is solved here */
-  ok?: 1
+  /** the problem is solved here: 1 as the authors would have it, 2 in another way that works too */
+  ok?: 1 | 2
   /** what may follow, the main line first */
   k?: Branch[]
 }
@@ -44,12 +44,14 @@ export interface Standing {
   winning: boolean
 }
 const wins = new WeakMap<Branch, boolean>()
-/** Whether the solution lies on this branch. */
+/** Whether the authors' solution lies on this branch. */
 export function leadsHome(b: Branch): boolean {
   let known = wins.get(b)
-  if (known === undefined) wins.set(b, (known = !!b.ok || (b.k ?? []).some(leadsHome)))
+  if (known === undefined) wins.set(b, (known = b.ok === 1 || (b.k ?? []).some(leadsHome)))
   return known
 }
+/** Whether any success does. */
+const works = (b: Branch): boolean => !!b.ok || (b.k ?? []).some(works)
 export function standing(p: GoProblem, moves: readonly string[]): Standing {
   let at: Branch | null = null
   let next = p.k
@@ -60,7 +62,7 @@ export function standing(p: GoProblem, moves: readonly string[]): Standing {
     next = taken.k ?? []
   }
   const stage = at?.ok ? 'solved' : !next.length ? 'failed' : moves.length % 2 ? 'reply' : 'yours'
-  return { stage, at, next, winning: at ? leadsHome(at) : true }
+  return { stage, at, next, winning: at ? works(at) : true }
 }
 
 /** The moves that solve the problem from the start, against White's main answers. */

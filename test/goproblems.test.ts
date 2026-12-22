@@ -54,6 +54,16 @@ describe('judging a problem', () => {
     expect(standing(p, ['Q16']).stage).toBe('unknown')
     expect(solution(p)).toEqual(['C4', 'B3', 'B4'])
   })
+  it('takes another way that works as solved, but never shows it as the answer', () => {
+    const q: GoProblem = { ...p, k: [{ m: 'B2', ok: 2, c: 'This also kills White.' }, ...p.k] }
+    expect(standing(q, ['B2'])).toMatchObject({ stage: 'solved', winning: true })
+    expect(solution(q)).toEqual(['C4', 'B3', 'B4'])
+    // nothing that ends well is said to have a better way in every sense: those stay failures
+    const said = (b: Branch): string[] => [...(b.ok === 2 ? [b.c ?? ''] : []), ...(b.k ?? []).flatMap(said)]
+    const words = all.flatMap((x) => x.k.flatMap(said))
+    expect(words.length).toBeGreaterThan(20)
+    for (const w of words) expect(w).not.toMatch(/can do better|better way|better move/)
+  })
   it('sets problems not solved yet, and any once all are', () => {
     const three = ['a', 'b', 'c'].map((id) => ({ ...p, id }))
     for (let r = 0; r < 1; r += 0.1) {

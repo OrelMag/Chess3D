@@ -77,7 +77,7 @@ Nothing is in progress. Suggested order:
 - [x] Help for beginners at go: stones in atari ringed, and a point closed by ko marked, off at first (`b0de251`)
 - [x] Names of go moves and openings in the menu, with the Japanese words (`d7055d6`)
 - [x] Clocks for go: byo-yomi or an increment, against the computer, a person or a friend online (`de29919`)
-- [x] Go problems at three levels, 420 from Go Game Guru, with answers to wrong moves
+- [x] Go problems at three levels, 420 from Go Game Guru, with answers to wrong moves (`d44d597`)
 - [x] Handicap stones (`1b45cbc`)
 - [x] The computer playing itself at go, each side at its own rank, with Pause (`84a9b86`)
 - [x] Stones in the bowls and lids that rest on one another, as real ones do (`84a9b86`)
