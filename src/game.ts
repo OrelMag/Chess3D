@@ -1,4 +1,5 @@
 /** Rules, clocks and result keeping around chess.js. Knows nothing about pixels. */
+import type { EndgameSettings } from './endgames'
 import type { TrainingSettings } from './training'
 import { ENGINE_LEVEL } from './engine/levels.ts'
 import type { Setup } from './setup'
@@ -33,6 +34,8 @@ export interface Settings {
   puzzle?: PuzzleSettings
   /** an opening being practised (`training.ts`): the opponent plays its moves, then answers as people do */
   training?: TrainingSettings
+  /** an endgame being practised (`endgames.ts`) against Stockfish, from `start` */
+  endgame?: EndgameSettings
   /** a step of the first lessons (`course.ts`) */
   course?: { step: number }
   /** a friend plays the other side from their own browser; `player` is the side played here */

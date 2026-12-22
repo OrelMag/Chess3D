@@ -23,6 +23,8 @@ import { accuracy, chance, isFault, judge, NAME, nameMove, reviewGame, tally, ty
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
 import { copyGame, isThinking, lookAhead, search, THINKING } from './gosearch'
+import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endgame, type EndgameStage, type Goal } from './endgames'
+import { progressOf } from './progress'
 import { explainLast, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { testFlags } from './testbatch'
@@ -34,6 +36,7 @@ import { chessEntry, exported, forOpening, goEntry, listed, newEntryId, renewed,
 import { shelf } from './shelf'
 import { answered as afterAnswer, chessLesson, dueLessons, goLesson, lessonsOf, trimmed, type Progress } from './lessons'
 import { drawLibrary } from './ui/library'
+import { drawProgress } from './ui/progress'
 import { CHESS_COURSE, chessStage, GO_COURSE, goStage, type CourseStage } from './course'
 import { cornerKey, cornerProblem, CORNERS, pickCorner } from './corners'
 import { GO_LEVELS, leadsHome, pickGoProblem, region, solution, standing, type GoLevel, type GoProblem, type GoStage } from './goproblems'
@@ -93,6 +96,8 @@ interface Preferences {
   chessCourse: number
   goCourse: number
   /** the opening last practised */
+  /** the endgame last practised */
+  endgame: string
   opening: string
   /** the game on the table: chess or go */
   game: string
@@ -152,7 +157,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, goCourse: 0, opening: 'italian', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, goCourse: 0, opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -1616,6 +1621,8 @@ function puzzleSolution() {
 }
 
 // ---- openings practised ------------------------------------------------------------
+/** Where the opening or the endgame being practised stands, or null when the game is neither. */
+const drillStage = () => training() ?? ending()
 /** Where the opening being practised stands, or null when the game is not one. */
 const training = (): TrainingStage | null => (game.settings.training ? trainingStage(game.settings.training, game.ply, !!game.result) : null)
 function startTraining(id: string) {
@@ -1735,6 +1742,98 @@ async function trainingHelp(show: boolean) {
   } finally {
     sync()
   }
+}
+
+// ---- endgames practised ------------------------------------------------------------
+/** Where the endgame being practised stands, or null when the game is not one. */
+const ending = (): EndgameStage | null => (game.settings.endgame ? endgameStage(game.settings.endgame, game.history, !!game.result) : null)
+function startEndgame(id: string) {
+  const e = endgameBy(id)
+  begin({ elo: ENGINE_LEVEL, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player: sideOf(e), time: null, start: e.fen, endgame: { id: e.id, settled: 0, missed: [] } })
+  say(e.idea)
+}
+const LET_SLIP = { mate: 'lets the win slip', promote: 'lets the win slip', draw: 'loses' }
+/** Whether the player's move keeps the goal in reach. The board says so when the game has ended, the engine otherwise. */
+async function keepsGoal(m: Move, goal: Goal, signal: AbortSignal): Promise<boolean> {
+  if (game.result) return reached(endgameBy(game.settings.endgame!.id), game.result.winner)
+  const how = { depth: 20, movetime: 1200, fresh: true, signal }
+  const [before] = await adviser.search(m.before, how)
+  const [reply] = await adviser.search(m.after, how)
+  if (!before || !reply) throw new Error('no answer from the engine')
+  return !slipped(goal, before.score, -reply.score)
+}
+/** A look at the player's move, Stockfish's answer, or the end. */
+async function endgameTurn() {
+  const s = game.settings.endgame!
+  const now = ending()
+  if (!started || thinking || paused || now === 'yours') return
+  if (now === 'over') return endgameOver()
+  const e = endgameBy(s.id)
+  const mine = game
+  const control = (thinking = new AbortController())
+  const { signal } = control
+  stuck = false
+  sync()
+  try {
+    if (now === 'look') {
+      const move = game.history.at(-1)!
+      const { ply } = game
+      const good = await keepsGoal(move, e.goal, signal)
+      if (signal.aborted || game !== mine) return
+      if (!good) {
+        s.missed.push(ply)
+        say(`${move.san} ${game.chess.isStalemate() ? 'is stalemate, a draw' : LET_SLIP[e.goal]}. Try another move.`)
+        // the board is seen as it stands before it changes
+        await sleep(1100, signal)
+        if (signal.aborted || game !== mine) return
+        game.rewind(ply - 1)
+        announced = null
+        present()
+        table.arrange(game.chess, !game.ply, true, move.to)
+        return
+      }
+      s.settled = ply
+      thinking = null
+      return void endgameTurn()
+    }
+    const asked = performance.now()
+    const [best] = await rivalFish.search(game.chess.fen(), { movetime: 600, signal })
+    if (!best) throw new Error('no answer from the engine')
+    await sleep(Math.max(0, 700 - (performance.now() - asked)), signal)
+    if (signal.aborted || game !== mine) return
+    thinking = null
+    perform(best.uci)
+    // the answer can end it: a draw by repetition, say
+    if (game.result) endgameOver()
+  } catch (err) {
+    if (signal.aborted || game !== mine) return
+    console.error(err)
+    stuck = true
+    say('The engine could not be loaded, so the endgame cannot go on. Check the connection, then try again.')
+  } finally {
+    if (thinking === control) thinking = null
+    if (game === mine) sync()
+  }
+}
+function endgameOver() {
+  const s = game.settings.endgame!
+  const e = endgameBy(s.id)
+  const done = reached(e, game.result ? game.result.winner : undefined)
+  const slips = new Set(s.missed).size
+  if (!s.over) {
+    s.over = true
+    if (done) write('staunton.endgames', trained(read<Trained>('staunton.endgames') ?? {}, e.id, !slips))
+  }
+  const how = slips ? ` ${slips} move${slips === 1 ? '' : 's'} needed another try or a hint.` : ' Without a slip.'
+  say(done ? `${e.goal === 'draw' ? 'Held: a draw.' : e.goal === 'promote' ? 'The pawn is through, and the rest is a mate with the queen or rook.' : 'Mate.'}${how}` : e.goal === 'draw' ? 'Lost this time. Practise it again.' : 'Only a draw this time. Practise it again.')
+  sync()
+  openPanel(true)
+}
+/** The next endgame in the list, once this one is done. */
+const nextEndgame = () => {
+  const e = endgameBy(game.settings.endgame!.id)
+  const done = ending() === 'over' && reached(e, game.result ? game.result.winner : undefined)
+  return done ? ENDGAMES[(ENDGAMES.indexOf(e) + 1) % ENDGAMES.length] : e
 }
 
 // ---- first lessons ----------------------------------------------------------------
@@ -1903,7 +2002,7 @@ async function startReview() {
 function showReview() {
   const fault = faultAt(shown())
   // with a review there is always its report to open, even when nobody made a mistake
-  $('reviewing').hidden = !game.result || game.ply < 2 || !!game.settings.puzzle || !!game.settings.training
+  $('reviewing').hidden = !game.result || game.ply < 2 || !!game.settings.puzzle || !!drillStage()
   button('review').hidden = !!review
   button('review').disabled = !!reviewing
   if (!reviewing) button('review').textContent = 'Review game'
@@ -2004,7 +2103,7 @@ function showExplained() {
   const busy = explaining?.game === game && explaining.key === key
   const entry = explained?.game === game ? explained.byMoves.get(key) : undefined
   // a review names every move already, a puzzle would be given away, and against a friend it would be help
-  $('explaining').hidden = !started || !!review || !!game.settings.puzzle || (training() ?? 'over') !== 'over' || !!game.settings.online || improving
+  $('explaining').hidden = !started || !!review || !!game.settings.puzzle || (drillStage() ?? 'over') !== 'over' || !!game.settings.online || improving
   button('explain').hidden = !ply
   button('explain').disabled = busy || !!entry || !!explaining
   button('explain').textContent = busy ? 'Thinking…' : viewed !== null && viewed < game.ply ? 'Explain this move' : 'Explain last move'
@@ -2146,6 +2245,7 @@ async function reply() {
   if (go || siteTesting) return
   if (game.settings.puzzle) return puzzleTurn()
   if (game.settings.training) return trainingTurn()
+  if (game.settings.endgame) return endgameTurn()
   if (game.settings.course) return courseTurn()
   // a friend plays the other side, from their own page
   if (game.settings.online) return
@@ -2243,7 +2343,7 @@ let evaluating: AbortController | null = null
 function evaluate() {
   evaluating?.abort()
   // the bar would give a puzzle away
-  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (training() ?? 'over') !== 'over' || !!game.settings.course || (!!game.settings.online && !game.result)
+  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (drillStage() ?? 'over') !== 'over' || !!game.settings.course || (!!game.settings.online && !game.result)
   $('evaluation').hidden = hidden
   if (hidden || !started) return
   const past = viewed !== null
@@ -2285,6 +2385,7 @@ async function hint() {
     const m = game.movesFrom(best.uci.slice(0, 2)).find((x) => x.to === best.uci.slice(2, 4))
     if (!m) return
     hinted = { game, ply, uci: best.uci }
+    game.settings.endgame?.missed.push(ply + 1)
     table.select(m.from)
     say(`Consider ${m.san}.`)
     // on a small screen the menu would lie over the arrow
@@ -2304,7 +2405,7 @@ function say(text: string | null) {
 }
 /** On a small screen the menu is closed over what is said of the moves in an exercise, so it is said over the table as well. */
 function showTold() {
-  const exercise = go ? go.settings.problem && !go.settings.problem.course : game.settings.training || game.settings.puzzle
+  const exercise = go ? go.settings.problem && !go.settings.problem.course : game.settings.training || game.settings.endgame || game.settings.puzzle
   const note = $('go-problem-note')
   const text = !exercise ? '' : [$('advice').textContent, go && !note.hidden ? note.textContent : ''].filter(Boolean).join(' ').trim()
   $('told').textContent = text
@@ -2373,14 +2474,16 @@ function showRival() {
   const { puzzle } = game.settings
   const friend = game.settings.online
   const theirs = other(player) === 'w' ? 'White' : 'Black'
-  $('rival-name').textContent = puzzle?.lesson ? `Against ${puzzle.lesson.against}` : puzzle ? `Puzzle, rated ${puzzle.rating}` : friend ? `${theirs}: your friend` : game.personal ? title(game.settings.elo) : named(other(player))
+  $('rival-name').textContent = puzzle?.lesson ? `Against ${puzzle.lesson.against}` : puzzle ? `Puzzle, rated ${puzzle.rating}` : friend ? `${theirs}: your friend` : game.settings.endgame ? endgameBy(game.settings.endgame.id).name : game.personal ? title(game.settings.elo) : named(other(player))
   $('you-name').textContent = game.personal ? 'You' : named(player)
   const toMove = (c: Color) => (!started || game.result || !game.playersTurn || game.turn !== c ? '' : game.chess.inCheck() ? 'You are in check' : 'Your move')
   const friendState = () => (!connected() ? 'Not connected' : started && !game.result && game.turn !== player ? 'To move' : '')
   $('rival-state').textContent = puzzle?.lesson ? `Your game of ${lessonDay(puzzle.lesson.when)}` : puzzle ? (puzzle.mate ? `Mate in ${puzzle.mate}` : '') : friend ? friendState() : local ? toMove(other(player)) : mindOf(other(player))
   const solved = puzzle && stage() === 'solved'
-  $('you-state').textContent = solved ? 'Solved' : game.result ? outcome(game.result) : game.settings.watch ? mindOf(player) : puzzle && game.playersTurn ? `Find the best move for ${player === 'w' ? 'White' : 'Black'}` : training() === 'yours' ? trainingAsk() : toMove(player)
+  $('you-state').textContent = solved ? 'Solved' : game.result ? outcome(game.result) : game.settings.watch ? mindOf(player) : puzzle && game.playersTurn ? `Find the best move for ${player === 'w' ? 'White' : 'Black'}` : training() === 'yours' ? trainingAsk() : game.settings.endgame && ending() !== 'over' ? goalOf(endgameBy(game.settings.endgame.id)) : toMove(player)
 }
+/** What is asked for in an endgame: "White to play and win". */
+const goalOf = (e: Endgame) => `${sideOf(e) === 'w' ? 'White' : 'Black'} to play and ${e.goal === 'draw' ? 'draw' : 'win'}`
 const trainingAsk = () => {
   const o = openingBy(game.settings.training!.id)
   return game.ply < lineOf(o).length ? 'Find the opening’s move' : 'Find a sound move'
@@ -2390,7 +2493,7 @@ function mindOf(who: Color): string {
   const elo = game.eloOf(who)
   let state = ''
   // a training that is over waits for the player
-  if (training() === 'over') return ''
+  if (drillStage() === 'over') return ''
   if (started && !game.result && game.turn === who) {
     if (paused) return 'Paused'
     if (stuck) return 'Not answering'
@@ -2464,7 +2567,7 @@ function sync() {
   showReview()
   showExplained()
 
-  $('typed').hidden = watch || !!game.result || (!!game.settings.puzzle && stage() === 'solved') || training() === 'over'
+  $('typed').hidden = watch || !!game.result || (!!game.settings.puzzle && stage() === 'solved') || drillStage() === 'over'
   const online = !!game.settings.online
   button('hint').hidden = !!game.settings.local || online
   button('draw').hidden = !game.settings.local && !online
@@ -2474,14 +2577,15 @@ function sync() {
   button('back').disabled = !started || !game.canTakeBack
   const puzzle = game.settings.puzzle
   const solved = !!puzzle && stage() === 'solved'
-  const drill = training()
+  const drill = drillStage()
   button('hint').hidden ||= drill === 'over'
   button('back').hidden = !!puzzle || !!drill || online
   button('resign').hidden = !!puzzle || !!drill
-  button('solution').hidden = drill ? drill === 'over' : !puzzle || solved
+  // in an endgame the hint is the move itself
+  button('solution').hidden = drill ? drill === 'over' || !!game.settings.endgame : !puzzle || solved
   button('solution').disabled = !game.playersTurn || viewed !== null
   button('next-puzzle').hidden = !puzzle && !drill
-  button('next-puzzle').textContent = drill ? (drill === 'over' ? 'Practise it again' : 'Start again') : puzzle?.lesson ? 'Next mistake' : 'Next puzzle'
+  button('next-puzzle').textContent = game.settings.endgame && nextEndgame().id !== game.settings.endgame.id ? 'Next endgame' : drill ? (drill === 'over' ? 'Practise it again' : 'Start again') : puzzle?.lesson ? 'Next mistake' : 'Next puzzle'
   button('next-puzzle').classList.toggle('primary', solved || drill === 'over')
   button('new').classList.toggle('primary', !puzzle && !drill)
   // a puzzle is played on once it is solved, as a game against Maia
@@ -2548,13 +2652,16 @@ function showMode() {
   dialog('new-game').classList.toggle('two', watch)
   dialog('new-game').classList.toggle('online', online || (chosen('game') === 'go' && chosen('go-who') === 'online'))
   $('white-side').hidden = $('level-side').hidden = !watch
+  const ends = chosen('mode') === 'endgame'
+  $('endgame-section').hidden = !ends
   const opening = chosen('mode') === 'opening'
   $('opening-section').hidden = !opening
-  $('sides').hidden = watch || local || puzzle || opening
-  $('level-section').hidden = local || puzzle || online
+  $('sides').hidden = watch || local || puzzle || opening || ends
+  $('level-section').hidden = local || puzzle || online || ends
   $('puzzle-section').hidden = !puzzle
-  $('setup').hidden = $('clock-choice').hidden = puzzle || opening
+  $('setup').hidden = $('clock-choice').hidden = puzzle || opening || ends
   if (opening) showOpenings()
+  if (ends) showEndgames()
   puzzleLevel.value = String(prefs.puzzle)
   showPuzzleLevel()
   showSetup()
@@ -2575,11 +2682,29 @@ function showOpenings() {
   const o = openingBy(openingChoice.value)
   $('opening-line').textContent = written(o)
   $('opening-idea').textContent = o.idea
-  const done = (read<Trained>('staunton.openings') ?? {})[o.id]
+  $('opening-done').textContent = practised('staunton.openings', o.id, 'Practised')
+}
+/** How often an opening or an endgame was gone through, in words. */
+function practised(key: string, id: string, what: string): string {
+  const done = (read<Trained>(key) ?? {})[id]
   const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
-  $('opening-done').textContent = done ? `Practised ${times(done.times)}${done.clean ? `, ${done.clean === done.times ? (done.times === 1 ? '' : 'each time ') : `${times(done.clean)} `}without a slip` : ''}.` : ''
+  return done ? `${what} ${times(done.times)}${done.clean ? `, ${done.clean === done.times ? (done.times === 1 ? '' : 'each time ') : `${times(done.clean)} `}without a slip` : ''}.` : ''
 }
 openingChoice.onchange = showOpenings
+// the endgames, under what is asked for in them
+const endgameChoice = $<HTMLSelectElement>('endgame-choice')
+for (const [label, draws] of [['To win', false], ['To hold the draw', true]] as const) {
+  const group = Object.assign(document.createElement('optgroup'), { label })
+  group.append(...ENDGAMES.filter((e) => (e.goal === 'draw') === draws).map((e) => Object.assign(document.createElement('option'), { value: e.id, textContent: e.name })))
+  endgameChoice.append(group)
+}
+function showEndgames() {
+  const e = endgameBy(endgameChoice.value)
+  $('endgame-goal').textContent = `${goalOf(e)}.`
+  $('endgame-idea').textContent = e.idea
+  $('endgame-done').textContent = practised('staunton.endgames', e.id, 'Done')
+}
+endgameChoice.onchange = showEndgames
 document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((i) => (i.onchange = () => (showMode(), showSetup())))
 /** Chess asks who plays and how; go asks for the size of the board and the way of counting. */
 function showGame() {
@@ -2815,6 +2940,7 @@ function openNewGame() {
   showSetup()
   $<HTMLInputElement>('turning').checked = prefs.turning
   openingChoice.value = openingBy(prefs.opening).id
+  endgameChoice.value = endgameBy(prefs.endgame).id
   for (const [name, value] of [['mode', prefs.mode], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   goText.value = ''
@@ -2902,6 +3028,11 @@ dialog('new-game').addEventListener('close', () => {
     savePrefs()
     return startTraining(prefs.opening)
   }
+  if (chosen('mode') === 'endgame') {
+    Object.assign(prefs, { mode: 'endgame', endgame: endgameChoice.value })
+    savePrefs()
+    return startEndgame(prefs.endgame)
+  }
   if (chosen('mode') === 'online') return startOnlineChess()
   const from = setup ?? undefined
   const two = { elo: prefs.elo, playerElo: prefs.elo, player: 'w', local: true } as const
@@ -2972,7 +3103,7 @@ button('new').onclick = openNewGame
 button('hint').onclick = () => void hint()
 button('explain').onclick = () => void explainMove()
 button('solution').onclick = () => void (game.settings.training ? trainingHelp(true) : puzzleSolution())
-button('next-puzzle').onclick = () => void (game.settings.training ? startTraining(game.settings.training.id) : game.settings.puzzle?.lesson ? startLesson() : startPuzzle())
+button('next-puzzle').onclick = () => void (game.settings.training ? startTraining(game.settings.training.id) : game.settings.endgame ? startEndgame(nextEndgame().id) : game.settings.puzzle?.lesson ? startLesson() : startPuzzle())
 /** Changes the moves of the game, by taking back or playing on from an earlier one, and lets play go on from there. */
 function rewrite(change: () => void) {
   thinking?.abort()
@@ -2995,10 +3126,10 @@ function rewrite(change: () => void) {
 }
 button('back').onclick = () => rewrite(() => game.takeBack())
 button('play-on').onclick = () => {
-  const ply = viewed ?? (game.settings.training ? game.ply : null)
+  const ply = viewed ?? (drillStage() ? game.ply : null)
   if (ply === null || !game.canRewind) return
   const fault = improving ? faultAt(ply) : undefined
-  if (game.settings.training) game.settings = { ...game.settings, training: undefined }
+  if (drillStage()) game.settings = { ...game.settings, training: undefined, endgame: undefined }
   if (game.settings.puzzle) {
     game.settings = { ...game.settings, puzzle: undefined, elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO) }
     if (prefs.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)
@@ -4217,6 +4348,7 @@ function showLibrary() {
   const of = listed(library, which)
   drawLibrary($('library-list'), of.slice(0, drawn), { open: openEntry, remove: (e) => void removeEntry(e) })
   $('library-empty').hidden = of.length > 0
+  drawProgress($('progress'), which === 'go' ? null : progressOf(library))
   button('library-more').hidden = of.length <= drawn
   showPractice()
   button('library-pgn').hidden = which === 'go' || !library.some((e) => e.game === 'chess')
@@ -4232,8 +4364,9 @@ async function openLibrary() {
     library = []
     $('library-note').textContent = 'This window keeps nothing, so there is no library here. Private windows forget everything when they are closed.'
   }
-  showLibrary()
+  // open first: the graph is drawn to the width it has
   if (!dialog('library').open) dialog('library').showModal()
+  showLibrary()
 }
 async function removeEntry(e: Entry) {
   const note = $('library-note')

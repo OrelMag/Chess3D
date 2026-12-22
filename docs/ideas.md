@@ -21,6 +21,7 @@ Nothing is in progress. Suggested order:
 - [x] Plain or inlaid border (`1fd6266`)
 - [x] Matt or glossy lacquer (`1fd6266`)
 - [x] Green and cream roll-up tournament board (`b8487f7`)
+- [x] Walnut with mid-brown squares, from which both sides' men stand out (`836da1b`)
 - [ ] Marble or leather board (M): new material, and wooden pieces may look odd on it
 
 ## Pieces
@@ -68,8 +69,13 @@ Nothing is in progress. Suggested order:
 - [x] Opening trainer: chess openings against the replies people really play (`b2e9596`)
 - [x] Corner sequences of go to practise, the same way (`d3f0025`)
 - [x] Guided first lessons on the 3D board, chess and go (`dc25531`)
-- [ ] Your rating and progress over time, from the games in the library
-- [ ] Endgame practice, famous games, capture go and Chess960
+- [x] Your rating and progress over time, from the chess games in the library
+- [x] Endgame practice: thirteen endgames against Stockfish, slips taken back
+- [x] A larger chess board on upright phones, seen from higher up (`1c66bcd`)
+- [x] Hints and better moves as arrows on the board (`1c66bcd`)
+- [x] Settings in four parts beside the board, with samples of the woods and colours, and a shorter menu (`9678cc8`)
+- [ ] Your rank and progress at go, the same way
+- [ ] Famous games, capture go and Chess960
 
 ## Go
 

@@ -28,6 +28,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/sound.ts` | The knock of a piece set down, synthesised, so nothing is downloaded |
 | `src/openings.ts` | Names openings by position from `public/openings.tsv`, which `tools/openings/build.mjs` makes |
 | `src/puzzles.ts` | Chooses a puzzle for a rating from `public/puzzles.tsv`, which `tools/puzzles/build.mjs` makes, and judges the moves made in it. No DOM |
+| `src/endgames.ts` | The endgames to practise, where one stands in them and when a move lets the goal slip. `node tools/endgames/check.mjs` holds every position against Lichess's tablebases: run it when one is added. No DOM |
+| `src/progress.ts`, `src/ui/progress.ts` | The player's rating from the library's games against Maia, and its section and graph over the list |
 | `src/setup.ts` | Reads a pasted FEN or PGN, cleans it (chess.js trusts castling rights and kings in check) and explains what is wrong with it. No DOM |
 | `src/online.ts` | Playing a friend online: the invitation and reply codes (squeezed WebRTC descriptions), the messages between the two pages and their checks, and how two copies of a game are reconciled. No DOM |
 | `src/net/peer.ts` | One WebRTC connection and its data channel, described in full before it is sent, since no server passes candidates on |
@@ -94,6 +96,9 @@ A puzzle (`settings.puzzle`) is a game from `start`: `reply()` hands it to `puzz
 A game need not begin at the usual position: use `game.opening()`, never `new Chess()`, and `game.first` for who began.
 
 Go (`go` in `main.ts`, not null) takes the table: `Table.playGo` hides the chess board, men and clock and puts the goban there, and `body.go` swaps the panel's `.chess` controls for the `.go-only` ones. Chess code must not run meanwhile: `sync`, `showRival`, `showClocks` and `reply` return early. On an iPhone or iPad Maia is let go when go begins and `maia.barred` refuses it during go: Safari ended the page with Maia loaded beside the go network on the card. There the go network's worker also nudges its garbage collector every 4 looks on the card (`NUDGE` in `goai.ts`, `nudge` in `kata.worker.ts`): onnxruntime makes some 1260 bind groups a look, and without the nudges Safari ended the page some 150 looks into a reading. A go game is kept in `staunton.go`, never in `staunton.game`. `settings.computer` gives the rank the computer plays each side at (`{ b?, w? }`; `pro` is the professional, above 9 dan); both set means the player watches, and nobody is "you". The table, its shading and the camera follow whichever board stands there (`Board.makeWay`, `Stage.frameBoard`).
+
+An opening practised (`settings.training`) and an endgame (`settings.endgame`) are both drills: `drillStage()` says where either stands. `arrowHere()` decides which move the board's arrow points out.
+In Settings every choice belongs to one of four `role=tabpanel` sections. Moves are typed under More in the menu, so a browser script opens it first (`more` in the preferences).
 
 Online (`settings.online` at chess, with `player` the side played here; `settings.online.me` at go) a friend plays the other side from their own page. `reply()` and the go computer do nothing; moves go to the friend in `perform`, `playStone` and Pass, and arrive in `hearChess` and `hearGo`. While the friend is not connected, or connected but silent (`peer.reachable` false: WebRTC's `disconnected`), `game.away` stops play and the clocks. Whatever the friend sends is checked before it is used.
 

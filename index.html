@@ -321,6 +321,7 @@
           <label><input type="radio" name="mode" value="watch" /><span>Watch AI</span></label>
           <label><input type="radio" name="mode" value="puzzle" /><span>Puzzles</span></label>
           <label><input type="radio" name="mode" value="opening" /><span>Openings</span></label>
+          <label><input type="radio" name="mode" value="endgame" /><span>Endgames</span></label>
         </fieldset>
         <section id="opening-section" hidden>
           <label class="pick" for="opening-choice">Opening
@@ -329,6 +330,14 @@
           <p id="opening-line"></p>
           <p id="opening-idea"></p>
           <p class="note">Play its moves from memory, then find sound ones against the replies people of this rating really give. A move that is not good enough is taken back. <span id="opening-done"></span></p>
+        </section>
+        <section id="endgame-section" hidden>
+          <label class="pick" for="endgame-choice">Endgame
+            <select id="endgame-choice" aria-describedby="endgame-goal endgame-idea"></select>
+          </label>
+          <p id="endgame-goal"></p>
+          <p id="endgame-idea"></p>
+          <p class="note">Stockfish defends as well as it can. A move that lets the goal slip is taken back. <span id="endgame-done"></span></p>
         </section>
         <section id="puzzle-section" hidden>
           <div class="level">
@@ -577,6 +586,20 @@
           <button type="button" id="library-practise" class="primary">Practise them</button>
           <button type="button" id="library-review" title="Finds your mistakes in the games not gone over yet, while this list is open"></button>
         </div>
+        <section id="progress" aria-label="Your progress at chess" hidden>
+          <div class="level">
+            <output id="progress-rating"></output>
+            <div>
+              <strong>Your rating at chess</strong>
+              <p id="progress-said"></p>
+            </div>
+          </div>
+          <figure id="progress-graph" tabindex="0">
+            <svg role="img"></svg>
+            <div class="tip" hidden></div>
+          </figure>
+          <p class="note">Worked out from your finished games against Maia, hints and moves taken back included, and on Lichess’s scale as Maia’s ratings are.</p>
+        </section>
         <p id="library-note" role="status"></p>
         <p id="library-empty">No games here yet. Every game you finish is kept on this device, and those you leave unfinished can be taken up again.</p>
         <ol id="library-list"></ol>

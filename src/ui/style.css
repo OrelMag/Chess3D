@@ -1031,6 +1031,7 @@ body:not(.go) .go-only {
   vertical-align: -0.2em;
 }
 #opening-section .pick,
+#endgame-section .pick,
 #go-section .pick {
   display: flex;
   align-items: center;
@@ -1163,10 +1164,20 @@ body:not(.go) .go-only {
 #online.asking #online-guest {
   display: none;
 }
-/* six ways to play stand in two rows of three */
+/* against whom, in a row of three; and below, what else there is to do, in a row of four */
 #modes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(12, 1fr);
+}
+#modes label {
+  grid-column: span 4;
+}
+#modes label:nth-of-type(n + 4) {
+  grid-column: span 3;
+}
+#modes label:nth-of-type(n + 4) span {
+  padding-inline: 2px;
+  font-size: 14px;
 }
 #modes label span {
   padding-inline: 6px;
@@ -1174,14 +1185,17 @@ body:not(.go) .go-only {
 }
 
 /* ---- openings practised ---- */
-#opening-section select {
-  width: 80%;
+#opening-section select,
+#endgame-section select {
+  width: 74%;
 }
-#opening-section p {
+#opening-section p,
+#endgame-section p {
   margin: 0.6em 0 0;
   color: var(--soft);
 }
-#opening-section #opening-line {
+#opening-section #opening-line,
+#endgame-section #endgame-goal {
   color: var(--ink);
 }
 
@@ -1328,6 +1342,49 @@ body:not(.go) #go-letters {
 }
 #library .actions {
   flex-wrap: wrap;
+}
+
+/* ---- the player's rating, over their games ---- */
+#progress {
+  display: grid;
+  gap: 10px;
+}
+#progress .level {
+  min-height: 0;
+}
+#progress .note {
+  font-size: 13px;
+}
+#progress-graph {
+  position: relative;
+  margin: 0;
+  outline-offset: 4px;
+}
+#progress-graph svg {
+  display: block;
+  width: 100%;
+  height: 110px;
+  overflow: visible;
+}
+#progress-graph .rule { stroke: var(--line); stroke-width: 1; }
+#progress-graph .run { fill: none; stroke: var(--brass); stroke-width: 2; stroke-linejoin: round; }
+#progress-graph circle { fill: var(--brass); stroke: #1f1510; stroke-width: 2; }
+#progress-graph text { fill: var(--soft); font: 12px var(--sans); font-variant-numeric: tabular-nums; }
+#progress-graph .tip {
+  position: absolute;
+  top: 0;
+  translate: -50% 0;
+  display: grid;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #0d0907;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#progress-graph .tip[hidden] {
+  display: none;
 }
 
 /* ---- first lessons ---- */

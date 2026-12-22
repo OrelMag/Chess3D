@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, watch, phone, go, views, library, openings, lessons, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'lessons', 'offline']
+const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -632,6 +632,40 @@ await p.click('#go-problem-answer'); await p.waitForFunction(() => /^The whole s
 step('openings: a corner sequence at go, found and then shown')
 }
 
+if (plays('endgames')) {
+const ends = await fresh({ viewport: { width: 1200, height: 860 } })
+p = await ends.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.check('input[value=endgame]'); await p.selectOption('#endgame-choice', 'sixth')
+assert.equal(await p.textContent('#endgame-goal'), 'White to play and win.')
+await p.click('#new-start'); await p.waitForFunction(() => staunton.game().settings.endgame?.id === 'sixth')
+const say = async (san) => { await p.fill('#typed-move', san); await p.press('#typed-move', 'Enter') }
+await say('Kd5')
+await p.waitForFunction(() => /lets the win slip/.test(document.querySelector('#advice').textContent), null, { timeout: 30000 })
+await p.waitForFunction(() => staunton.game().ply === 0 && staunton.game().playersTurn)
+step('endgames: a move that lets the win slip is taken back')
+await p.click('#hint'); await p.waitForFunction(() => /^Consider Kd6|^Consider Kf6/.test(document.querySelector('#advice').textContent), null, { timeout: 30000 })
+assert.deepEqual(await p.evaluate(() => staunton.table.board.arrow.value.toArray().slice(0, 2)), [4.5, 5.5])
+step('a hint is an arrow on the board')
+await say('Kd6'); await until(2)
+await p.reload(); await p.waitForFunction(() => window.staunton?.game().playersTurn)
+assert.equal(await p.evaluate(() => staunton.game().settings.endgame.missed.length), 2)
+for (let i = 0; i < 12 && !(await p.evaluate(() => staunton.game().settings.endgame.over)); i++) {
+  const n = await plies()
+  await p.click('#hint'); await p.waitForFunction(() => /^Consider/.test(document.querySelector('#advice').textContent), null, { timeout: 30000 })
+  await say((await p.textContent('#advice')).replace(/^Consider |\.$/g, ''))
+  await p.waitForFunction((n) => staunton.game().settings.endgame.over || (staunton.game().ply >= n + 2 && staunton.game().playersTurn), n, { timeout: 30000 })
+}
+assert.match(await p.textContent('#advice'), /^The pawn is through/)
+assert.equal(await p.textContent('#next-puzzle'), 'Next endgame')
+step('endgames: won after a reload, and the next one offered')
+for (const [tab, part] of [['room', 'backdrops'], ['play', 'sound'], ['board', 'boards'], ['pieces', 'designs']]) {
+  if (tab === 'room') await p.click('#settings-open')
+  await p.click(`#tab-${tab}`); assert.ok(await p.locator(`#${part}`).isVisible(), part)
+}
+await p.keyboard.press('Escape')
+step('settings: each part opens')
+}
 if (plays('lessons')) {
 // first lessons: a wrong move is taken back with a hint, a reload stays at the step, and every step can be done to the end
 await p.goto(url); await p.waitForSelector('#new-game[open]')
