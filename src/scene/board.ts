@@ -22,9 +22,11 @@ import { SURFACES, type Surface, type SurfaceMaps } from './surfaces'
 
 export interface Veneers {
   name: string
-  /** colour and contrast of the dark leaves, which also make the frame */
+  /** colour and contrast of the dark leaves, which also make the frame unless it has its own */
   dark: [number[], number]
   light: [number[], number]
+  /** the frame, when it is of a darker wood than the dark squares */
+  frame?: [number[], number]
   /** lettering and the fine line near the edge, when the frame is too pale for gold */
   letters?: string
   /** a thin vinyl board printed in these two colours, which lies flat on the table */
@@ -32,7 +34,7 @@ export interface Veneers {
 }
 /** The boards to choose from.  Settings are built from this list. */
 export const BOARDS = {
-  walnut: { name: 'Walnut', dark: [[96, 52, 29], 1.9], light: [[226, 186, 130], 4.2] },
+  walnut: { name: 'Walnut', dark: [[116, 78, 54], 1.9], light: [[234, 206, 162], 4.2], frame: [[96, 52, 29], 1.9] },
   rosewood: { name: 'Rosewood', dark: [[84, 30, 19], 2.5], light: [[222, 172, 112], 4.2] },
   mahogany: { name: 'Mahogany', dark: [[116, 54, 30], 1.6], light: [[230, 190, 134], 3.8] },
   black: { name: 'Black and maple', dark: [[30, 25, 23], 1.4], light: [[228, 198, 152], 3.4] },
@@ -120,6 +122,7 @@ function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLoo
   const gold = veneers.letters ?? '205,160,95'
   const dark = dye(walnut, ...veneers.dark)
   const light = dye(maple, ...veneers.light)
+  const rail = veneers.frame ? dye(walnut, ...veneers.frame) : dark
   const c = document.createElement('canvas')
   c.width = c.height = size
   const g = inPage(c)
@@ -145,8 +148,8 @@ function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLoo
     g.lineTo(size - f, f)
     g.lineTo(f, f)
     g.clip()
-    const h = (dark.width / size) * f * 0.9
-    g.drawImage(dark, 0, side * h * 1.3 + 40, dark.width, h, 0, 0, size, f)
+    const h = (rail.width / size) * f * 0.9
+    g.drawImage(rail, 0, side * h * 1.3 + 40, rail.width, h, 0, 0, size, f)
     tint(0, 0, size, f, ['#dcd2cc', '#cfc4be', '#e4dad4', '#d2c8c2'][side])
     g.restore()
   }
@@ -358,9 +361,9 @@ export class Board {
             // and it is darker on a pale square, lighter on a dark one, so it reads on both
             float frame = smoothstep(0.415 - w, 0.415 + w, edge) * (1.0 - smoothstep(0.475 - w, 0.475 + w, edge));
             float pale = smoothstep(0.15, 0.45, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
-            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.95, 0.74, 0.26), vec3(0.5, 0.27, 0.04), pale), m.r * frame * 0.7);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.95, 0.74, 0.26), vec3(0.2, 0.075, 0.008), pale), m.r * frame * mix(0.7, 0.85, pale));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.62, 0.12), m.g * 0.6);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.05, 0.02), m.a * 0.8 * (1.0 - smoothstep(0.12, 0.62, d)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.05, 0.02), m.a * 0.9 * (1.0 - smoothstep(0.34, 0.74, d)));
             float spot = m.b > 0.75 ? 1.0 - smoothstep(0.13 - w, 0.13 + w, d) : 0.0;
             float ring = m.b > 0.25 && m.b < 0.75 ? smoothstep(0.43 - w, 0.43 + w, d) * step(edge, 0.485) : 0.0;
             float t = max(spot, ring);
