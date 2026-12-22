@@ -19,13 +19,14 @@ import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, g
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
-import { accuracy, chance, isFault, judge, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review } from './review'
+import { accuracy, chance, isFault, judge, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review, type Verdict } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
 import { copyGame, isThinking, lookAhead, search, THINKING } from './gosearch'
 import { explainLast, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { testFlags } from './testbatch'
+import { found, lineOf, openingBy, OPENINGS, trained, trainingStage, written, type Trained, type TrainingStage } from './training'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, tock, wakeSound } from './sound'
 import { describeTime, GO_TIMES } from './goclock'
@@ -84,6 +85,8 @@ interface Preferences {
   streak: number
   /** puzzles met lately, so that they do not come again soon */
   seen: string[]
+  /** the opening last practised */
+  opening: string
   /** the game on the table: chess or go */
   game: string
   /** lines on the go board, and how a go game is counted */
@@ -139,7 +142,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goSolved: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], opening: 'italian', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goSolved: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -1507,13 +1510,16 @@ async function puzzleTurn() {
   sync()
 }
 /** Whether a move gives away no more than the review lets pass without a word. */
-async function asGood(m: Move, signal: AbortSignal): Promise<boolean> {
+const asGood = async (m: Move, signal: AbortSignal) => (await faultOf(m, signal)) === null
+/** What the review would call a move, when it is worse than one lets pass. */
+async function faultOf(m: Move, signal: AbortSignal): Promise<Verdict | null> {
   const after = new Chess(m.after)
-  if (after.isCheckmate()) return true
+  if (after.isCheckmate()) return null
   const how = { depth: 15, movetime: 3000, fresh: true, signal }
   const [before] = await adviser.search(m.before, how)
   const [reply] = after.isGameOver() ? [{ score: 0 }] : await adviser.search(m.after, how)
-  return !!before && !!reply && judge(before.score, -reply.score) === null
+  if (!before || !reply) throw new Error('no answer from the engine')
+  return judge(before.score, -reply.score)
 }
 function puzzleSolved(also = '') {
   const p = game.settings.puzzle!
@@ -1549,6 +1555,128 @@ function puzzleSolution() {
   p.missed = true
   perform(p.line[game.ply])
   void reply()
+}
+
+// ---- openings practised ------------------------------------------------------------
+/** Where the opening being practised stands, or null when the game is not one. */
+const training = (): TrainingStage | null => (game.settings.training ? trainingStage(game.settings.training, game.ply, !!game.result) : null)
+function startTraining(id: string) {
+  const { side: player } = openingBy(id)
+  void maia.load().catch(() => undefined)
+  begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player, time: null, training: { id, settled: 0, missed: [] } })
+  say(openingBy(id).idea)
+}
+/** What an opening's training asks for or answers: a look at the player's move, the opponent's reply, or the count at the end. */
+async function trainingTurn() {
+  const t = game.settings.training!
+  const now = training()
+  if (!started || thinking || paused || now === 'yours') return
+  if (now === 'over') return trainingOver()
+  const o = openingBy(t.id)
+  const line = lineOf(o)
+  const mine = game
+  const control = (thinking = new AbortController())
+  const { signal } = control
+  stuck = false
+  sync()
+  try {
+    if (now === 'look') {
+      const move = game.history.at(-1)!
+      const ply = game.ply
+      let why = ''
+      if (ply <= line.length) {
+        if (move.lan !== line[ply - 1]) why = `${move.san} leaves the ${o.name}. Which move belongs here?`
+      } else {
+        say(`Looking at ${move.san}…`)
+        const fault = await faultOf(move, signal)
+        if (signal.aborted || game !== mine) return
+        if (fault) why = `${move.san} ${LOSS[fault]}. Look for something better.`
+      }
+      if (why) {
+        t.missed.push(ply)
+        say(why)
+        // the board is seen as it stands before it changes
+        await sleep(900, signal)
+        if (signal.aborted || game !== mine) return
+        game.rewind(ply - 1)
+        announced = null
+        present()
+        table.arrange(game.chess, !game.ply, true, move.to)
+        return
+      }
+      t.settled = ply
+      say(ply === line.length ? `That is the ${o.name}. From here on people answer as they like: look for sound moves.` : null)
+      thinking = null
+      return void trainingTurn()
+    }
+    const asked = performance.now()
+    const book = line[game.ply]
+    const uci = book ?? (await choose(minds, game.chess.fen(), game.settings.elo, game.settings.playerElo, Math.random, signal)).uci
+    await sleep(Math.max(0, (game.ply ? 500 : 900) - (performance.now() - asked)), signal)
+    if (signal.aborted || game !== mine) return
+    // what was said of the player's move is still to be read
+    const said = $('advice').textContent
+    thinking = null
+    perform(uci)
+    if (said && game.ply <= line.length + 1) say(said)
+    // the opponent's move can end the game
+    if (game.result) trainingOver()
+  } catch (e) {
+    if (signal.aborted || game !== mine) return
+    console.error(e)
+    stuck = true
+    say('No engine could be loaded, so the training cannot go on. Check the connection, then try again.')
+  } finally {
+    if (thinking === control) thinking = null
+    if (game === mine) sync()
+  }
+}
+function trainingOver() {
+  const t = game.settings.training!
+  const { of, first } = found(t, game.ply)
+  if (!t.over) {
+    t.over = true
+    write('staunton.openings', trained(read<Trained>('staunton.openings') ?? {}, t.id, first === of))
+  }
+  const opening = openingBy(t.id).name
+  say(`${first === of ? `The ${opening} without a slip: all ${of} moves at the first try.` : `The ${opening}: ${first} of ${of} moves at the first try.`} ${game.result ? '' : 'Play on from here, or practise it again against other replies.'}`.trim())
+  sync()
+  openPanel(true)
+}
+/** The move a training waits for: the opening's own, or the engine's choice once it stands. */
+async function trainingMove(): Promise<string | null> {
+  const mine = game
+  const { ply } = game
+  const own = lineOf(openingBy(game.settings.training!.id))[ply]
+  if (own) return own
+  say('Looking for a good move…')
+  const [best] = await adviser.search(game.chess.fen(), { depth: 15, movetime: 3000 })
+  return best && game === mine && game.ply === ply ? best.uci : null
+}
+/** Points at the piece to move, or makes the move for whoever asks. */
+async function trainingHelp(show: boolean) {
+  if (training() !== 'yours' || viewed !== null) return
+  const t = game.settings.training!
+  button('hint').disabled = button('solution').disabled = true
+  try {
+    const uci = await trainingMove()
+    if (!uci || training() !== 'yours') return
+    t.missed.push(game.ply + 1)
+    const from = uci.slice(0, 2)
+    if (!show) {
+      table.select(from)
+      return say(`Move the ${PIECE_NAMES[game.chess.get(from as Square)!.type]} on ${from}.`)
+    }
+    const book = game.ply < lineOf(openingBy(t.id)).length
+    perform(uci)
+    // the engine's own move needs no second look
+    if (!book) t.settled = game.ply
+    void trainingTurn()
+  } catch {
+    say('No hint available.')
+  } finally {
+    sync()
+  }
 }
 
 // ---- review ---------------------------------------------------------------------
@@ -1599,7 +1727,7 @@ async function startReview() {
 function showReview() {
   const fault = faultAt(shown())
   // with a review there is always its report to open, even when nobody made a mistake
-  $('reviewing').hidden = !game.result || game.ply < 2 || !!game.settings.puzzle
+  $('reviewing').hidden = !game.result || game.ply < 2 || !!game.settings.puzzle || !!game.settings.training
   button('review').hidden = !!review
   button('review').disabled = !!reviewing
   if (!reviewing) button('review').textContent = 'Review game'
@@ -1698,7 +1826,7 @@ function showExplained() {
   const busy = explaining?.game === game && explaining.key === key
   const entry = explained?.game === game ? explained.byMoves.get(key) : undefined
   // a review names every move already, a puzzle would be given away, and against a friend it would be help
-  $('explaining').hidden = !started || !!review || !!game.settings.puzzle || !!game.settings.online || improving
+  $('explaining').hidden = !started || !!review || !!game.settings.puzzle || (training() ?? 'over') !== 'over' || !!game.settings.online || improving
   button('explain').hidden = !ply
   button('explain').disabled = busy || !!entry || !!explaining
   button('explain').textContent = busy ? 'Thinking…' : viewed !== null && viewed < game.ply ? 'Explain this move' : 'Explain last move'
@@ -1839,6 +1967,7 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
 async function reply() {
   if (go || siteTesting) return
   if (game.settings.puzzle) return puzzleTurn()
+  if (game.settings.training) return trainingTurn()
   // a friend plays the other side, from their own page
   if (game.settings.online) return
   if (!started || game.result || game.playersTurn || thinking || paused) return
@@ -1934,7 +2063,7 @@ let evaluating: AbortController | null = null
 function evaluate() {
   evaluating?.abort()
   // the bar would give a puzzle away
-  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (!!game.settings.online && !game.result)
+  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (training() ?? 'over') !== 'over' || (!!game.settings.online && !game.result)
   $('evaluation').hidden = hidden
   if (hidden || !started) return
   const past = viewed !== null
@@ -1965,6 +2094,7 @@ function showScore(cp: number, label: string) {
 async function hint() {
   if (!game.playersTurn) return
   if (game.settings.puzzle) return puzzleHint()
+  if (game.settings.training) return trainingHelp(false)
   const mine = game
   const { ply } = game
   button('hint').disabled = true
@@ -2048,12 +2178,18 @@ function showRival() {
   const friendState = () => (!connected() ? 'Not connected' : started && !game.result && game.turn !== player ? 'To move' : '')
   $('rival-state').textContent = puzzle?.lesson ? `Your game of ${lessonDay(puzzle.lesson.when)}` : puzzle ? (puzzle.mate ? `Mate in ${puzzle.mate}` : '') : friend ? friendState() : local ? toMove(other(player)) : mindOf(other(player))
   const solved = puzzle && stage() === 'solved'
-  $('you-state').textContent = solved ? 'Solved' : game.result ? outcome(game.result) : game.settings.watch ? mindOf(player) : puzzle && game.playersTurn ? `Find the best move for ${player === 'w' ? 'White' : 'Black'}` : toMove(player)
+  $('you-state').textContent = solved ? 'Solved' : game.result ? outcome(game.result) : game.settings.watch ? mindOf(player) : puzzle && game.playersTurn ? `Find the best move for ${player === 'w' ? 'White' : 'Black'}` : training() === 'yours' ? trainingAsk() : toMove(player)
+}
+const trainingAsk = () => {
+  const o = openingBy(game.settings.training!.id)
+  return game.ply < lineOf(o).length ? `Play the ${o.name}` : 'Find a sound move'
 }
 /** What an artificial player is doing, in a few words. */
 function mindOf(who: Color): string {
   const elo = game.eloOf(who)
   let state = ''
+  // a training that is over waits for the player
+  if (training() === 'over') return ''
   if (started && !game.result && game.turn === who) {
     if (paused) return 'Paused'
     if (stuck) return 'Not answering'
@@ -2125,7 +2261,7 @@ function sync() {
   showReview()
   showExplained()
 
-  $('typed').hidden = watch || !!game.result || (!!game.settings.puzzle && stage() === 'solved')
+  $('typed').hidden = watch || !!game.result || (!!game.settings.puzzle && stage() === 'solved') || training() === 'over'
   const online = !!game.settings.online
   button('hint').hidden = !!game.settings.local || online
   button('draw').hidden = !game.settings.local && !online
@@ -2135,17 +2271,20 @@ function sync() {
   button('back').disabled = !started || !game.canTakeBack
   const puzzle = game.settings.puzzle
   const solved = !!puzzle && stage() === 'solved'
-  button('back').hidden = !!puzzle || online
-  button('resign').hidden = !!puzzle
-  button('solution').hidden = !puzzle || solved
+  const drill = training()
+  button('hint').hidden ||= drill === 'over'
+  button('back').hidden = !!puzzle || !!drill || online
+  button('resign').hidden = !!puzzle || !!drill
+  button('solution').hidden = drill ? drill === 'over' : !puzzle || solved
   button('solution').disabled = !game.playersTurn || viewed !== null
-  button('next-puzzle').hidden = !puzzle
-  button('next-puzzle').textContent = puzzle?.lesson ? 'Next mistake' : 'Next puzzle'
-  button('next-puzzle').classList.toggle('primary', solved)
-  button('new').classList.toggle('primary', !puzzle)
+  button('next-puzzle').hidden = !puzzle && !drill
+  button('next-puzzle').textContent = drill ? (drill === 'over' ? 'Practise it again' : 'Start again') : puzzle?.lesson ? 'Next mistake' : 'Next puzzle'
+  button('next-puzzle').classList.toggle('primary', solved || drill === 'over')
+  button('new').classList.toggle('primary', !puzzle && !drill)
   // a puzzle is played on once it is solved, as a game against Maia
   // online, the game is the friend's too: it is not played on from an earlier move here
-  button('play-on').hidden = !started || viewed === null || !game.canRewind || (!!puzzle && !solved) || online
+  // and so is an opening, from where its training ended
+  button('play-on').hidden = !started || (viewed === null && (drill !== 'over' || !!game.result)) || !game.canRewind || (!!puzzle && !solved) || (!!drill && drill !== 'over') || online
   button('play-on').textContent = improving ? 'Play on from the better move' : 'Play on from here'
   button('resign').disabled = !started || !!game.result || game.ply < 1 || (online && !connected())
   $<HTMLInputElement>('typed-move').disabled = !started || !game.playersTurn || viewed !== null
@@ -2206,11 +2345,13 @@ function showMode() {
   dialog('new-game').classList.toggle('two', watch)
   dialog('new-game').classList.toggle('online', online || (chosen('game') === 'go' && chosen('go-who') === 'online'))
   $('white-side').hidden = $('level-side').hidden = !watch
-  $('sides').hidden = watch || local || puzzle
+  const opening = chosen('mode') === 'opening'
+  $('opening-section').hidden = !opening
+  $('sides').hidden = watch || local || puzzle || opening
   $('level-section').hidden = local || puzzle || online
   $('puzzle-section').hidden = !puzzle
-  $('setup').hidden = puzzle
-  $('clock-choice').hidden = puzzle
+  $('setup').hidden = $('clock-choice').hidden = puzzle || opening
+  if (opening) showOpenings()
   puzzleLevel.value = String(prefs.puzzle)
   showPuzzleLevel()
   showSetup()
@@ -2219,6 +2360,23 @@ function showMode() {
   level.elo = watch ? prefs.black : prefs.elo
   whiteLevel.elo = prefs.white
 }
+// the openings to practise, under the side that plays them
+for (const [side, label] of [['w', 'With White'], ['b', 'With Black']]) {
+  const group = Object.assign(document.createElement('optgroup'), { label })
+  const names = OPENINGS.filter((o) => o.side === side).sort((a, b) => a.name.localeCompare(b.name))
+  group.append(...names.map((o) => Object.assign(document.createElement('option'), { value: o.id, textContent: o.name })))
+  $('opening-choice').append(group)
+}
+const openingChoice = $<HTMLSelectElement>('opening-choice')
+function showOpenings() {
+  const o = openingBy(openingChoice.value)
+  $('opening-line').textContent = written(o)
+  $('opening-idea').textContent = o.idea
+  const done = (read<Trained>('staunton.openings') ?? {})[o.id]
+  const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
+  $('opening-done').textContent = done ? `Practised ${times(done.times)}${done.clean ? `, ${done.clean === done.times ? (done.times === 1 ? '' : 'each time ') : `${times(done.clean)} `}without a slip` : ''}.` : ''
+}
+openingChoice.onchange = showOpenings
 document.querySelectorAll<HTMLInputElement>('input[name="mode"]').forEach((i) => (i.onchange = () => (showMode(), showSetup())))
 /** Chess asks who plays and how; go asks for the size of the board and the way of counting. */
 function showGame() {
@@ -2424,7 +2582,7 @@ function showSetup() {
   // a finished game is opened to look at, so there is nobody to choose
   dialog('new-game').classList.toggle('finished', !!setup?.result)
   const online = chosen('game') === 'go' ? chosen('go-who') === 'online' : chosen('mode') === 'online'
-  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? (chosen('go-who') === 'problem' ? 'Start problem' : 'Start game') : chosen('mode') === 'puzzle' ? 'Start puzzle' : setup?.result ? 'Open game' : 'Start game'
+  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? (chosen('go-who') === 'problem' ? 'Start problem' : 'Start game') : chosen('mode') === 'puzzle' ? 'Start puzzle' : chosen('mode') === 'opening' ? 'Practise it' : setup?.result ? 'Open game' : 'Start game'
 }
 setupText.oninput = showSetup
 button('setup-open').onclick = () => $('setup-file').click()
@@ -2438,7 +2596,7 @@ $<HTMLInputElement>('setup-file').onchange = async (e) => {
   showSetup()
 }
 dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
-  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || ['puzzle', 'online'].includes(chosen('mode')) || chosen('game') === 'go') return
+  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || ['puzzle', 'online', 'opening'].includes(chosen('mode')) || chosen('game') === 'go') return
   e.preventDefault()
   $<HTMLDetailsElement>('setup').open = true
   setupText.focus()
@@ -2451,6 +2609,7 @@ function openNewGame() {
   $<HTMLDetailsElement>('setup').open = false
   showSetup()
   $<HTMLInputElement>('turning').checked = prefs.turning
+  openingChoice.value = openingBy(prefs.opening).id
   for (const [name, value] of [['mode', prefs.mode], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   goText.value = ''
@@ -2526,6 +2685,11 @@ dialog('new-game').addEventListener('close', () => {
     savePrefs()
     return void startPuzzle()
   }
+  if (chosen('mode') === 'opening') {
+    Object.assign(prefs, { mode: 'opening', opening: openingChoice.value, elo: level.elo })
+    savePrefs()
+    return startTraining(prefs.opening)
+  }
   if (chosen('mode') === 'online') return startOnlineChess()
   const from = setup ?? undefined
   const two = { elo: prefs.elo, playerElo: prefs.elo, player: 'w', local: true } as const
@@ -2595,8 +2759,8 @@ function startOnlineGo() {
 button('new').onclick = openNewGame
 button('hint').onclick = () => void hint()
 button('explain').onclick = () => void explainMove()
-button('solution').onclick = puzzleSolution
-button('next-puzzle').onclick = () => void (game.settings.puzzle?.lesson ? startLesson() : startPuzzle())
+button('solution').onclick = () => void (game.settings.training ? trainingHelp(true) : puzzleSolution())
+button('next-puzzle').onclick = () => void (game.settings.training ? startTraining(game.settings.training.id) : game.settings.puzzle?.lesson ? startLesson() : startPuzzle())
 /** Changes the moves of the game, by taking back or playing on from an earlier one, and lets play go on from there. */
 function rewrite(change: () => void) {
   thinking?.abort()
@@ -2619,9 +2783,10 @@ function rewrite(change: () => void) {
 }
 button('back').onclick = () => rewrite(() => game.takeBack())
 button('play-on').onclick = () => {
-  const ply = viewed
+  const ply = viewed ?? (game.settings.training ? game.ply : null)
   if (ply === null || !game.canRewind) return
   const fault = improving ? faultAt(ply) : undefined
+  if (game.settings.training) game.settings = { ...game.settings, training: undefined }
   if (game.settings.puzzle) {
     game.settings = { ...game.settings, puzzle: undefined, elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO) }
     if (prefs.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)

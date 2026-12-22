@@ -1,4 +1,5 @@
 /** Rules, clocks and result keeping around chess.js. Knows nothing about pixels. */
+import type { TrainingSettings } from './training'
 import { ENGINE_LEVEL } from './engine/levels.ts'
 import type { Setup } from './setup'
 import { Chess, DEFAULT_POSITION, type Color, type Move, type PieceSymbol } from 'chess.js'
@@ -30,6 +31,8 @@ export interface Settings {
   record?: Record<string, string>
   /** a puzzle from `start`: the opponent plays its moves, and the player looks for the rest */
   puzzle?: PuzzleSettings
+  /** an opening being practised (`training.ts`): the opponent plays its moves, then answers as people do */
+  training?: TrainingSettings
   /** a friend plays the other side from their own browser; `player` is the side played here */
   online?: { id: string }
   /** the game's place in the library, once it has one */

@@ -287,7 +287,16 @@
           <label><input type="radio" name="mode" value="online" /><span>Online</span></label>
           <label><input type="radio" name="mode" value="watch" /><span>Watch AI</span></label>
           <label><input type="radio" name="mode" value="puzzle" /><span>Puzzles</span></label>
+          <label><input type="radio" name="mode" value="opening" /><span>Openings</span></label>
         </fieldset>
+        <section id="opening-section" hidden>
+          <label class="pick" for="opening-choice">Opening
+            <select id="opening-choice" aria-describedby="opening-line opening-idea"></select>
+          </label>
+          <p id="opening-line"></p>
+          <p id="opening-idea"></p>
+          <p class="note">Play its moves from memory, then find sound ones against the replies people of this rating really give. A move that is not good enough is taken back. <span id="opening-done"></span></p>
+        </section>
         <section id="puzzle-section" hidden>
           <div class="level">
             <output id="puzzle-level-elo" for="puzzle-level"></output>

@@ -949,6 +949,7 @@ body:not(.go) .go-only {
 #go-explained .mark {
   vertical-align: -0.2em;
 }
+#opening-section .pick,
 #go-section .pick {
   display: flex;
   align-items: center;
@@ -1081,10 +1082,26 @@ body:not(.go) .go-only {
 #online.asking #online-guest {
   display: none;
 }
-/* five ways to play fit on one line with a little less padding */
+/* six ways to play stand in two rows of three */
+#modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
 #modes label span {
   padding-inline: 6px;
   white-space: nowrap;
+}
+
+/* ---- openings practised ---- */
+#opening-section select {
+  width: 80%;
+}
+#opening-section p {
+  margin: 0.6em 0 0;
+  color: var(--soft);
+}
+#opening-section #opening-line {
+  color: var(--ink);
 }
 
 /* ---- go problems ---- */

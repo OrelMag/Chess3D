@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, watch, phone, go, views, library, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, watch, phone, go, views, library, openings, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'offline']
+const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -564,6 +564,39 @@ await p.waitForFunction(() => /^Found\. It will come back/.test(document.querySe
 await p.click('#library-open'); await p.waitForFunction(() => /^None of your mistakes/.test(document.querySelector('#library-due').textContent))
 step('library: mistakes practised, chess and go, and put off until later')
 }
+if (plays('openings')) {
+// an opening: its moves from memory, then sound ones against Maia; a slip is taken back, and a reload goes on from there
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.check('input[value=opening]'); await p.selectOption('#opening-choice', 'caro-classical')
+assert.match(await p.textContent('#opening-line'), /^1\. e4 c6 2\. d4 d5/)
+assert.equal(await p.isVisible('#sides'), false)
+await p.waitForTimeout(300); await p.screenshot({ path: '.shots/e-openings.png' })
+await p.click('#new-start')
+const mine = (ply) => p.waitForFunction((ply) => staunton.game().ply === ply && staunton.game().settings.training.settled >= ply - 1 && staunton.game().playersTurn, ply, { timeout: 20000 })
+const type = async (san) => { await p.fill('#typed-move', san); await p.press('#typed-move', 'Enter') }
+await mine(1); await type('e5')
+await p.waitForFunction(() => /^e5 leaves the Caro-Kann/.test(document.querySelector('#advice').textContent)); await mine(1)
+let ply = 1
+for (const san of ['c6', 'd5', 'dxe4', 'Bf5']) { await type(san); await mine((ply += 2)) }
+assert.match(await p.textContent('#advice'), /^That is the Caro-Kann Defense: Classical Variation/)
+await p.waitForTimeout(700); await p.screenshot({ path: '.shots/e-opening.png' })
+step('openings: a move that is not the opening’s is taken back, and the line stands')
+// which blunder is there to make depends on what Maia played
+await type(await p.evaluate(() => ['Bh3', 'Bc2', 'Bxe4', 'Qxd4'].find((san) => staunton.game().chess.moves().some((m) => m.replace('+', '') === san))))
+await p.waitForFunction(() => /better\.$/.test(document.querySelector('#advice').textContent), null, { timeout: 20000 }); await mine(9)
+await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone')); await mine(9)
+for (ply = 11; ply <= 21; ply += 2) { await p.click('#solution'); await mine(ply) }
+await p.click('#solution')
+await p.waitForFunction(() => /at the first try/.test(document.querySelector('#advice').textContent), null, { timeout: 20000 })
+assert.match(await p.textContent('#advice'), /3 of 11 moves/)
+await p.waitForTimeout(700); await p.screenshot({ path: '.shots/e-opening-over.png' })
+assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('staunton.openings'))['caro-classical'].times), 1)
+step('openings: a poor move is taken back, a reload goes on, and the moves are counted at the end')
+await p.click('#play-on'); await p.waitForFunction(() => !staunton.game().settings.training && staunton.game().ply >= 23 && staunton.game().playersTurn, null, { timeout: 20000 })
+assert.equal(await p.isVisible('#back'), true)
+step('openings: played on as a game')
+}
+
 if (plays('offline')) {
 // offline after one visit: the worker keeps the site, and Stockfish plays without a connection
 const away = await b.newContext({ viewport: { width: 1200, height: 800 } })

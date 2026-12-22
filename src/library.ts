@@ -32,6 +32,8 @@ export function worthKeeping(g: Game | Go, leaving = false): boolean {
   const made = g instanceof Game ? g.ply : g.moves.length
   const { settings } = g
   if ('puzzle' in settings && settings.puzzle) return false
+  // an opening practised is a game only once it is played on
+  if ('training' in settings && settings.training) return false
   if ('problem' in settings && settings.problem) return false
   if (g.result) return made >= FEWEST.over
   // a friend cannot be asked back into an online game from here
