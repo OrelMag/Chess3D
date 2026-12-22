@@ -1,4 +1,5 @@
 # Memory of Safari's own processes while the go network reads on the card beside the site (tools/webkit/lab.mjs).
+# One Mac for each variant, all at once.
 name: WebKit lab
 on:
   push:
@@ -10,13 +11,8 @@ concurrency:
   group: webkit-lab-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  lab:
-    strategy:
-      fail-fast: false
-      matrix:
-        where: [sim, mac]
-    runs-on: macos-26
-    timeout-minutes: 40
+  build:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,15 +21,37 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+  lab:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { where: sim, variant: site }
+          - { where: sim, variant: game }
+          - { where: mac, variant: site }
+          - { where: mac, variant: lost }
+          - { where: mac, variant: bare }
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
       - if: matrix.where == 'sim'
         run: |
-          xcrun simctl list runtimes
           id=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b | tail -2
-      - run: node tools/webkit/lab.mjs ${{ matrix.where }} ${{ matrix.where == 'sim' && '70 lab-out site bare game' || '45 lab-out site lost bare game steadygame capture' }}
+      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 50 lab-out ${{ matrix.variant }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: lab-${{ matrix.where }}
+          name: lab-${{ matrix.where }}-${{ matrix.variant }}
           path: lab-out

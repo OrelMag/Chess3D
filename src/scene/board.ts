@@ -83,6 +83,13 @@ const randoms = (seed: number) => () => {
   return seed / 2147483647
 }
 
+/**
+ * A canvas painted in the page's own memory. Painted on the card, WebKit sent its graphics process a fresh copy of the
+ * whole 16 MB veneer for each of the 68 pieces cut from it: 1.1 GB, held for some 20 s after the page loaded
+ * (tools/webkit), when an iPhone has least to spare. The picture is uploaded once either way.
+ */
+const inPage = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!
+
 /** Re-dyes a veneer to a target colour and deepens its figure by `contrast`. */
 function dye(leaf: Picture, [R, G, B]: number[], contrast: number): HTMLCanvasElement {
   const c = document.createElement('canvas')
@@ -115,7 +122,7 @@ function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLoo
   const light = dye(maple, ...veneers.light)
   const c = document.createElement('canvas')
   c.width = c.height = size
-  const g = c.getContext('2d')!
+  const g = inPage(c)
   const u = size / BOARD
   const rnd = randoms(1849)
   const tint = (x: number, y: number, w: number, h: number, color: string) => {
@@ -211,7 +218,7 @@ function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLoo
 function print(size: number, look: BoardLook, { dark, light, letters }: Veneers): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = c.height = size
-  const g = c.getContext('2d')!
+  const g = inPage(c)
   const u = size / BOARD
   const f = FRAME * u
   g.fillStyle = '#efece3'
