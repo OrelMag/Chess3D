@@ -43,6 +43,8 @@ export interface PuzzleSettings {
   /** a wrong move, a hint or the solution was asked for along the way */
   missed?: boolean
   solved?: boolean
+  /** not from the collection but from a game of the player's own: the move that was a mistake there, whom it was against and when */
+  lesson?: { played: string; against: string; when: number }
 }
 export interface SavedGame {
   settings: Settings
@@ -131,7 +133,7 @@ export class Game {
     if (local) return record?.[side === 'w' ? 'White' : 'Black'] ?? (side === 'w' ? 'White' : 'Black')
     if (this.personal && side === player) return 'You'
     if (this.settings.online) return 'Friend'
-    if (this.settings.puzzle) return `Lichess puzzle ${this.settings.puzzle.id}`
+    if (this.settings.puzzle) return this.settings.puzzle.lesson ? 'Opponent' : `Lichess puzzle ${this.settings.puzzle.id}`
     const elo = this.eloOf(side)
     return elo >= ENGINE_LEVEL ? 'Stockfish' : `Maia ${elo}`
   }

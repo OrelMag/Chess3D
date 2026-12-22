@@ -514,6 +514,11 @@
           <label><input type="radio" name="library-game" value="chess" /><span>Chess</span></label>
           <label><input type="radio" name="library-game" value="go" /><span>Go</span></label>
         </fieldset>
+        <div id="library-practice" hidden>
+          <p id="library-due"></p>
+          <button type="button" id="library-practise" class="primary">Practise them</button>
+          <button type="button" id="library-review" title="Finds your mistakes in the games not gone over yet, while this list is open"></button>
+        </div>
         <p id="library-note" role="status"></p>
         <p id="library-empty">No games here yet. Every game you finish is kept on this device, and those you leave unfinished can be taken up again.</p>
         <ol id="library-list"></ol>

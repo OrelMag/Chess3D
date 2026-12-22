@@ -19,7 +19,7 @@ import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, g
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
-import { accuracy, chance, isFault, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review } from './review'
+import { accuracy, chance, isFault, judge, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
 import { copyGame, isThinking, lookAhead, search, THINKING } from './gosearch'
@@ -31,8 +31,9 @@ import { clack, knock, setSound, tock, wakeSound } from './sound'
 import { describeTime, GO_TIMES } from './goclock'
 import { chessEntry, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
 import { shelf } from './shelf'
+import { answered as afterAnswer, chessLesson, dueLessons, goLesson, lessonsOf, trimmed, type Progress } from './lessons'
 import { drawLibrary } from './ui/library'
-import { GO_LEVELS, leadsHome, pickGoProblem, region, solution, standing, type GoLevel, type GoProblem } from './goproblems'
+import { GO_LEVELS, leadsHome, pickGoProblem, region, solution, standing, type GoLevel, type GoProblem, type GoStage } from './goproblems'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
 import { Link } from './net/link'
 
@@ -834,7 +835,7 @@ async function wearPictures() {
   setTimeout(again, 600)
 }
 /** the player's colour sits at the near edge: Black where White sits at chess */
-const sideNear = (g: Go): Color => (g.settings.online ? (g.settings.online.me === 'b' ? 'w' : 'b') : rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w')
+const sideNear = (g: Go): Color => (g.settings.problem?.lesson ? (g.settings.problem.lesson.me === 'b' ? 'w' : 'b') : g.settings.online ? (g.settings.online.me === 'b' ? 'w' : 'b') : rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w')
 /** The go board's build and wood and the stones' material, as chosen in Settings; says whether the board was made anew. */
 function dressGo(): boolean {
   const rebuilt = table.setGoStand(isGoStand(prefs.goStand) ? prefs.goStand : 'table')
@@ -911,7 +912,7 @@ function showGo(animate: boolean) {
     if (score) return points(score[c].total)
     if (g.settings.problem) {
       const stage = goStanding(g)?.stage
-      return c === 'w' || looking ? '' : stage === 'yours' ? 'To play' : stage === 'solved' ? 'Solved' : stage === 'failed' ? 'Not the solution' : ''
+      return c !== (g.settings.problem.lesson?.me ?? 'b') || looking ? '' : stage === 'yours' ? 'To play' : stage === 'solved' ? 'Solved' : stage === 'failed' ? 'Not the solution' : ''
     }
     return g.turn === c && !looking ? 'To play' : ''
   }
@@ -1098,11 +1099,19 @@ function loadGoProblems() {
 const goLevel = (): GoLevel => (Object.hasOwn(GO_LEVELS, prefs.goLevel) ? (prefs.goLevel as GoLevel) : 'easy')
 /** Where the problem on the board stands, or null when it is none, or its lines are still being fetched. */
 const goStanding = (g: Go) => {
+  const l = g.settings.problem?.lesson
+  if (l) {
+    const last = g.moves[l.at]
+    const stage: GoStage = !last ? 'yours' : last === l.better || last === l.fine ? 'solved' : last === l.wrong?.move ? 'failed' : 'reply'
+    return { stage, at: null, next: [], winning: stage !== 'failed' }
+  }
   const p = g.settings.problem && goCollection?.get(g.settings.problem.id)
   return p ? standing(p, g.moves) : null
 }
 const markProblem = (g: Go, what: Partial<GoProblemSettings>) => Object.assign(g.settings.problem!, what)
 function goProblemTitle(g: Go): string {
+  const l = g.settings.problem!.lesson
+  if (l) return `Your game against ${l.against}, ${lessonDay(l.when)}. ${STONE_NAME[l.me]} to play: move ${l.at + 1} was a mistake. Find a better one.`
   const p = goCollection?.get(g.settings.problem!.id)
   if (!p) return 'Fetching the problem…'
   return `${GO_LEVELS[p.level]} problem ${p.id.split('-')[1]}. Black to play.${p.ask ? ` ${p.ask}` : ''}`
@@ -1142,6 +1151,7 @@ function focusGo(g: Go) {
 let answering: Go | null = null
 /** White's part in a problem: the answer to Black's move, or taking back a move that is in none of its lines. */
 async function goProblemTurn(g: Go) {
+  if (g.settings.problem!.lesson) return goLessonTurn(g)
   if (!goCollection) {
     try {
       await loadGoProblems()
@@ -1189,6 +1199,15 @@ async function goProblemTurn(g: Go) {
 /** Plays the solution out from the start, for whoever asks. */
 async function answerGoProblem() {
   const g = go
+  if (g?.settings.problem?.lesson) {
+    const l = g.settings.problem.lesson
+    while (g.moves.length > l.at && g.undo());
+    markProblem(g, { missed: true, done: 'shown' })
+    g.play(l.better)
+    learnt(g.settings.problem.id, false)
+    goViewed = null
+    return showGo(true)
+  }
   const p = g?.settings.problem && goCollection?.get(g.settings.problem.id)
   if (!g || !p) return
   const again = new Go({ ...g.settings, problem: { ...g.settings.problem!, missed: true, done: g.settings.problem!.done ?? 'shown' } })
@@ -1210,6 +1229,8 @@ function showGoProblem(g: Go, looking: boolean) {
   button('new').classList.toggle('primary', !on)
   showLetters([])
   if (!on) return
+  if (g.settings.problem!.lesson) return showGoLesson(g, looking)
+  button('go-problem-next').textContent = 'Next problem'
   const p = goCollection?.get(g.settings.problem!.id)
   const s = p && standing(p, goViewed === null ? g.moves : g.moves.slice(0, goViewed))
   const over = s?.stage === 'solved' || s?.stage === 'failed'
@@ -1236,13 +1257,13 @@ button('go-problem-again').onclick = () => {
   answering = null
   // solved by the player after all, it counts, though not as solved at the first try
   if (g.settings.problem.done === 'shown') markProblem(g, { done: undefined, missed: true })
-  while (g.undo());
+  while (g.moves.length > (g.settings.problem.lesson?.at ?? 0) && g.undo());
   goViewed = null
   say(null)
   showGo(false)
 }
 button('go-problem-answer').onclick = () => void answerGoProblem()
-button('go-problem-next').onclick = () => void startGoProblem()
+button('go-problem-next').onclick = () => void (go?.settings.problem?.lesson ? startLesson() : startGoProblem())
 button('go-problem-leave').onclick = () => {
   const aside = read<SavedGo>('staunton.goAside')
   write('staunton.goAside', null)
@@ -1433,7 +1454,7 @@ function stage(): Stage | null {
 async function startPuzzle() {
   const before = game
   // leaving a puzzle unsolved ends the run
-  if (before.settings.puzzle && !before.settings.puzzle.solved) prefs.streak = 0
+  if (before.settings.puzzle && !before.settings.puzzle.lesson && !before.settings.puzzle.solved) prefs.streak = 0
   say('Choosing a puzzle…')
   let all: Puzzle[]
   try {
@@ -1459,9 +1480,20 @@ async function puzzleTurn() {
   const mine = game
   const control = (thinking = new AbortController())
   const wrong = now === 'wrong' ? game.history.at(-1)! : null
+  if (wrong && p.lesson) {
+    // a game has more good moves than the one the review named: the engine says whether this is another
+    say(`Looking at ${wrong.san}…`)
+    const good = await asGood(wrong, control.signal).catch(() => false)
+    if (control.signal.aborted || game !== mine) return
+    if (good) {
+      thinking = null
+      p.line = [...p.line.slice(0, -1), wrong.lan]
+      return puzzleSolved(` ${wrong.san} is as good as the move the review found.`)
+    }
+  }
   if (wrong) {
     p.missed = true
-    say(`${wrong.san} is not the move. Try again.`)
+    say(p.lesson && wrong.san === p.lesson.played ? `${wrong.san} is what you played in the game. Look for something better.` : `${wrong.san} is not the move. Try again.`)
   }
   // the board is seen as it stands before it changes
   await sleep(wrong ? 900 : game.ply ? 450 : 900, control.signal)
@@ -1474,8 +1506,25 @@ async function puzzleTurn() {
   table.arrange(game.chess, !game.ply, true, wrong.to)
   sync()
 }
-function puzzleSolved() {
+/** Whether a move gives away no more than the review lets pass without a word. */
+async function asGood(m: Move, signal: AbortSignal): Promise<boolean> {
+  const after = new Chess(m.after)
+  if (after.isCheckmate()) return true
+  const how = { depth: 15, movetime: 3000, fresh: true, signal }
+  const [before] = await adviser.search(m.before, how)
+  const [reply] = after.isGameOver() ? [{ score: 0 }] : await adviser.search(m.after, how)
+  return !!before && !!reply && judge(before.score, -reply.score) === null
+}
+function puzzleSolved(also = '') {
   const p = game.settings.puzzle!
+  if (p.lesson) {
+    if (!p.solved) {
+      p.solved = true
+      learnt(p.id, !p.missed)
+    }
+    say(`${p.missed ? 'Found, though not at the first try. It will come back soon.' : 'Found at the first try.'}${also} In the game you played ${p.lesson.played}.`)
+    return sync()
+  }
   if (!p.solved) {
     p.solved = true
     prefs.streak = p.missed ? 0 : prefs.streak + 1
@@ -1993,11 +2042,11 @@ function showRival() {
   const { puzzle } = game.settings
   const friend = game.settings.online
   const theirs = other(player) === 'w' ? 'White' : 'Black'
-  $('rival-name').textContent = puzzle ? `Puzzle, rated ${puzzle.rating}` : friend ? `${theirs}: your friend` : game.personal ? title(game.settings.elo) : named(other(player))
+  $('rival-name').textContent = puzzle?.lesson ? `Against ${puzzle.lesson.against}` : puzzle ? `Puzzle, rated ${puzzle.rating}` : friend ? `${theirs}: your friend` : game.personal ? title(game.settings.elo) : named(other(player))
   $('you-name').textContent = game.personal ? 'You' : named(player)
   const toMove = (c: Color) => (!started || game.result || !game.playersTurn || game.turn !== c ? '' : game.chess.inCheck() ? 'You are in check' : 'Your move')
   const friendState = () => (!connected() ? 'Not connected' : started && !game.result && game.turn !== player ? 'To move' : '')
-  $('rival-state').textContent = puzzle ? (puzzle.mate ? `Mate in ${puzzle.mate}` : '') : friend ? friendState() : local ? toMove(other(player)) : mindOf(other(player))
+  $('rival-state').textContent = puzzle?.lesson ? `Your game of ${lessonDay(puzzle.lesson.when)}` : puzzle ? (puzzle.mate ? `Mate in ${puzzle.mate}` : '') : friend ? friendState() : local ? toMove(other(player)) : mindOf(other(player))
   const solved = puzzle && stage() === 'solved'
   $('you-state').textContent = solved ? 'Solved' : game.result ? outcome(game.result) : game.settings.watch ? mindOf(player) : puzzle && game.playersTurn ? `Find the best move for ${player === 'w' ? 'White' : 'Black'}` : toMove(player)
 }
@@ -2091,6 +2140,7 @@ function sync() {
   button('solution').hidden = !puzzle || solved
   button('solution').disabled = !game.playersTurn || viewed !== null
   button('next-puzzle').hidden = !puzzle
+  button('next-puzzle').textContent = puzzle?.lesson ? 'Next mistake' : 'Next puzzle'
   button('next-puzzle').classList.toggle('primary', solved)
   button('new').classList.toggle('primary', !puzzle)
   // a puzzle is played on once it is solved, as a game against Maia
@@ -2546,7 +2596,7 @@ button('new').onclick = openNewGame
 button('hint').onclick = () => void hint()
 button('explain').onclick = () => void explainMove()
 button('solution').onclick = puzzleSolution
-button('next-puzzle').onclick = () => void startPuzzle()
+button('next-puzzle').onclick = () => void (game.settings.puzzle?.lesson ? startLesson() : startPuzzle())
 /** Changes the moves of the game, by taking back or playing on from an earlier one, and lets play go on from there. */
 function rewrite(change: () => void) {
   thinking?.abort()
@@ -3591,6 +3641,150 @@ function shelveGo(g: Go, leaving = false) {
   g.settings.entry ??= newEntryId()
   putAway(goEntry(g, goReviewOf?.g === g && g.moves.length === goReviewOf.at ? goReviewOf.review : null, nameGoOpening(g)))
 }
+// ---- learning from one's own mistakes ---------------------------------------------
+const lessonDay = (when: number) => new Date(when).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+const lessonProgress = () => read<Progress>('staunton.lessons') ?? {}
+/** Notes whether a lesson was found at the first try, which says when it comes back. */
+function learnt(id: string, firstTry: boolean) {
+  write('staunton.lessons', afterAnswer(lessonProgress(), id, firstTry, Date.now()))
+}
+/** Sets the next of the player's mistakes that is due, of the game on the table first. */
+async function startLesson() {
+  const from = go ?? game
+  let all: Entry[]
+  try {
+    await writing
+    all = await shelf.all()
+  } catch {
+    return say('The library could not be read.')
+  }
+  if ((go ?? game) !== from) return
+  const now = go?.settings.problem?.id ?? game.settings.puzzle?.id
+  const every = all.flatMap(lessonsOf)
+  write('staunton.lessons', trimmed(lessonProgress(), every))
+  const due = dueLessons(every, lessonProgress(), Date.now()).filter((l) => l.id !== now)
+  const l = due.find((x) => x.game === (go ? 'go' : 'chess')) ?? due[0]
+  if (!l) return say('Nothing more to practise for now. Mistakes come back after a day or more, and new ones come from games you go over.')
+  const e = all.find((x) => x.id === l.entry)!
+  if (e.game === 'chess') return begin(chessLesson(e, l))
+  const { settings, moves } = goLesson(e, l)
+  if (go && !go.settings.problem) {
+    shelveGo(go, true)
+    write('staunton.goAside', !go.settings.online && go.moves.length && !go.result ? go.save() : null)
+  }
+  enterGo(Go.restore({ settings, moves, dead: [], counting: false, result: null }))
+}
+/** The player has moved in a go lesson: found, or looked at by the network, since other moves may be as good. */
+const unspoilt = (why: string) => why.replace(/ Strong players would [^.]*\./, '').replace(/: \S+ was still worth playing/, '')
+async function goLessonTurn(g: Go) {
+  const l = g.settings.problem!.lesson!
+  const s = goStanding(g)!
+  if (s.stage === 'yours') return
+  if (s.stage === 'reply') {
+    if (answering === g) return
+    answering = g
+    showGo(false)
+    const move = g.moves[l.at]
+    try {
+      const m = await explainLast(g.settings, g.moves, (position) => goPlayer.think(position, REVIEW_RANK))
+      if (go !== g || g.moves[l.at] !== move) return
+      if (m.label === 'best' || m.label === 'good') l.fine = move
+      else {
+        // the better move is not given away while there is still something to find
+        l.wrong = { move, why: unspoilt(m.why) }
+        markProblem(g, { missed: true })
+      }
+    } catch (e) {
+      if (go !== g) return
+      while (g.moves.length > l.at && g.undo());
+      say(`The move could not be looked at (${e instanceof Error ? e.message : e}). Try again.`)
+      return showGo(false)
+    } finally {
+      if (answering === g) answering = null
+    }
+  }
+  if (goStanding(g)?.stage === 'solved' && !g.settings.problem!.done) {
+    markProblem(g, { done: 'solved' })
+    learnt(g.settings.problem!.id, !g.settings.problem!.missed)
+  }
+  showGo(false)
+  setTimeout(() => go === g && goStanding(g)?.stage !== 'yours' && openPanel(true), 900)
+}
+function showGoLesson(g: Go, looking: boolean) {
+  const { lesson: l, missed, done } = g.settings.problem!
+  const stage = goStanding(g)!.stage
+  const last = g.moves[l!.at]
+  const head = looking ? '' : stage === 'solved' ? (done === 'shown' ? 'The better move.' : missed ? 'Found. It will come back soon.' : 'Found at the first try.') : stage === 'failed' ? 'Not good enough.' : ''
+  const said = looking
+    ? ''
+    : stage === 'solved'
+      ? `${last === l!.better ? '' : `${last} is as good as ${l!.better}, the move the review found. `}In the game you played ${l!.played === 'pass' ? 'a pass' : l!.played}.`
+      : stage === 'failed'
+        ? last === l!.played ? `This is what you played in the game. ${l!.wrong!.why}` : l!.wrong!.why
+        : stage === 'reply'
+          ? 'Looking at the move…'
+          : ''
+  $('go-problem-note').replaceChildren(...(head ? [Object.assign(document.createElement('strong'), { textContent: head })] : []), ` ${said}`)
+  $('go-problem-note').hidden = !head && !said
+  $('go-problem-count').textContent = ''
+  button('go-problem-again').disabled = stage === 'yours' || stage === 'reply'
+  button('go-problem-again').classList.toggle('primary', stage === 'failed')
+  button('go-problem-answer').disabled = stage === 'reply' || stage === 'solved'
+  button('go-problem-next').textContent = 'Next mistake'
+  button('go-problem-next').classList.toggle('primary', stage === 'solved')
+  button('go-problem-leave').hidden = !read('staunton.goAside')
+}
+
+/** going over the games nobody has gone over yet, one after another, while the library is open */
+let goingOver: AbortController | null = null
+const unseen = (all: readonly Entry[]) => listed(all).filter((e) => !e.review && e.saved.result && e.you && e.moves >= 10)
+async function goOverGames() {
+  if (goingOver) return goingOver.abort()
+  const control = (goingOver = new AbortController())
+  const todo = unseen(library)
+  const note = $('library-note')
+  let done = 0
+  for (const e of todo) {
+    if (control.signal.aborted) break
+    const tell = (share: number) => !control.signal.aborted && (note.textContent = `Going over game ${done + 1} of ${todo.length}… ${Math.round(share * 100)}%`)
+    tell(0)
+    showPractice()
+    try {
+      if (e.game === 'chess') {
+        const g = Game.restore(e.saved)
+        e.review = await reviewGame(g.history, g.result, (fen, o) => adviser.search(fen, o), tell, control.signal, book ? (fen) => book!.has(positionKey(fen)) : undefined)
+      } else e.review = await reviewGo(e.saved.settings, e.saved.moves, (position) => goPlayer.think(position, REVIEW_RANK), tell, control.signal)
+      if (!e.review) break
+      await shelf.put(e)
+      done++
+      showLibrary()
+    } catch (err) {
+      if (!control.signal.aborted) note.textContent = `A game could not be gone over (${err instanceof Error ? err.message : err}).`
+      break
+    }
+  }
+  if (goingOver === control) goingOver = null
+  if (done && (control.signal.aborted || done === todo.length)) note.textContent = `Gone over ${done} game${done === 1 ? '' : 's'}.`
+  else if (control.signal.aborted) note.textContent = ''
+  showPractice()
+}
+/** What there is to practise, and the games that may hold more. */
+function showPractice() {
+  const due = dueLessons(library.flatMap(lessonsOf), lessonProgress(), Date.now()).length
+  const rest = unseen(library).length
+  $('library-due').textContent = due ? `${due} of your mistakes to practise.` : library.length ? 'None of your mistakes to practise now.' : ''
+  button('library-practise').hidden = !due
+  button('library-review').hidden = !rest && !goingOver
+  button('library-review').textContent = goingOver ? 'Stop' : `Go over ${rest} game${rest === 1 ? '' : 's'}`
+  $('library-practice').hidden = !library.length
+}
+button('library-practise').onclick = () => {
+  dialog('library').close()
+  void startLesson()
+}
+button('library-review').onclick = () => void goOverGames()
+dialog('library').addEventListener('close', () => goingOver?.abort())
+
 let library: Entry[] = []
 /** rows drawn at once; more are asked for */
 const PAGE = 40
@@ -3601,6 +3795,7 @@ function showLibrary() {
   drawLibrary($('library-list'), of.slice(0, drawn), { open: openEntry, remove: (e) => void removeEntry(e) })
   $('library-empty').hidden = of.length > 0
   button('library-more').hidden = of.length <= drawn
+  showPractice()
   button('library-pgn').hidden = which === 'go' || !library.some((e) => e.game === 'chess')
   button('library-sgf').hidden = which === 'chess' || !library.some((e) => e.game === 'go')
 }

@@ -534,6 +534,35 @@ await p.click('#library-note button'); await p.waitForFunction(() => document.qu
 const [file] = await Promise.all([p.waitForEvent('download'), p.click('#library-pgn')])
 assert.match(await (await import('node:fs/promises')).readFile(await file.path(), 'utf8'), /Bg5 Be7 0-1[^]*Qxf7# 1-0/)
 step('library: a review comes back, a deleted game too, and chess games are saved as PGN')
+// one's own mistakes come back: the move of the game is refused, another good one accepted, and the review's own at go
+const kept = (e) => p.evaluate((e) => new Promise((done) => { const r = indexedDB.open('staunton'); r.onsuccess = () => { const t = r.result.transaction('games', 'readwrite'); t.objectStore('games').put(e); t.oncomplete = done } }), e)
+await kept({ id: 't1', game: 'chess', when: 1.7e12, moves: 7, names: { w: 'Maia 1500', b: 'You' }, you: 'b', board: '8/8/8/8/8/8/8/8',
+  saved: { settings: { elo: 1500, playerElo: 1500, player: 'b', time: null, entry: 't1' }, moves: 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7'.split(' '), clock: null, result: { winner: 'w', reason: 'checkmate' } },
+  review: { scores: [0, 0, 0, 0, 0, 0, 1e5, 1e5], labels: ['best', 'best', 'good', 'best', 'best', 'blunder', 'best'], faults: [{ ply: 6, by: 'b', san: 'Nf6', uci: 'g8f6', fen: '', verdict: 'blunder', better: { uci: 'g7g6', san: 'g6' } }] } })
+const goMove = (colour, move, label, better) => ({ colour, move, label, lost: better ? 20 : 0, before: 0.6, after: 0.4, better, why: '' })
+await kept({ id: 't2', game: 'go', when: 1.7e12, moves: 5, names: { w: 'Computer, 10 kyu', b: 'You' }, you: 'b', board: '0'.repeat(81),
+  saved: { settings: { size: 9, scoring: 'area', komi: 7.5, entry: 't2', computer: { w: '10k' } }, moves: ['E5', 'C5', 'A1', 'C7', 'G7'], dead: [], counting: false, result: { winner: 'w', reason: 'resignation' } },
+  review: { white: [0.5, 0.5, 0.5, 0.7, 0.7, 0.7], moves: [goMove('b', 'E5', 'best', null), goMove('w', 'C5', 'best', null), goMove('b', 'A1', 'blunder', 'D7'), goMove('w', 'C7', 'best', null), goMove('b', 'G7', 'best', null)] } })
+await p.keyboard.press('Escape')
+await p.click('#library-open'); await p.waitForFunction(() => /^2 of your mistakes/.test(document.querySelector('#library-due').textContent))
+await p.waitForTimeout(300); await p.screenshot({ path: '.shots/e-lessons.png' })
+await p.click('#library-practise')
+const mine = () => p.waitForFunction(() => staunton.game().settings.puzzle?.lesson && staunton.game().playersTurn && staunton.game().ply === 1, null, { timeout: 30000 })
+await mine()
+assert.equal(await p.textContent('#rival-name'), 'Against Maia 1500')
+await p.fill('#typed-move', 'Nf6'); await p.press('#typed-move', 'Enter')
+await p.waitForFunction(() => /what you played in the game/.test(document.querySelector('#advice').textContent), null, { timeout: 30000 }); await mine()
+await p.fill('#typed-move', 'Qe7'); await p.press('#typed-move', 'Enter')
+await p.waitForFunction(() => /^Found, though not at the first try.*Qe7 is as good/.test(document.querySelector('#advice').textContent), null, { timeout: 30000 })
+await p.click('#next-puzzle'); await p.waitForFunction(() => staunton.go()?.settings.problem?.lesson)
+await p.fill('#go-typed-move', 'A1'); await p.press('#go-typed-move', 'Enter')
+await p.waitForFunction(() => /^Not good enough/.test(document.querySelector('#go-problem-note').textContent), null, { timeout: 90000 })
+assert.doesNotMatch(await p.textContent('#go-problem-note'), /D7|would play/)
+await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-lesson-go.png' })
+await p.click('#go-problem-again'); await p.fill('#go-typed-move', 'D7'); await p.press('#go-typed-move', 'Enter')
+await p.waitForFunction(() => /^Found\. It will come back/.test(document.querySelector('#go-problem-note').textContent))
+await p.click('#library-open'); await p.waitForFunction(() => /^None of your mistakes/.test(document.querySelector('#library-due').textContent))
+step('library: mistakes practised, chess and go, and put off until later')
 }
 if (plays('offline')) {
 // offline after one visit: the worker keeps the site, and Stockfish plays without a connection

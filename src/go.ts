@@ -49,6 +49,19 @@ export interface GoProblemSettings {
   missed?: boolean
   /** it was solved, or its answer shown */
   done?: 'solved' | 'shown'
+  /** not from the collection but from a game of the player's own (`lessons.ts`) */
+  lesson?: {
+    /** moves on the board before the one to be found, and who is to find it */
+    at: number
+    me: Stone
+    played: string
+    better: string
+    against: string
+    when: number
+    /** another move, found good, or not good enough and why */
+    fine?: string
+    wrong?: { move: string; why: string }
+  }
 }
 export interface GoResult {
   winner: Stone
