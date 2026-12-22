@@ -16,6 +16,9 @@ const VARIANTS = {
   capture: '#site-test&lab&capture&nonudge',
   lost: '#site-test&lab&lost',
   bare: '#site-test&lab&bare',
+  stow: '#site-test&lab&stow',
+  empty: '#site-test&lab&stow&empty',
+  small: '#site-test&lab&stow&empty&small',
   game: '#site-test&lab&game',
   steadygame: '#site-test&lab&game&nohold&nothrift',
 }

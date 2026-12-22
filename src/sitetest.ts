@@ -284,6 +284,18 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       o.table.stage.renderer.forceContextLoss()
       if (bare) empty(o.table)
     }
+    // `&stow`: the scene put away for good, on the processor too; `&empty`: its painted canvases and bitmaps emptied as
+    // well; `&small`: and the picture on the page shrunk to nothing. The lab measures what each gives back
+    const parts = ['stow', 'empty', 'small'].filter((k) => new RegExp(`&${k}\\b`).test(flags))
+    if (o.table && parts.length) {
+      await new Promise((done) => setTimeout(done, 1500))
+      const { stage } = o.table
+      stage.hold(true)
+      stage.yields.hold = stage.yields.thrift = false
+      await new Promise((done) => setTimeout(done, 500))
+      if (parts.includes('empty')) empty(o.table)
+      if (parts.includes('small')) stage.renderer.domElement.width = stage.renderer.domElement.height = 1
+    }
     const r: Run = { lost, bare, late, settle, slow, game, nudge, capture, collect, startedAt: performance.now() / 1000, settledAtStart: o.table?.stage.settled, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
     // hidden before the network began: not a run yet

@@ -21,9 +21,22 @@ There is a way to see Safari's memory without a Mac of our own: GitHub's. `.gith
 
 Again no `JetsamEvent` and no crash report was left on the phone. So the copies were not the cause, and the deaths still keep to a time and not to a count.
 
-**Not yet tested: the service worker.** `gpu-test.html` does not register it, and every other test has run with it. In WebKit's source a service worker that has not stopped 10 s after it was told to (`workerTerminationTimeout` in `SWContextManager.h`) has its whole process ended, which leaves no crash report, and a service worker may share the page's process (`establishRemoteWorkerContextConnectionToNetworkProcess` in `WebProcessPool.cpp`). Whether that happens here is a guess until the series below has run.
+**The second series** (`src/testbatch.ts`) took one suspect away in each run, every run `&capture&nonudge&slow` otherwise. A fault of ours (`env.webgpu.device` is the device, not a promise of it) had every card refused that hour, so all ten ran on the processor, after a failed start on the card. The browser named itself Brave, not Safari; it is WebKit too.
 
-**The second series**, `#site-test&batch` since then, takes one suspect away in each run, all of them `&capture&nonudge&slow` otherwise, the kind that dies most regularly: nothing taken away, no 3D scene, the scene never put away, the network started 20 s late, and no service worker. Each run keeps what the page noticed before it died. WebGL and WebGPU both lost would mean that Safari's graphics process died first.
+| Taken away | Positions | Seconds after loading |
+| --- | --- | --- |
+| nothing | 9 and 10 | died at 18.7 and 19.4 |
+| the 3D scene (`&noscene`) | 35 and 34 | both lived to the end, 42 |
+| putting the scene away (`&nohold&nothrift`) | 10 and 11 | died at 19.6 and 21.8 |
+| the early start (`&late=20`) | 9 and 9 | died at 40.9 and 38.6 |
+| the service worker (`&nosw`) | 10 and 10 | died at 19.8 and 20.8 |
+
+- The scene is needed for the crash, and the graphics card is not.
+- The clock starts with the network, some 18 to 21 s before the end, and not with the page.
+- The service worker is not the cause, nor is putting the scene away, which does not save the page either.
+- No run lost its WebGL context first, so there is no sign that Safari's graphics process dies before the page.
+
+**Next:** which part of the scene Safari really gives back: the lab's `stow`, `empty` and `small`.
 
 **Corrections to what follows:**
 

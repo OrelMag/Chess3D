@@ -31,8 +31,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { where: sim, variant: site, dist: dist }
-          - { where: sim, variant: untouched, dist: dist }
+          - { where: mac, variant: site, dist: dist }
+          - { where: mac, variant: stow, dist: dist }
+          - { where: mac, variant: empty, dist: dist }
+          - { where: mac, variant: small, dist: dist }
+          - { where: mac, variant: noscene, dist: dist }
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -46,7 +49,7 @@ jobs:
           id=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b | tail -2
-      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 80 lab-out ${{ matrix.variant }}
+      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 50 lab-out ${{ matrix.variant }}
         env:
           DIST: ${{ matrix.dist }}
       - if: always()
