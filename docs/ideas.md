@@ -124,6 +124,9 @@ Nothing is in progress. Suggested order:
 - [x] Explain a chess move during play, the last or any earlier, as the review names moves (`a83c063`)
 - [x] How to play Go: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`d42e908`)
 - [x] How to play chess: the rules, tactics and strategy on a page of their own, with diagrams checked against the rules (`9a4da2e`)
+- [x] Lessons in tactics and strategy on the 3D board, with arrows and outlined squares (`COMMIT`)
+- [x] A rules aide: why a move is not allowed, and what the rules say of the position (`COMMIT`)
+- [x] The German Knight set of the clubs (`bc704aa`)
 
 ## Upkeep
 

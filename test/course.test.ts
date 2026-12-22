@@ -1,11 +1,11 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { CHESS_COURSE, chessStage, GO_COURSE, goStage } from '../src/course'
+import { BOOKS, CHESS_COURSE, chessStage, GO_COURSE, goStage } from '../src/course'
 import { endingOf } from '../src/game'
 import { Go } from '../src/go'
 
-describe('first lessons at chess', () => {
-  it.each(CHESS_COURSE.map((s) => [s.title, s] as const))('%s: can be done, and not by any move', (_, s) => {
+describe('lessons at chess', () => {
+  it.each(Object.values(BOOKS).flatMap((b) => b.steps()).map((s) => [s.title, s] as const))('%s: can be done, and not by any move', (_, s) => {
     const c = new Chess(s.fen)
     const made = []
     for (const [i, turn] of s.turns.entries()) {
@@ -22,10 +22,27 @@ describe('first lessons at chess', () => {
       const end = endingOf(c)
       if (end) expect(end.reason).toBe('checkmate')
       if (!last) {
+        // the answer is a legal one, and the only thing that can go wrong here is a slip of the pen
         made.push(c.move({ from: turn.reply!.slice(0, 2), to: turn.reply!.slice(2, 4) }))
         expect(chessStage(s, made)).toBe('yours')
       }
     }
+  })
+  it('points at squares of the board, and mates where it says so', () => {
+    for (const { steps } of Object.values(BOOKS))
+      for (const s of steps()) {
+        for (const { arrows = [], squares = [] } of [s.show ?? {}, s.after ?? {}]) {
+          for (const a of arrows) expect(a, s.title).toMatch(/^[a-h][1-8]-[a-h][1-8]$/)
+          for (const q of squares) expect(q, s.title).toMatch(/^[a-h][1-8]$/)
+          expect(arrows.length, s.title).toBeLessThanOrEqual(4)
+        }
+        const c = new Chess(s.fen)
+        s.turns.forEach((t) => {
+          c.move(c.moves({ verbose: true }).find(t.ok)!)
+          if (t.reply) c.move({ from: t.reply.slice(0, 2), to: t.reply.slice(2, 4) })
+        })
+        expect(c.isCheckmate(), s.title).toBe(/^(Checkmate|Mate)\b/.test(s.done))
+      }
   })
   it('knows the stalemate it warns of', () => {
     const s = CHESS_COURSE.find((s) => s.title.startsWith('Stalemate'))!

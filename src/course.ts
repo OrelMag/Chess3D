@@ -3,6 +3,7 @@
  * one thing about it and asks for one move, or a few with set answers between them. No DOM.
  */
 import type { Move } from 'chess.js'
+import { san, STRATEGY, TACTICS } from './tactics'
 
 interface Told {
   title: string
@@ -13,7 +14,16 @@ interface Told {
   /** said when another move was made */
   hint: string
 }
+/** What the board points out: moves such as e2-e4, and squares to outline. */
+export interface Shown {
+  arrows?: string[]
+  squares?: string[]
+}
 export interface ChessStep extends Told {
+  /** pointed out until the first move is made */
+  show?: Shown
+  /** pointed out once the first move asked for is made: what it attacks */
+  after?: Shown
   /** the position, when it is not the usual start; the player has White */
   fen?: string
   /** for each move of the player's, whether it is one of those asked for, and Black's answer to it when more follow */
@@ -26,7 +36,6 @@ export interface GoStep extends Told {
   /** the points that do what is asked, or null for any */
   ok: string[] | null
 }
-const san = (...moves: string[]) => (m: Move) => moves.includes(m.san.replace(/[+#]/, ''))
 
 export const CHESS_COURSE: ChessStep[] = [
   {
@@ -267,6 +276,15 @@ export const GO_COURSE: GoStep[] = [
     hint: 'Follow your wall down to the edge: the last crossing is empty.',
   },
 ]
+
+/** The courses at chess. */
+export const BOOKS = {
+  first: { name: 'First lessons', about: 'How the men move, check and mate, castling and the odd rules. For those who have never played.', steps: () => CHESS_COURSE },
+  tactics: { name: 'Tactics', about: 'Forks, pins, skewers and the other ways to win men or give mate. Most games are decided by them.', steps: () => TACTICS },
+  strategy: { name: 'Strategy', about: 'What to do when there is nothing to take: the centre, open files, outposts, weak pawns, the endgame.', steps: () => STRATEGY },
+}
+export type BookName = keyof typeof BOOKS
+export const isBook = (s: string | undefined): s is BookName => !!s && Object.hasOwn(BOOKS, s)
 
 export type CourseStage = 'yours' | 'reply' | 'wrong' | 'done'
 /** Where a step stands after the moves made in it. */

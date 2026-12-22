@@ -21,6 +21,8 @@ export interface Hand {
   /** legal moves from a square, empty when the player may not move it */
   movesFrom(square: string): Move[]
   play(move: { from: string; to: string }, dragged: boolean): void
+  /** a man was taken to a square it may not go to, or, with null, pressed though it has no move */
+  refused(from: string, to: string | null): void
 }
 
 /** What a go player may do with a point: put a stone of that colour there, mark the stones on it (while counting), or nothing. */
@@ -199,7 +201,7 @@ export class Table {
   private marks: Marks = {}
   private selected: string | null = null
 
-  mark(m: Pick<Marks, 'last' | 'check' | 'arrow'>) {
+  mark(m: Pick<Marks, 'last' | 'check' | 'arrows' | 'shown'>) {
     this.marks = m
     this.paint()
   }
@@ -432,6 +434,7 @@ export class Table {
         } else {
           this.pieces.release(dragged, performance.now())
           this.select(null)
+          if (to && to !== from) this.hand.refused(from, to)
         }
         return
       }
@@ -451,7 +454,11 @@ export class Table {
       const to = this.target(e)
       const from = this.selected
       this.select(null)
-      if (to && from) this.hand.play({ from, to }, false)
+      if (to && from) return this.hand.play({ from, to }, false)
+      const man = this.pieceUnder(e)?.square ?? null
+      const where = man ?? this.squareUnder(e)
+      if (from && where && where !== from) this.hand.refused(from, where)
+      else if (!from && where && this.pieces.at(where)) this.hand.refused(where, null)
     }
     c.addEventListener('pointerup', up)
     c.addEventListener('pointercancel', () => this.cancelDrag())

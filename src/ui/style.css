@@ -594,6 +594,48 @@ fieldset input:focus-visible + span {
 input:checked + span .sample {
   box-shadow: 0 0 0 1px rgb(27 18 13 / 0.5);
 }
+/* ---- the rules, beside the board they speak of ---- */
+#rules::backdrop {
+  background: none;
+}
+#rules {
+  margin: 16px max(16px, env(safe-area-inset-right)) auto auto;
+}
+#rules form,
+#rules-now {
+  display: grid;
+  gap: 14px;
+}
+#rules-now {
+  gap: 8px;
+}
+#rules p {
+  margin: 0;
+  line-height: 1.45;
+}
+#rules fieldset {
+  margin-bottom: 10px;
+}
+#rules fieldset span {
+  padding-inline: 6px;
+}
+#rules-now strong {
+  color: var(--soft);
+  font-weight: 600;
+}
+#rules-now .urgent strong {
+  color: var(--brass);
+}
+#rules-worth {
+  color: var(--soft);
+}
+#rules-topics summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+#rules-topics details p {
+  padding: 2px 0 8px;
+}
 /* ---- settings: in four parts, beside the board so that it shows what is chosen ---- */
 #settings::backdrop {
   background: none;
@@ -1030,6 +1072,7 @@ body:not(.go) .go-only {
 #go-explained .mark {
   vertical-align: -0.2em;
 }
+#lesson-section .pick,
 #opening-section .pick,
 #endgame-section .pick,
 #go-section .pick {
@@ -1164,23 +1207,14 @@ body:not(.go) .go-only {
 #online.asking #online-guest {
   display: none;
 }
-/* against whom, in a row of three; and below, what else there is to do, in a row of four */
+/* who plays, in one row; and below, what there is to learn, in another */
 #modes {
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
-}
-#modes label {
-  grid-column: span 4;
-}
-#modes label:nth-of-type(n + 4) {
-  grid-column: span 3;
-}
-#modes label:nth-of-type(n + 4) span {
-  padding-inline: 2px;
-  font-size: 14px;
+  grid-template-columns: repeat(4, 1fr);
 }
 #modes label span {
-  padding-inline: 6px;
+  padding-inline: 2px;
+  font-size: 14px;
   white-space: nowrap;
 }
 

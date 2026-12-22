@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, rules, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'offline']
+const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'rules', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -647,7 +647,7 @@ await p.waitForFunction(() => /lets the win slip/.test(document.querySelector('#
 await p.waitForFunction(() => staunton.game().ply === 0 && staunton.game().playersTurn)
 step('endgames: a move that lets the win slip is taken back')
 await p.click('#hint'); await p.waitForFunction(() => /^Consider Kd6|^Consider Kf6/.test(document.querySelector('#advice').textContent), null, { timeout: 30000 })
-assert.deepEqual(await p.evaluate(() => staunton.table.board.arrow.value.toArray().slice(0, 2)), [4.5, 5.5])
+assert.deepEqual(await p.evaluate(() => staunton.table.board.arrows.value[0].toArray().slice(0, 2)), [4.5, 5.5])
 step('a hint is an arrow on the board')
 await say('Kd6'); await until(2)
 await p.reload(); await p.waitForFunction(() => window.staunton?.game().playersTurn)
@@ -684,19 +684,49 @@ await quiet(); await click('e2', 0.3); await click('e4'); await done()
 await next(); await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
 assert.equal(await title(), 'The pawn takes sideways')
 step('lessons: a wrong move is taken back with a hint, and a reload stays at the step')
+/** makes every move a lesson asks for */
+const solve = async () => {
+  for (;;) {
+    await p.waitForFunction(() => document.querySelector('#course').classList.contains('done') || !document.querySelector('#course-show').disabled, null, { timeout: 15000 })
+    if (await p.evaluate(() => document.querySelector('#course').classList.contains('done'))) return
+    await p.click('#course-show')
+  }
+}
 const seen = [await title()]
 for (;;) {
-  await p.waitForFunction(() => !document.querySelector('#course-show').disabled); await p.click('#course-show')
-  if (seen.at(-1) === 'The fork') { await p.waitForFunction(() => staunton.game().ply === 2 && !document.querySelector('#course-show').disabled); await p.click('#course-show') }
-  await done()
+  await solve()
   if (seen.at(-1) === 'Checkmate') { await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-course-mate.png' }) }
-  if ((await p.textContent('#course-next')) === 'Play a game') break
+  if ((await p.textContent('#course-next')) === 'Tactics') break
   await next(); seen.push(await title())
 }
 assert.equal(seen.length, 16)
-await p.click('#course-next'); await p.check('input[name=game][value=go]'); await p.click('#go-lessons')
+step('lessons: all of the first ones')
+// on to tactics: what a lesson is about is pointed out, then what the move attacks
+await next()
+assert.match(await p.textContent('#course-count'), /^Tactics, lesson 1 of 15/)
+const pointed = () => p.evaluate(() => [staunton.table.board.arrows.value.filter((v) => v.lengthSq()).length, staunton.table.board.marks.filter((v) => v === 128).length])
+for (let i = 1; i < 15; i++) {
+  await solve()
+  await next()
+  if (i === 2) {
+    assert.equal(await title(), 'The royal fork'); assert.deepEqual(await pointed(), [0, 2])
+    await p.click('#course-show'); await p.waitForFunction(() => staunton.table.board.arrows.value.filter((v) => v.lengthSq()).length === 2)
+  }
+}
+await solve(); assert.equal(await p.textContent('#course-next'), 'Strategy')
+step('lessons: all of tactics')
+await next(); for (let i = 1; i < 12; i++) { await solve(); await next() }
+await solve(); assert.equal(await p.textContent('#course-next'), 'Play a game')
+await p.click('#course-next'); await p.check('input[value=lesson]')
+assert.equal(await p.textContent('#lesson-done'), 'All of 12 done.')
+await p.check('input[name=book][value=tactics]'); await p.selectOption('#lesson-choice', '5'); await p.click('#new-start')
+await p.waitForFunction(() => document.querySelector('#course-title').textContent === 'The pin')
+// a rule is said in the card
+await quiet(); await p.waitForTimeout(1500); await click('b5', 0.4); await click('e5')
+await p.waitForFunction(() => /bishop does not move like that/.test(document.querySelector('#course-hint').textContent))
+await p.click('#new'); await p.check('input[name=game][value=go]'); await p.click('#go-lessons')
 await p.waitForFunction(() => staunton.go()?.settings.problem?.course)
-step('lessons: all of chess, to the last')
+step('lessons: all of strategy, and one chosen from the list')
 const steps = [await title()]
 for (;;) {
   if (steps.length === 2) {
@@ -716,6 +746,40 @@ await p.check('input[name=game][value=chess]'); await p.check('input[value=play]
 await p.waitForFunction(() => !document.body.classList.contains('course') && document.querySelector('#course').hidden)
 assert.equal(await p.isVisible('#resign'), true)
 step('lessons: all of go, and then a game with its own controls')
+}
+
+if (plays('rules')) {
+// the rules aide: why a move is refused, clicked, dragged and typed, and what the rules say of the position
+const table = await fresh({ viewport: { width: 1400, height: 800 } })
+p = await table.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+await p.evaluate(() => { document.querySelector('#new-game').close(); staunton.begin({ elo: 600, playerElo: 600, player: 'w', local: true, time: null }) })
+await p.waitForTimeout(1500); await quiet()
+const said = (r) => p.waitForFunction((r) => new RegExp(r).test(document.querySelector('#advice').textContent), r, { timeout: 5000 })
+await click('a1', 0.2); await said('rook cannot move yet')
+await click('g1', 0.4); await click('g4'); await said('knight does not move like that')
+const [x1, y1] = await at('e2', 0.3), [x2, y2] = await at('e5', 0.32)
+await p.mouse.move(x1, y1); await p.mouse.down(); await p.mouse.move((x1 + x2) / 2, (y1 + y2) / 2, { steps: 6 }); await p.mouse.move(x2, y2, { steps: 6 }); await p.mouse.up()
+await said('pawn does not move like that')
+await p.fill('#typed-move', 'O-O'); await p.press('#typed-move', 'Enter'); await said('bishop on f1 is in the way')
+assert.equal(await plies(), 0)
+step('rules: a refused move is explained, clicked, dragged and typed')
+for (const m of ['e4', 'a6', 'e5', 'd5']) { await p.fill('#typed-move', m); await p.press('#typed-move', 'Enter') }
+await p.click('#rules-open')
+assert.match(await p.textContent('#rules-now'), /In passing\. The pawn on e5 may take/)
+await p.click('input[name=man][value=n]'); assert.match(await p.textContent('#rules-man'), /letter L/)
+await p.uncheck('#explain-rules'); await p.screenshot({ path: '.shots/e-rules.png' }); await p.click('#rules .primary')
+await quiet(); await p.waitForTimeout(400); await click('a1', 0.2); await p.waitForTimeout(300)
+assert.equal(await p.textContent('#advice'), '')
+await p.evaluate(() => document.querySelector('#explain-rules').click())
+await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1500)
+await click('a1', 0.2); await p.waitForFunction(() => !document.querySelector('#told').hidden)
+assert.ok(await p.isVisible('#told')); await p.screenshot({ path: '.shots/e-rules-phone.png' })
+step('rules: the position in words, explanations off and on, and said over the table on a phone')
+await p.evaluate(() => staunton.table.setDesign('german'))
+await p.waitForFunction(() => staunton.table.pieces.design.name === 'German Knight')
+step('the German Knight set is put on the board')
 }
 
 if (plays('offline')) {

@@ -37,7 +37,8 @@ import { shelf } from './shelf'
 import { answered as afterAnswer, chessLesson, dueLessons, goLesson, lessonsOf, trimmed, type Progress } from './lessons'
 import { drawLibrary } from './ui/library'
 import { drawProgress } from './ui/progress'
-import { CHESS_COURSE, chessStage, GO_COURSE, goStage, type CourseStage } from './course'
+import { factsOf, MOVES, whyNot, whyNotTyped, whyStuck } from './rules'
+import { BOOKS, chessStage, GO_COURSE, goStage, isBook, type BookName, type CourseStage, type Shown } from './course'
 import { cornerKey, cornerProblem, CORNERS, pickCorner } from './corners'
 import { GO_LEVELS, leadsHome, pickGoProblem, region, solution, standing, type GoLevel, type GoProblem, type GoStage } from './goproblems'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
@@ -94,6 +95,14 @@ interface Preferences {
   seen: string[]
   /** the step of the first lessons to go on with, at chess and at go */
   chessCourse: number
+  tacticsCourse: number
+  strategyCourse: number
+  /** the lessons at chess to go on with */
+  lessonBook: string
+  /** those gone through, as `tactics/The pin` */
+  learnt: string[]
+  /** say why a move is not allowed */
+  rules: boolean
   goCourse: number
   /** the opening last practised */
   /** the endgame last practised */
@@ -157,7 +166,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, goCourse: 0, opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -1841,21 +1850,43 @@ const nextEndgame = () => {
 const course = () => {
   const c = go ? go.settings.problem?.course : game.settings.course
   if (!c || (!go && !started)) return null
-  const all = go ? GO_COURSE : CHESS_COURSE
-  const now: CourseStage = go ? goStage(GO_COURSE[c.step], go.moves) : chessStage(CHESS_COURSE[c.step], game.history)
-  return { go: !!go, step: c.step, of: all.length, told: all[c.step], now }
+  if (go) return { go: true, book: null, step: c.step, of: GO_COURSE.length, told: GO_COURSE[c.step], now: goStage(GO_COURSE[c.step], go.moves) }
+  const { book, steps, step } = lessonHere()
+  return { go: false, book, step, of: steps.length, told: steps[step], now: chessStage(steps[step], game.history) as CourseStage }
+}
+/** The lesson at chess that is on the board. */
+function lessonHere() {
+  const c = game.settings.course!
+  const book: BookName = isBook('book' in c ? c.book : undefined) ? (c.book as BookName) : 'first'
+  const steps = BOOKS[book].steps()
+  // a lesson kept by another version of the page may be past the end of this one's
+  return { book, steps, step: Math.min(c.step, steps.length - 1) }
+}
+/** where the number of the lesson to go on with is kept */
+const COURSE_PREF = { first: 'chessCourse', tactics: 'tacticsCourse', strategy: 'strategyCourse' } as const
+/** What a lesson points out: what it is about until the first move, then what that move attacks, until Black answers. */
+function lessonShows(): Shown {
+  const c = course()
+  if (!c || c.go) return {}
+  const { steps, step } = lessonHere()
+  const { show, after } = steps[step]
+  return (!game.ply ? show : game.ply === 1 && c.now !== 'wrong' ? after : undefined) ?? {}
 }
 /** whether the last try was taken back, so that the card says where to look */
 let courseHint = false
-function startCourse(isGo: boolean, step = isGo ? prefs.goCourse : prefs.chessCourse) {
+/** why the move just tried in a lesson is not allowed, said in the card in place of the hint */
+let courseRule: string | null = null
+function startCourse(book: BookName | null, step = book ? prefs[COURSE_PREF[book]] : prefs.goCourse) {
   courseHint = false
-  const all = isGo ? GO_COURSE : CHESS_COURSE
+  courseRule = null
+  const all = book ? BOOKS[book].steps() : GO_COURSE
   // once gone through, they begin again
   if (!(step >= 0 && step < all.length)) step = 0
-  prefs[isGo ? 'goCourse' : 'chessCourse'] = step
+  prefs[book ? COURSE_PREF[book] : 'goCourse'] = step
+  if (book) prefs.lessonBook = book
   savePrefs()
   openPanel(false)
-  if (!isGo) return begin({ elo: prefs.elo, playerElo: prefs.elo, player: 'w', time: null, start: CHESS_COURSE[step].fen, course: { step } })
+  if (book) return begin({ elo: prefs.elo, playerElo: prefs.elo, player: 'w', time: null, start: BOOKS[book].steps()[step].fen, course: { step, book } })
   const from = go
   if (from) shelveGo(from, true)
   if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
@@ -1870,11 +1901,12 @@ async function courseTurn() {
   const mine = game
   const control = (thinking = new AbortController())
   const last = game.history.at(-1)!
-  // the board is seen as it stands before it changes
-  await sleep(c.now === 'wrong' ? 900 : 700, control.signal)
+  const { steps, step } = lessonHere()
+  // the board is seen as it stands before it changes, and longer when there is something to see
+  await sleep(c.now === 'wrong' ? 900 : lessonShows().arrows ? 2200 : 700, control.signal)
   if (thinking === control) thinking = null
   if (control.signal.aborted || game !== mine) return
-  if (c.now === 'reply') return perform(CHESS_COURSE[c.step].turns[(game.ply - 1) / 2].reply!)
+  if (c.now === 'reply') return perform(steps[step].turns[(game.ply - 1) / 2].reply!)
   courseHint = true
   game.rewind(game.ply - 1)
   announced = null
@@ -1899,7 +1931,9 @@ async function courseGoTurn(g: Go) {
 function courseDone() {
   const c = course()!
   courseHint = false
-  prefs[c.go ? 'goCourse' : 'chessCourse'] = c.step + 1
+  prefs[c.book ? COURSE_PREF[c.book] : 'goCourse'] = c.step + 1
+  const key = `${c.book}/${c.told.title}`
+  if (c.book && !prefs.learnt.includes(key)) prefs.learnt = [...prefs.learnt, key]
   savePrefs()
   showCourse()
 }
@@ -1911,10 +1945,10 @@ function showCourse() {
   if (!c) return
   const { told, now, step, of } = c
   const last = step === of - 1
-  $('course-count').textContent = `${c.go ? 'Go' : 'Chess'}, lesson ${step + 1} of ${of}`
+  $('course-count').textContent = `${!c.book ? 'Go' : c.book === 'first' ? 'Chess' : BOOKS[c.book].name}, lesson ${step + 1} of ${of}`
   $('course-title').textContent = told.title
   $('course-text').textContent = now === 'done' ? told.done : told.text
-  const hint = courseHint && now !== 'done' ? told.hint : ''
+  const hint = now === 'done' ? '' : (courseRule ?? (courseHint ? told.hint : ''))
   const fresh = $('course-hint').textContent !== hint
   $('course-hint').textContent = hint
   // on a low screen the text is longer than the card: a hint is scrolled to, a new text begins at its top
@@ -1923,18 +1957,23 @@ function showCourse() {
   button('course-back').disabled = !step
   button('course-show').hidden = now === 'done'
   button('course-show').disabled = now !== 'yours'
-  button('course-next').textContent = last && now === 'done' ? 'Play a game' : now === 'done' ? 'Next' : 'Skip'
+  // the lessons lead on to one another, and the last ones to a game
+  const on = c.book && AFTER_BOOK[c.book]
+  button('course-next').textContent = last && now === 'done' ? (on ? BOOKS[on].name : 'Play a game') : now === 'done' ? 'Next' : 'Skip'
   button('course-next').hidden = last && now !== 'done'
   button('course-next').classList.toggle('primary', now === 'done')
 }
 button('course-back').onclick = () => {
   const c = course()
-  if (c) startCourse(c.go, c.step - 1)
+  if (c) startCourse(c.book, c.step - 1)
 }
+const AFTER_BOOK: Partial<Record<BookName, BookName>> = { first: 'tactics', tactics: 'strategy' }
 button('course-next').onclick = () => {
   const c = course()
   if (!c) return
-  if (c.step < c.of - 1) return startCourse(c.go, c.step + 1)
+  if (c.step < c.of - 1) return startCourse(c.book, c.step + 1)
+  const on = c.book && AFTER_BOOK[c.book]
+  if (on) return startCourse(on)
   openNewGame()
 }
 /** Makes the move that is asked for. */
@@ -1942,7 +1981,8 @@ button('course-show').onclick = () => {
   const c = course()
   if (c?.now !== 'yours') return
   if (go) return void playStone(go.parse(GO_COURSE[c.step].ok?.[0] ?? 'E5')!)
-  const turn = CHESS_COURSE[c.step].turns[game.ply / 2]
+  const { steps, step } = lessonHere()
+  const turn = steps[step].turns[game.ply / 2]
   const m = game.chess.moves({ verbose: true }).find(turn.ok)
   if (!m || viewed !== null) return
   perform(m.lan)
@@ -1951,7 +1991,7 @@ button('course-show').onclick = () => {
 for (const id of ['chess-lessons', 'go-lessons'])
   button(id).onclick = () => {
     dialog('new-game').close('lessons')
-    startCourse(id === 'go-lessons')
+    startCourse(id === 'go-lessons' ? null : 'first')
   }
 
 // ---- review ---------------------------------------------------------------------
@@ -2192,6 +2232,7 @@ function turnBoard() {
 }
 
 function perform(uci: string, animate = true) {
+  courseRule = null
   if (game.tick()) {
     // the flag fell just before the move
     table.arrange(game.chess, !game.ply)
@@ -2407,14 +2448,44 @@ function say(text: string | null) {
 function showTold() {
   const exercise = go ? go.settings.problem && !go.settings.problem.course : game.settings.training || game.settings.endgame || game.settings.puzzle
   const note = $('go-problem-note')
-  const text = !exercise ? '' : [$('advice').textContent, go && !note.hidden ? note.textContent : ''].filter(Boolean).join(' ').trim()
+  const text = ruling && $('advice').textContent === ruling ? ruling : !exercise ? '' : [$('advice').textContent, go && !note.hidden ? note.textContent : ''].filter(Boolean).join(' ').trim()
   $('told').textContent = text
   $('told').hidden = !text
+}
+/** What was last said of a move that is not allowed. */
+let ruling: string | null = null
+let rulingEnds = 0
+/** Says why a move is not allowed: over the board where the menu is closed, in the card during a lesson. */
+function rule(text: string) {
+  clearTimeout(rulingEnds)
+  if (course()) {
+    courseRule = text
+    showCourse()
+  } else {
+    ruling = text
+    say(text)
+  }
+  // it is about a move that was not made, so it does not stay
+  rulingEnds = window.setTimeout(() => {
+    if (courseRule === text) {
+      courseRule = null
+      showCourse()
+    }
+    if ($('advice').textContent === text) say(null)
+    ruling = null
+  }, 9000)
+}
+function refused(from: string, to: string | null) {
+  if (!prefs.rules || !started || posing || viewed !== null || !game.playersTurn) return
+  const text = to ? whyNot(game.chess, from, to) : whyStuck(game.chess, from)
+  if (text) rule(text)
 }
 function refreshMarks() {
   const { chess, last } = position()
   const check = chess.inCheck() && (viewed !== null || !game.result) ? chess.findPiece({ type: 'k', color: chess.turn() })[0] : null
-  table.mark({ last: prefs.lastMove && last ? [last.from, last.to] : undefined, check, arrow: arrowHere() })
+  const arrow = arrowHere()
+  const { arrows = [], squares } = lessonShows()
+  table.mark({ last: prefs.lastMove && last ? [last.from, last.to] : undefined, check, arrows: arrow ? [arrow] : arrows.map((a) => ({ from: a.slice(0, 2), to: a.slice(3) })), shown: squares })
 }
 /** the move a hint found, until another is made */
 let hinted: { game: Game; ply: number; uci: string } | null = null
@@ -2654,12 +2725,15 @@ function showMode() {
   $('white-side').hidden = $('level-side').hidden = !watch
   const ends = chosen('mode') === 'endgame'
   $('endgame-section').hidden = !ends
+  const lesson = chosen('mode') === 'lesson'
+  $('lesson-section').hidden = !lesson
   const opening = chosen('mode') === 'opening'
   $('opening-section').hidden = !opening
-  $('sides').hidden = watch || local || puzzle || opening || ends
-  $('level-section').hidden = local || puzzle || online || ends
+  $('sides').hidden = watch || local || puzzle || opening || ends || lesson
+  $('level-section').hidden = local || puzzle || online || ends || lesson
   $('puzzle-section').hidden = !puzzle
-  $('setup').hidden = $('clock-choice').hidden = puzzle || opening || ends
+  $('setup').hidden = $('clock-choice').hidden = puzzle || opening || ends || lesson
+  if (lesson) showLessons()
   if (opening) showOpenings()
   if (ends) showEndgames()
   puzzleLevel.value = String(prefs.puzzle)
@@ -2670,6 +2744,20 @@ function showMode() {
   level.elo = watch ? prefs.black : prefs.elo
   whiteLevel.elo = prefs.white
 }
+const lessonChoice = $<HTMLSelectElement>('lesson-choice')
+/** The lessons of the chosen book, those gone through ticked, and the next one chosen. */
+function showLessons() {
+  const book = chosen('book') as BookName
+  const steps = BOOKS[book].steps()
+  const learnt = steps.map((s) => prefs.learnt.includes(`${book}/${s.title}`))
+  lessonChoice.replaceChildren(...steps.map((s, i) => Object.assign(document.createElement('option'), { value: String(i), textContent: `${i + 1}. ${s.title}${learnt[i] ? ' ✓' : ''}` })))
+  const next = prefs[COURSE_PREF[book]]
+  lessonChoice.value = String(next < steps.length ? next : 0)
+  $('lesson-about').textContent = BOOKS[book].about
+  const count = learnt.filter(Boolean).length
+  $('lesson-done').textContent = count ? `${count === steps.length ? 'All' : count} of ${steps.length} done.` : ''
+}
+document.querySelectorAll<HTMLInputElement>('input[name="book"]').forEach((i) => (i.onchange = showLessons))
 // the openings to practise, under the side that plays them
 for (const [side, label] of [['w', 'With White'], ['b', 'With Black']]) {
   const group = Object.assign(document.createElement('optgroup'), { label })
@@ -2912,7 +3000,7 @@ function showSetup() {
   // a finished game is opened to look at, so there is nobody to choose
   dialog('new-game').classList.toggle('finished', !!setup?.result)
   const online = chosen('game') === 'go' ? chosen('go-who') === 'online' : chosen('mode') === 'online'
-  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? (chosen('go-who') === 'problem' ? 'Start problem' : chosen('go-who') === 'corner' ? 'Practise' : 'Start game') : chosen('mode') === 'puzzle' ? 'Start puzzle' : chosen('mode') === 'opening' ? 'Practise it' : setup?.result ? 'Open game' : 'Start game'
+  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? (chosen('go-who') === 'problem' ? 'Start problem' : chosen('go-who') === 'corner' ? 'Practise' : 'Start game') : chosen('mode') === 'puzzle' ? 'Start puzzle' : chosen('mode') === 'lesson' ? 'Start lesson' : chosen('mode') === 'opening' ? 'Practise it' : setup?.result ? 'Open game' : 'Start game'
 }
 setupText.oninput = showSetup
 button('setup-open').onclick = () => $('setup-file').click()
@@ -2926,7 +3014,7 @@ $<HTMLInputElement>('setup-file').onchange = async (e) => {
   showSetup()
 }
 dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
-  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || ['puzzle', 'online', 'opening'].includes(chosen('mode')) || chosen('game') === 'go') return
+  if ((e.submitter as HTMLButtonElement | null)?.value !== 'start' || setup || !setupText.value.trim() || ['puzzle', 'online', 'opening', 'lesson'].includes(chosen('mode')) || chosen('game') === 'go') return
   e.preventDefault()
   $<HTMLDetailsElement>('setup').open = true
   setupText.focus()
@@ -2941,7 +3029,7 @@ function openNewGame() {
   $<HTMLInputElement>('turning').checked = prefs.turning
   openingChoice.value = openingBy(prefs.opening).id
   endgameChoice.value = endgameBy(prefs.endgame).id
-  for (const [name, value] of [['mode', prefs.mode], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
+  for (const [name, value] of [['mode', prefs.mode], ['book', prefs.lessonBook], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   goText.value = ''
   $<HTMLDetailsElement>('go-file').open = false
@@ -3022,6 +3110,10 @@ dialog('new-game').addEventListener('close', () => {
     Object.assign(prefs, { mode: 'puzzle', puzzle: Number(puzzleLevel.value) })
     savePrefs()
     return void startPuzzle()
+  }
+  if (chosen('mode') === 'lesson') {
+    prefs.mode = 'lesson'
+    return startCourse(chosen('book') as BookName, Number(lessonChoice.value))
   }
   if (chosen('mode') === 'opening') {
     Object.assign(prefs, { mode: 'opening', opening: openingChoice.value, elo: level.elo })
@@ -3270,6 +3362,33 @@ button('settings-open').onclick = () => {
   openPanel(false)
   dialog('settings').showModal()
 }
+// The rules, with what they say of the position on the board
+button('rules-open').onclick = () => {
+  openPanel(false)
+  showRules()
+  dialog('rules').showModal()
+}
+function showRules() {
+  const { chess } = position()
+  $('rules-now').replaceChildren(
+    ...factsOf(chess, game.history.slice(0, shown())).map((f) => {
+      const p = document.createElement('p')
+      p.classList.toggle('urgent', !!f.urgent)
+      p.append(Object.assign(document.createElement('strong'), { textContent: `${f.title}.` }), ` ${f.text}`)
+      return p
+    }),
+  )
+  const man = MOVES[chosen('man') as keyof typeof MOVES]
+  $('rules-man').textContent = `${man.how} ${man.more}`
+  $('rules-worth').textContent = `${man.worth}.`
+}
+document.querySelectorAll<HTMLInputElement>('input[name="man"]').forEach((i) => (i.onchange = showRules))
+const explainRules = $<HTMLInputElement>('explain-rules')
+explainRules.checked = prefs.rules
+explainRules.onchange = () => {
+  prefs.rules = explainRules.checked
+  savePrefs()
+}
 // Settings in four parts, one on show at a time; the arrow keys go from one to the next
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('#settings-tabs button')]
 function showTab(tab: HTMLButtonElement) {
@@ -3311,7 +3430,7 @@ $('typed').addEventListener('submit', (e) => {
   const m = all.find((x) => x.san.replace(/[+#]/g, '') === text.replace(/[+#]/g, '')) ?? all.find((x) => x.lan === text.toLowerCase()) ?? all.find((x) => plain(x.san) === plain(text))
   input.classList.toggle('wrong', !m)
   input.setAttribute('aria-invalid', String(!m))
-  if (!m) return say(`${text} is not a legal move here.`)
+  if (!m) return rule((prefs.rules && whyNotTyped(game.chess, text)) || `${text} is not a legal move here.`)
   input.value = ''
   perform(m.lan)
   void reply()
@@ -4523,7 +4642,7 @@ async function open() {
     if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'))
     else table = await Table.open(
       $<HTMLCanvasElement>('scene'),
-      { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged) },
+      { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged), refused },
       design(),
       timbers(),
       boardLook(),

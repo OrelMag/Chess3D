@@ -36,8 +36,8 @@ export interface Settings {
   training?: TrainingSettings
   /** an endgame being practised (`endgames.ts`) against Stockfish, from `start` */
   endgame?: EndgameSettings
-  /** a step of the first lessons (`course.ts`) */
-  course?: { step: number }
+  /** a step of the lessons (`course.ts`), of the first ones when no book is named */
+  course?: { step: number; book?: string }
   /** a friend plays the other side from their own browser; `player` is the side played here */
   online?: { id: string }
   /** the game's place in the library, once it has one */

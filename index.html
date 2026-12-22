@@ -161,6 +161,7 @@
         </div>
         <div class="tools">
           <button id="library-open">Games</button>
+          <button id="rules-open" class="chess">Rules</button>
           <button id="settings-open">Settings</button>
         </div>
         <details id="more">
@@ -319,10 +320,23 @@
           <label><input type="radio" name="mode" value="local" /><span>Two players</span></label>
           <label><input type="radio" name="mode" value="online" /><span>Online</span></label>
           <label><input type="radio" name="mode" value="watch" /><span>Watch AI</span></label>
+          <label><input type="radio" name="mode" value="lesson" /><span>Lessons</span></label>
           <label><input type="radio" name="mode" value="puzzle" /><span>Puzzles</span></label>
           <label><input type="radio" name="mode" value="opening" /><span>Openings</span></label>
           <label><input type="radio" name="mode" value="endgame" /><span>Endgames</span></label>
         </fieldset>
+        <section id="lesson-section" hidden>
+          <fieldset id="books" aria-label="Lessons">
+            <label><input type="radio" name="book" value="first" checked /><span>First lessons</span></label>
+            <label><input type="radio" name="book" value="tactics" /><span>Tactics</span></label>
+            <label><input type="radio" name="book" value="strategy" /><span>Strategy</span></label>
+          </fieldset>
+          <p id="lesson-about"></p>
+          <label class="pick" for="lesson-choice">Lesson
+            <select id="lesson-choice"></select>
+          </label>
+          <p class="note">Each shows an idea on the board and asks for the move. <span id="lesson-done"></span></p>
+        </section>
         <section id="opening-section" hidden>
           <label class="pick" for="opening-choice">Opening
             <select id="opening-choice" aria-describedby="opening-line opening-idea"></select>
@@ -454,6 +468,39 @@
         <button value="r">Rook</button>
         <button value="b">Bishop</button>
         <button value="n">Knight</button>
+      </form>
+    </dialog>
+
+    <dialog id="rules" aria-labelledby="rules-title">
+      <form method="dialog">
+        <h1 id="rules-title">Rules</h1>
+        <section>
+          <h2>On the board now</h2>
+          <div id="rules-now"></div>
+        </section>
+        <section>
+          <h2 id="rules-men">How each man moves</h2>
+          <fieldset aria-labelledby="rules-men">
+            <label><input type="radio" name="man" value="p" checked /><span>Pawn</span></label>
+            <label><input type="radio" name="man" value="n" /><span>Knight</span></label>
+            <label><input type="radio" name="man" value="b" /><span>Bishop</span></label>
+            <label><input type="radio" name="man" value="r" /><span>Rook</span></label>
+            <label><input type="radio" name="man" value="q" /><span>Queen</span></label>
+            <label><input type="radio" name="man" value="k" /><span>King</span></label>
+          </fieldset>
+          <p role="status"><span id="rules-man"></span> <span id="rules-worth"></span></p>
+        </section>
+        <section id="rules-topics">
+          <details name="rule"><summary>Check and checkmate</summary><p>A king that is attacked is in check, and the next move has to end it: the king steps away, something is put in between, or the attacker is taken. If none of these can be done, it is checkmate and the game is over. No move may leave your own king attacked.</p></details>
+          <details name="rule"><summary>Draws</summary><p>Stalemate: the side to move has no move and is not in check. Too few men left to mate with. The same position three times, with the same side to move. Fifty moves by each side without a pawn moving or anything taken. Or the players agree on it. This site ends the game by itself in the first four cases.</p></details>
+          <details name="rule"><summary>Castling</summary><p>The king goes two squares towards a rook, and the rook lands on his other side. Neither may have moved before, nothing may stand between them, and the king may not be in check, cross an attacked square or end on one. The rook may be attacked. Move the king to castle.</p></details>
+          <details name="rule"><summary>In passing (en passant)</summary><p>When a pawn goes two squares and lands beside one of yours, your pawn may take it as if it had gone only one: it moves diagonally to the square that was passed over. Only at once, on the very next move.</p></details>
+          <details name="rule"><summary>Promotion</summary><p>A pawn that reaches the last rank becomes a queen, rook, bishop or knight in the same move, whichever you choose, whatever is still on the board. You can have two queens, or more.</p></details>
+          <details name="rule"><summary>The clock</summary><p>In a timed game your clock runs while it is your move. 3+2 means three minutes for the whole game and two seconds more for every move. Whoever runs out of time loses, unless the other side has too few men to give mate: then it is a draw.</p></details>
+        </section>
+        <label class="check"><input id="explain-rules" type="checkbox" checked /><span>Say why, when a move is not allowed</span></label>
+        <p class="note">Learn by playing with New game › Lessons, or read <a href="./chess.html" target="_blank" rel="noopener">How to play</a>, with diagrams.</p>
+        <div class="actions"><button class="primary">Done</button></div>
       </form>
     </dialog>
 

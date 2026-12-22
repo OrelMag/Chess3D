@@ -287,9 +287,12 @@ export interface Marks {
   selected?: string | null
   targets?: { square: string; capture: boolean }[]
   check?: string | null
-  /** a move to point out, from its square to where it goes */
-  arrow?: { from: string; to: string } | null
+  /** moves to point out, from their squares to where they go; no more than `ARROWS` are drawn */
+  arrows?: { from: string; to: string }[]
+  /** squares to point out, in the arrows' blue */
+  shown?: string[]
 }
+const ARROWS = 4
 
 const PLACE_VERTEX = (shader: string) =>
   shader
@@ -310,8 +313,8 @@ export class Board {
   private ink = { value: new Vector4(0.2, 0.33, 0.12, 0.8) }
   private marks = new Uint8Array(8 * 8 * 4)
   private marksTexture = new DataTexture(this.marks, 8, 8)
-  /** where the arrow begins and ends, in squares from a1's corner; it is not drawn while both are the same */
-  private arrow = { value: new Vector4() }
+  /** where each arrow begins and ends, in squares from a1's corner; none is drawn while both are the same */
+  private arrows = { value: Array.from({ length: ARROWS }, () => new Vector4()) }
   /** half the width and depth of what stands on the table, for the shade it casts around itself */
   private footprint = { value: new Vector2(BOARD / 2, BOARD / 2) }
   /** another board, the go board, stands on the table in place of this one */
@@ -345,13 +348,13 @@ export class Board {
         plainOn: this.plain.on,
         boardDepth: thickness,
         markInk: this.ink,
-        arrow: this.arrow,
+        arrows: this.arrows,
       })
       s.vertexShader = PLACE_VERTEX(s.vertexShader)
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, plainOn, boardDepth;\nuniform vec3 plainColour;\nuniform vec4 markInk, arrow;\n' + occlusionGLSL,
+          `#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, plainOn, boardDepth;\nuniform vec3 plainColour;\nuniform vec4 markInk, arrows[${ARROWS}];\n` + occlusionGLSL,
         )
         .replace(
           '#include <map_fragment>',
@@ -367,7 +370,10 @@ export class Board {
             float frame = smoothstep(0.415 - w, 0.415 + w, edge) * (1.0 - smoothstep(0.475 - w, 0.475 + w, edge));
             float pale = smoothstep(0.15, 0.45, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.95, 0.74, 0.26), vec3(0.2, 0.075, 0.008), pale), m.r * frame * mix(0.7, 0.85, pale));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.62, 0.12), m.g * 0.6);
+            // half of this mark's strength is a square pointed out, all of it the man that is picked up
+            float told = m.g > 0.25 && m.g < 0.75 ? smoothstep(0.39 - w, 0.39 + w, edge) * (1.0 - smoothstep(0.475 - w, 0.475 + w, edge)) : 0.0;
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.2, 0.5, 0.85), vec3(0.03, 0.2, 0.42), pale), told * 0.9);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.62, 0.12), step(0.75, m.g) * 0.6);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.05, 0.02), m.a * 0.9 * (1.0 - smoothstep(0.34, 0.74, d)));
             float spot = m.b > 0.75 ? 1.0 - smoothstep(0.13 - w, 0.13 + w, d) : 0.0;
             float ring = m.b > 0.25 && m.b < 0.75 ? smoothstep(0.43 - w, 0.43 + w, d) * step(edge, 0.485) : 0.0;
@@ -375,10 +381,11 @@ export class Board {
             diffuseColor.rgb = mix(diffuseColor.rgb, markInk.rgb, t * markInk.a);
             glow = markInk.rgb * 0.26 * t;
             // an arrow lies on the board, so the men stand on it and their shadows cross it
-            vec2 run = arrow.zw - arrow.xy;
-            float len = length(run);
-            if (len > 0.5) {
-              vec2 dir = run / len, rel = at - arrow.xy;
+            for (int i = 0; i < ${ARROWS}; i++) {
+              vec2 run = arrows[i].zw - arrows[i].xy;
+              float len = length(run);
+              if (len < 0.5) continue;
+              vec2 dir = run / len, rel = at - arrows[i].xy;
               float along = dot(rel, dir), off = abs(dot(rel, vec2(-dir.y, dir.x)));
               // the head is a triangle whose point ends in the middle of the square
               float tip = len + 0.12, neck = tip - 0.5;
@@ -544,14 +551,19 @@ export class Board {
     const a = this.marks.fill(0)
     const at = (s: string) => ((Number(s[1]) - 1) * 8 + s.charCodeAt(0) - 97) * 4
     for (const s of m.last ?? []) a[at(s)] = 255
+    for (const s of m.shown ?? []) a[at(s) + 1] = 128
     if (m.selected) a[at(m.selected) + 1] = 255
     for (const t of m.targets ?? []) a[at(t.square) + 2] = t.capture ? 128 : 255
     if (m.check) a[at(m.check) + 3] = 255
     const middle = (s: string) => [s.charCodeAt(0) - 96.5, Number(s[1]) - 0.5]
-    const was = this.arrow.value.clone()
-    if (m.arrow) this.arrow.value.fromArray([...middle(m.arrow.from), ...middle(m.arrow.to)])
-    else this.arrow.value.set(0, 0, 0, 0)
-    if (a.every((v, i) => v === before[i])) return !was.equals(this.arrow.value)
+    let turned = false
+    for (const [i, v] of this.arrows.value.entries()) {
+      const arrow = m.arrows?.[i]
+      const now = new Vector4().fromArray(arrow ? [...middle(arrow.from), ...middle(arrow.to)] : [0, 0, 0, 0])
+      turned ||= !now.equals(v)
+      v.copy(now)
+    }
+    if (a.every((v, i) => v === before[i])) return turned
     return (this.marksTexture.needsUpdate = true)
   }
 }
