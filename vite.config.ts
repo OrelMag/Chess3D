@@ -71,6 +71,8 @@ function smallMemory(): Plugin {
 }
 
 export default defineConfig({
+  // the publishing server is slow at times, and a few tests go through hundreds of games there
+  test: { testTimeout: 30_000 },
   base: './', // works at any path, so the repository can have any name
   // gpu-test.html: the go network alone on the graphics card, to find what runs an iPhone out of memory
   build: { target: 'es2022', chunkSizeWarningLimit: 1200, rollupOptions: { input: { main: 'index.html', gpu: 'gpu-test.html' } } },
