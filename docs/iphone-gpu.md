@@ -145,6 +145,17 @@ No run of the tests had come from chess. In Chrome, on that path, the chess page
 
 **The seventh series**, `#site-test&batch` since then, tells whether that is it. Each of its eight runs begins with the site's chess scene for 6 s and goes by way of `hop.html` to the live board for 60 s: in turn as that game did (0.2 s, the network at once) and with time between (4 s, and 5 s before the network). If only the first kind dies, the wait is the cure. If both die, what the chess page leaves behind is not gone in 4 s, or it is something else. If neither dies, the game differs from the test in some other way.
 
+| Way | Runs, in the order they came (1 to 8) |
+| --- | --- |
+| at once | 1 died at 14.7 s, 5 at 17.3, 7 at 17.4; 3 lived |
+| with time between | 2 died at 22.9 s, 4 at 23.6, 6 at 21.6; 8 lived |
+
+**The wait is not the cure** (Brave, 22 December). Six runs of eight died, after 54 to 76 positions. The network started some 5 s later in the second kind and the deaths came as much later: the clock runs from the network's start, some 14 to 18 s, as in the first series. It is the first test that makes the live board die, so a cure can now be tried.
+
+But two things were new since that board had lived ten minutes twice: the chess scene before it, and its own code, `live.ts` on the site's `Stage` in place of the test's small renderer. In the fifth and sixth series light boards came straight after the site's whole scene and lived, which speaks against the first.
+
+**The eighth series**, `#site-test&batch` since then, takes each alone, sixteen runs of 40 s: the board of a game and the first light board, brought back as it was (`src/scene/first.ts`, `&first`), each from chess and without it, four times.
+
 *Results: not yet run on the phone.*
 
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.

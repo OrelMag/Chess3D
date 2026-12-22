@@ -35,7 +35,7 @@ import { firstThought, PRO } from './engine/kata'
 import type { GoPlayer } from './engine/goai'
 import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
-import { batch, batchLength, batchMinutes, batchOver, CHESS_SECONDS, chessShown, endBatch, keepBatch, nextRun, onCard, runSeconds, summary, testFlags, turns } from './testbatch'
+import { batch, batchLength, batchMinutes, batchOver, CHESS_SECONDS, chessFirst, chessShown, endBatch, keepBatch, nextRun, onCard, runSeconds, summary, testFlags, turns } from './testbatch'
 import type { Drawn } from './scene/light'
 import { Pack } from './scene/pack'
 import type { Stones, Table } from './scene/table'
@@ -201,7 +201,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   setInterval(show, 300)
   const state = box.querySelector('span')!
   const button = box.querySelector('button')!
-  const chess = !!batch && !batch.chess && !batchOver
+  const chess = chessFirst()
   if (o.table && !chess) {
     if (/&nohold\b/.test(flags)) o.table.stage.yields.hold = false
     if (/&nothrift\b/.test(flags)) o.table.stage.yields.thrift = false
@@ -343,9 +343,9 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     keep(r)
     // drawing before the network starts, as a board would be
     let drawing: Drawn | null = null
-    if (/&(spin|light|real)\b/.test(flags)) {
+    if (/&(spin|light|real|first)\b/.test(flags)) {
       const { LightBoard, RealBoard, spin } = await import('./scene/light')
-      drawing = /&real\b/.test(flags) ? await RealBoard.open('blue') : /&light\b/.test(flags) ? new LightBoard() : spin()
+      drawing = /&first\b/.test(flags) ? await (await import('./scene/first')).FirstBoard.open() : /&real\b/.test(flags) ? await RealBoard.open('blue') : /&light\b/.test(flags) ? new LightBoard() : spin()
       r.frames = 0
       keep(r)
     }

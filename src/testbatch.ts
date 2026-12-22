@@ -6,18 +6,21 @@
  */
 import { chooseGraphics } from './engine/graphics'
 
-const KEY = 'staunton.siteTestSeventh'
+const KEY = 'staunton.siteTestEighth'
 /**
- * The seventh series: the live board lived ten minutes twice, and the first real game with it died at its start, begun
- * from chess, which no run had done. Each run here begins with the site's whole chess scene for a few seconds and goes
- * by way of `hop.html` to the live board: as that game did, the network started at once, or as games do since, with
- * time for the scene's memory to go and for the board to be drawn first. The chess part is not counted.
+ * The eighth series. From chess the live board died in six runs of eight, with time between or without, some 15 s after
+ * the network started; but both the way there and the board's own code were new since it had lived. So each is taken
+ * alone: the board of a game (`live.ts`) and the one that lived (`scene/first.ts`), each with the chess scene before it
+ * and without. Every death so far came within 25 s, so a run is short. A `hop` of 0 means no chess scene.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
-const REAL = '&capture&nonudge&noscene&real&game'
-const THEN: Kind = [REAL, 'From chess, at once', 60, 200]
-const SINCE: Kind = [`${REAL}&calm`, 'From chess, with time between', 60, 4000]
-const ORDER = [THEN, SINCE, THEN, SINCE, THEN, SINCE, THEN, SINCE]
+const NOW = '&capture&nonudge&noscene&real&game'
+const FIRST = '&capture&nonudge&noscene&first&game'
+const A: Kind = [NOW, 'Board of the game, from chess', 40, 200]
+const B: Kind = [FIRST, 'First light board, from chess', 40, 200]
+const C: Kind = [NOW, 'Board of the game, no chess', 40, 0]
+const D: Kind = [FIRST, 'First light board, no chess', 40, 0]
+const ORDER = [A, B, C, D, B, D, A, C, D, C, B, A, C, A, D, B]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */
@@ -54,7 +57,7 @@ const seconds = (k: Kind) => BRIEF || k[2]
 export const batch: Batch | null = /^#site-test.*&batch\b/.test(location.hash) ? ((read(KEY) as Batch | null) ?? { at: 0, running: false, results: [] }) : null
 export const batchLength = ORDER.length
 /** how long the series takes, the pages' loading included */
-export const batchMinutes = Math.ceil(ORDER.reduce((n, k) => n + seconds(k) + k[3] / 1000 + CHESS_SECONDS + 6, 0) / 60)
+export const batchMinutes = Math.ceil(ORDER.reduce((n, k) => n + seconds(k) + (k[3] ? CHESS_SECONDS + 4 : 2), 0) / 60)
 /** how long this run goes on after its page loads */
 export const runSeconds = () => (batch && ORDER[batch.at] ? seconds(ORDER[batch.at]) : Infinity)
 
@@ -91,6 +94,8 @@ export const nextRun = () => {
   }
   leave(200)
 }
+/** Whether this page is the chess scene that comes before a run. */
+export const chessFirst = () => !!batch && !batchOver && !batch.chess && ORDER[batch.at][3] > 0
 /** From the chess scene to the run itself, as a game goes. */
 export const chessShown = () => {
   batch!.chess = true
@@ -103,5 +108,5 @@ const leave = (wait: number) => {
   else location.reload()
 }
 /** the flags of the test this page runs: those of the address, or of the series' next run */
-export const testFlags = batch ? `#site-test${batchOver || !batch.chess ? '' : ORDER[batch.at][0]}` : location.hash
+export const testFlags = batch ? `#site-test${batchOver || (!batch.chess && ORDER[batch.at][3]) ? '' : ORDER[batch.at][0]}` : location.hash
 export const summary = () => (batch?.results ?? []).map((l, i) => `${i + 1}. ${ORDER[i][1]}: ${l}`).join('\n')

@@ -42,13 +42,12 @@ export interface Drawn {
   show(go: Go): void
 }
 
-/** Draws at every frame the browser gives. */
-function every(draw: (ms: number) => void) {
+/** Draws at every frame the browser gives; a frame `draw` left out, by saying false, is not counted. */
+export function every(draw: (ms: number) => void | false) {
   const count = { frames: 0 }
   const frame = (ms: number) => {
     requestAnimationFrame(frame)
-    draw(ms)
-    count.frames++
+    if (draw(ms) !== false) count.frames++
   }
   requestAnimationFrame(frame)
   return count
