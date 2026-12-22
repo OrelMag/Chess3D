@@ -36,6 +36,7 @@ const $ = (id: string) => document.getElementById(id)!
 const choice = (name: string) => (document.querySelector(`input[name=${name}]:checked`) as HTMLInputElement).value
 const log = (s: string) => ($('log').textContent = `${new Date().toLocaleTimeString()}  ${s}\n` + $('log').textContent)
 const keep = (r: Run) => {
+  if (/^#lab\b/.test(location.hash)) navigator.sendBeacon('report', JSON.stringify(r))
   try {
     localStorage.setItem(KEY, JSON.stringify(r))
   } catch {
@@ -189,5 +190,7 @@ async function run() {
   }
 }
 
+// `#lab`: begins by itself and tells the server how it goes, for a machine with nobody at it (`tools/webkit`)
+if (/^#lab\b/.test(location.hash)) void run()
 $('go').addEventListener('click', () => void run())
 $('stop').addEventListener('click', () => (stopped = true))

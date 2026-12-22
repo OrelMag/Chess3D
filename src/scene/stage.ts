@@ -483,6 +483,8 @@ export class Stage {
     for (const t of hidden) t.dispose()
   }
 
+  /** for the site's test: whether the stage steps aside for the go network at all (`hold`, `thrift`) */
+  readonly yields = { hold: true, thrift: true }
   /** set while the still picture is not refined: see `hold` */
   private held = false
   /** the card's memory is to be let go at the next frame held, once a hold */
@@ -498,7 +500,7 @@ export class Stage {
    * meanwhile, as when the player turns the board, takes them back for the rest of the hold.
    */
   hold(on: boolean) {
-    if (on === this.held) return
+    if (on === this.held || !this.yields.hold) return
     this.held = on
     this.stowing = on
     if (!on) this.unstow()
@@ -538,6 +540,7 @@ export class Stage {
    * of that at 1. The picture is a little softer meanwhile.
    */
   thrift(on: boolean) {
+    if (!this.yields.thrift) return
     const cap = on ? 1 : Infinity
     if (cap === this.cap) return
     this.cap = cap

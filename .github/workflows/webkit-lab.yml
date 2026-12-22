@@ -1,0 +1,39 @@
+# Memory of Safari's own processes while the go network reads on the card beside the site (tools/webkit/lab.mjs).
+name: WebKit lab
+on:
+  push:
+    branches: [iphone-gpu-cure]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: webkit-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lab:
+    strategy:
+      fail-fast: false
+      matrix:
+        where: [sim, mac]
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - if: matrix.where == 'sim'
+        run: |
+          xcrun simctl list runtimes
+          id=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b | tail -2
+      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 60 lab-out
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lab-${{ matrix.where }}
+          path: lab-out

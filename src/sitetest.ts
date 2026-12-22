@@ -122,7 +122,7 @@ const describe = (r: Run) =>
   (r.fetched !== undefined ? `; fetched during the run: ${r.fetched || 'nothing'}` : '') +
   (r.maiaAsked ? `; Maia asked for (and refused) by ${r.maiaAsked}` : '')
 
-export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void; maia: () => string }) {
+export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: Stones; chooseGraphics: (on: boolean) => void; maia: () => string }) {
   const bare = /(^#|&)bare\b/.test(location.hash)
   const lost = bare || /(^#|&)lost\b/.test(location.hash)
   const lateMatch = /(?:^#|&)late(?:=(\d+))?\b/.exec(location.hash)
@@ -177,8 +177,12 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
   setInterval(show, 300)
   const state = box.querySelector('span')!
   const button = box.querySelector('button')!
-  o.table.playGo(19, o.stones)
-  o.table.stage.disturb()
+  if (o.table) {
+    if (/&nohold\b/.test(location.hash)) o.table.stage.yields.hold = false
+    if (/&nothrift\b/.test(location.hash)) o.table.stage.yields.thrift = false
+    o.table.playGo(19, o.stones)
+    o.table.stage.disturb()
+  }
   button.onclick = () => {
     o.chooseGraphics(true)
     try {
@@ -196,7 +200,10 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
     }
     location.reload()
   }
-  if (run) void begin()
+  // `&lab`: begins by itself and tells the server how it goes, for a machine with nobody at it (`tools/webkit`)
+  const lab = /&lab\b/.test(location.hash)
+  if (lab) o.chooseGraphics(true)
+  if (run || lab) void begin()
   async function begin() {
     // the box stays on top all through the run, so that nothing else is pressed
     button.remove()
@@ -208,22 +215,23 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
       }
     // a held stage does not average, and it holds once the network starts: this waits before that, two minutes at most
     if (settle)
-      while (!o.table.stage.settled && performance.now() < 120_000) {
+      while (o.table && !o.table.stage.settled && performance.now() < 120_000) {
         state.textContent = `The network starts once the picture has settled (${Math.round(performance.now() / 1000)} s)…`
         await new Promise((done) => setTimeout(done, 250))
       }
-    if (lost) {
+    if (lost && o.table) {
       // after a moment, so that the go board has been drawn and its pictures made, as in a game
       await new Promise((done) => setTimeout(done, 1500))
       o.table.stage.renderer.forceContextLoss()
       if (bare) empty(o.table)
     }
-    const r: Run = { lost, bare, late, settle, slow, game, nudge, capture, collect, startedAt: performance.now() / 1000, settledAtStart: o.table.stage.settled, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
+    const r: Run = { lost, bare, late, settle, slow, game, nudge, capture, collect, startedAt: performance.now() / 1000, settledAtStart: o.table?.stage.settled, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
     let g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
     const ticking = setInterval(() => {
       r.beat = Date.now()
       keep(r)
+      if (lab) navigator.sendBeacon('report', JSON.stringify(r))
     }, 250)
     addEventListener('pagehide', () => {
       if (r.done) return
@@ -245,7 +253,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         }
         r.at = Date.now()
         r.gpu = o.goPlayer.gpu
-        if (o.table.stage.firstStowed !== undefined) r.firstStowed = o.table.stage.firstStowed / 1000
+        if (o.table?.stage.firstStowed !== undefined) r.firstStowed = o.table.stage.firstStowed / 1000
         r.captured = o.goPlayer.captured
         r.starts = o.goPlayer.starts
         r.most = o.goPlayer.mostAsked
@@ -272,7 +280,7 @@ export function siteTest(o: { table: Table; goPlayer: GoPlayer; stones: Stones; 
         if (!g.play(move) || g.moves.length > 400 || (g.moves.at(-1) === 'pass' && g.moves.at(-2) === 'pass')) g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
         if (slow) await new Promise((done) => setTimeout(done, 300))
         // the stage is let go 0.4 s after the last look of a reading, and drawn again from scratch
-        if (game && r.looks % 100 === 0) {
+        if (game && o.table && r.looks % 100 === 0) {
           o.table.stage.disturb()
           await new Promise((done) => setTimeout(done, 3000))
         }

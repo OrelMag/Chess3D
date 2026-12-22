@@ -321,7 +321,7 @@ const doing = (what: string) => {
 }
 /** On an iPhone or iPad the scene stops drawing and lets go of the card while the network starts or reads there. */
 function spareCard() {
-  if (!appleMobile()) return
+  if (!appleMobile() || !table) return
   clearTimeout(unhold)
   clearTimeout(settling)
   if ((goPlayer.state === 'loading' && graphics === true) || (looking && goPlayer.gpu)) {
@@ -341,6 +341,7 @@ goPlayer.onlook = (on) => {
   spareCard()
 }
 goPlayer.onchange = () => {
+  if (!table) return
   // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
   // network is started there or runs there
   table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
@@ -3105,6 +3106,11 @@ setInterval(() => {
 // ---- curtain up -----------------------------------------------------------------
 async function open() {
   const loading = $('loading')
+  // the test's `&noscene`: the page without a graphics context, which `&lost` only gives up once it was made
+  if (/^#site-test.*&noscene\b/.test(location.hash)) {
+    loading.classList.add('gone')
+    return void import('./sitetest').then((t) => t.siteTest({ table: null, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
+  }
   try {
     table = await Table.open(
       $<HTMLCanvasElement>('scene'),
