@@ -4,15 +4,22 @@
  * that run as a crash and goes on with the next; should Safari give up and show an error instead, opening the link
  * again goes on too. Read by `main.ts` before the scene is made, as some runs do without it. No DOM but the storage.
  */
-const KEY = 'staunton.siteTestTurns'
-const BASE = '&capture&nonudge'
-/** the fourth series: the 3D scene taken down and set up again at every turn, as in a game, against as it was before */
-const CYCLE: [string, string] = ['&cycle', '3D board rebuilt at every turn']
-const BEFORE: [string, string] = ['&game', '3D board as before']
-const ORDER = [CYCLE, BEFORE, CYCLE, BEFORE, CYCLE]
+import { chooseGraphics } from './engine/graphics'
+
+const KEY = 'staunton.siteTestFifth'
+/**
+ * The fifth series asks what a 3D board beside the network would need. A: the network on the card, and the least WebGL
+ * there can be. B: the network on the card, and a light go board, both drawn at every frame (`scene/light.ts`). C: the
+ * site's own scene with the network on the processor, as iPhones have it unless the player chooses the card. Each comes
+ * first, second and third in turn, as the first runs after the page is opened died more often in the third series.
+ */
+const A: [string, string] = ['&capture&nonudge&noscene&spin', 'A, a triangle in WebGL']
+const B: [string, string] = ['&capture&nonudge&noscene&light', 'B, a light 3D board']
+const C: [string, string] = ['&cpu&game', 'C, the full scene, network on the processor']
+const ORDER = [A, B, C, B, C, A, C, A, B, A, B, C, B, C, A]
 /** the turns a run took, for its line in the result */
-export const turns = (r: { cycles?: number; goingMs?: number; comingMs?: number; scene?: string } | null) =>
-  `${r?.cycles ? `${r.cycles} turns, ` : ''}${r?.goingMs ? `gone in ${r.goingMs} ms, ` : ''}${r?.comingMs ? `back in ${r.comingMs} ms, ` : ''}`
+export const turns = (r: { cycles?: number; goingMs?: number; comingMs?: number; scene?: string; frames?: number } | null) =>
+  `${r?.frames !== undefined ? `${r.frames} frames drawn, ` : ''}${r?.cycles ? `${r.cycles} turns, ` : ''}${r?.goingMs ? `gone in ${r.goingMs} ms, ` : ''}${r?.comingMs ? `back in ${r.comingMs} ms, ` : ''}`
 
 export interface Batch {
   at: number
@@ -41,18 +48,34 @@ export const BATCH_SECONDS = Number(/&batch=(\d+)/.exec(location.hash)?.[1] ?? 1
 export const batch: Batch | null = /^#site-test.*&batch\b/.test(location.hash) ? ((read(KEY) as Batch | null) ?? { at: 0, running: false, results: [] }) : null
 export const batchLength = ORDER.length
 
+const cpu = (at: number) => ORDER[at]?.[0].includes('&cpu')
+/** said only where it is not what the run asked for */
+export const onCard = (gpu: boolean | undefined, at: number) => (!!gpu === !cpu(at) ? '' : gpu ? ', ON the card' : ', NOT on the card')
+
 /** what a run that never said it had finished had come to, from the count it kept at every look */
 if (batch?.running) {
-  const died = read('staunton.siteTest') as { looks?: number; sinceLoad?: number; gpu?: boolean; events?: string[]; at?: number; beat?: number; cycles?: number; goingMs?: number; comingMs?: number; scene?: string } | null
-  const beat = died?.beat && died.at ? `, the page alive ${((died.beat - died.at) / 1000).toFixed(1)} s after the last` : ''
+  const died = read('staunton.siteTest') as { looks?: number; startedAt?: number; began?: number; gpu?: boolean; events?: string[]; beat?: number; cycles?: number; goingMs?: number; comingMs?: number; scene?: string; frames?: number } | null
+  // by the clock that ticks every quarter second: a page may die before its first look, or long after its last
+  const age = died?.began ? `${((Math.max(died.beat ?? 0, died.began) - died.began) / 1000 + (died.startedAt ?? 0)).toFixed(1)} s after loading` : 'as the page loaded'
   batch.results.push(
-    `CRASHED after ${died?.looks ?? '?'} positions, ${((died?.sinceLoad ?? 0) / 1000).toFixed(1)} s after loading, ${turns(died)}${died?.scene ? `the scene ${died.scene}` : ''}${beat}${died?.gpu ? '' : ', NOT on the card'}${died?.events?.length ? ` [${died.events.join('; ')}]` : ''}`,
+    `CRASHED after ${died?.looks ?? '?'} positions, ${age}, ${turns(died)}${died?.scene ? `the scene ${died.scene}, ` : ''}`.replace(/, $/, '') +
+      `${died?.looks ? onCard(died.gpu, batch.at) : ''}${died?.events?.length ? ` [${died.events.join('; ')}]` : ''}`,
   )
   batch.at++
   batch.running = false
   keepBatch(batch)
 }
 export const batchOver = !!batch && batch.at >= ORDER.length
+// before the page asks whether it may use the card (`main.ts`), so that a run on the processor is as a visitor has it
+if (batch?.begun && !batchOver) chooseGraphics(!cpu(batch.at))
+/**
+ * The page of the next run, in a process of its own: by way of `hop.html`, as from the photographs to the game, for a
+ * reload keeps the process and with it what the run before left in memory. Only an isolated page changes process so.
+ */
+export const nextRun = () => {
+  if (crossOriginIsolated) location.replace(`hop.html${location.search}${location.hash}`)
+  else location.reload()
+}
 /** the flags of the test this page runs: those of the address, or of the series' next run */
-export const testFlags = batch ? `#site-test${batchOver ? '' : BASE + ORDER[batch.at][0]}` : location.hash
+export const testFlags = batch ? `#site-test${batchOver ? '' : ORDER[batch.at][0]}` : location.hash
 export const summary = () => (batch?.results ?? []).map((l, i) => `${i + 1}. ${ORDER[i][1]}: ${l}`).join('\n')

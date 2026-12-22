@@ -22,6 +22,9 @@
  * network's steps on the card captured at the first look and replayed after (`Captured` in `kata.worker.ts`), so that
  * no bind groups are made after it.
  *
+ * `&cpu` keeps the network on the processor, as an iPhone has it unless the player chooses the card. With `&noscene`,
+ * `&spin` draws a triangle in WebGL beside the network and `&light` a light go board (`scene/light.ts`), at every frame.
+ *
  * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
  * (`staunton.siteTest`). Start turns the card on and loads the page again, so that the network is started once in it,
  * as a second start had Safari reload the page. The saved go game is not restored meanwhile (`main.ts`), so the test's
@@ -31,7 +34,8 @@ import { firstThought, PRO } from './engine/kata'
 import type { GoPlayer } from './engine/goai'
 import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
-import { batch, BATCH_SECONDS, batchLength, batchOver, endBatch, keepBatch, summary, testFlags, turns } from './testbatch'
+import { batch, BATCH_SECONDS, batchLength, batchOver, endBatch, keepBatch, nextRun, onCard, summary, testFlags, turns } from './testbatch'
+import type { Drawn } from './scene/light'
 import { Pack } from './scene/pack'
 import type { Stones, Table } from './scene/table'
 import { Texture, type Material, type Object3D } from 'three'
@@ -61,6 +65,8 @@ interface Run {
   captured?: boolean
   /** `&cycle` and `&game`: turns taken, where the 3D scene is, and the longest it took to go and to come back */
   cycles?: number
+  /** the frames drawn by `&spin` or `&light` */
+  frames?: number
   scene?: string
   goingMs?: number
   comingMs?: number
@@ -143,6 +149,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   const settle = /(^#|&)settle\b/.test(flags)
   const slow = /(^#|&)slow\b/.test(flags)
   const game = /(^#|&)game\b/.test(flags)
+  const cpu = /&cpu\b/.test(flags)
   if (/(^#|&)nonudge\b/.test(flags)) o.goPlayer.nudge = 0
   const nudge = o.goPlayer.nudge > 0
   const capture = /(^#|&)capture\b/.test(flags)
@@ -174,7 +181,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   box.innerHTML = `${before}<p style="margin:0 0 10px">The go network reads on the graphics card beside the site, ${bare ? 'with the 3D scene and its canvases given up first' : lost ? 'with the 3D scene given up first' : 'with the 3D scene as in a game'}${settle ? ', starting once the picture has settled' : late ? `, starting ${lateSeconds} s after the page loads` : ''}${slow ? ', waiting 0.3 s between looks' : ''}${game ? ', at a game’s pace: 100 looks, then the scene drawn again for 3 s' : ''}${nudge ? ', nudging the collector every 4 looks' : ', not nudging the collector'}${capture ? ', its steps captured once and replayed' : ''}${collect ? ', the collector nudged once it has started' : ''}.</p><button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">Start</button> <span></span>`
   if (batch) {
     const done = batch.results.length ? `<pre style="white-space:pre-wrap;font:14px/1.5 system-ui;margin:0 0 10px">${summary()}</pre>` : ''
-    box.innerHTML = `<p style="margin:0 0 10px">${batchOver ? 'The series is finished.' : `${batchLength} short runs of the go network on the graphics card, about ${Math.ceil((batchLength * (BATCH_SECONDS + 8)) / 60)} minutes. Before you start, turn off the phone’s own lock: Settings › Display & Brightness › Auto-Lock › Never. Keep this page open. If Safari shows an error, open the link again.`}</p>${done}<button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">${batchOver ? 'Copy the result' : 'Start'}</button> <span></span>`
+    box.innerHTML = `<p style="margin:0 0 10px">${batchOver ? 'The series is finished.' : `${batchLength} short runs of the go network, on the graphics card or the processor, about ${Math.ceil((batchLength * (BATCH_SECONDS + 8)) / 60)} minutes. Before you start, turn off the phone’s own lock: Settings › Display & Brightness › Auto-Lock › Never. Keep this page open. If the browser shows an error, open the link again.`}</p>${done}<button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">${batchOver ? 'Copy the result' : 'Start'}</button> <span></span>`
   }
   document.body.append(box)
   let run = false
@@ -210,7 +217,13 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     return
   }
   button.onclick = () => {
-    o.chooseGraphics(true)
+    if (batch) {
+      // kept with the series and not in the tab's own storage, which need not follow the tab into another process
+      batch.begun = true
+      keepBatch(batch)
+      return nextRun()
+    }
+    o.chooseGraphics(!cpu)
     try {
       sessionStorage.setItem(RUN, '1')
     } catch {
@@ -229,7 +242,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   // `&lab`: begins by itself and tells the server how it goes, for a machine with nobody at it (`tools/webkit`)
   const lab = /&lab\b/.test(flags)
   if (lab) {
-    o.chooseGraphics(true)
+    o.chooseGraphics(!cpu)
     o.goPlayer.patient = true
   }
   // `&nosw`: the service worker is let go and the page loaded again without it; the site brings it back at the next visit
@@ -248,7 +261,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   async function begin() {
     if (batch) {
       // a crash turns the card off, as for any player
-      o.chooseGraphics(true)
+      o.chooseGraphics(!cpu)
       batch.running = true
       // Safari keeps the screen on only for a page that was tapped, and each run is a new page: any tap does it
       const light = document.createElement('p')
@@ -316,6 +329,14 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     }
     const r: Run = { lost, bare, late, settle, slow, game, nudge, capture, collect, startedAt: performance.now() / 1000, settledAtStart: o.table?.stage.settled, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
+    // drawing before the network starts, as a board would be
+    let drawing: Drawn | null = null
+    if (/&(spin|light)\b/.test(flags)) {
+      const { LightBoard, spin } = await import('./scene/light')
+      drawing = /&light\b/.test(flags) ? new LightBoard() : spin()
+      r.frames = 0
+      keep(r)
+    }
     // hidden before the network began: not a run yet
     if (batch) {
       batch.running = !document.hidden
@@ -327,8 +348,9 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       r.events = [...(r.events ?? []), `${(performance.now() / 1000).toFixed(1)} s ${what}`].slice(-12)
       keep(r)
     }
-    o.table?.stage.renderer.domElement.addEventListener('webglcontextlost', () => note('WebGL lost'))
+    ;(drawing?.canvas ?? o.table?.stage.renderer.domElement)?.addEventListener('webglcontextlost', () => note('WebGL lost'))
     o.goPlayer.onlost = (why) => note(`WebGPU lost (${why})`)
+    if (/\/hop\.html/.test(document.referrer)) note('in a process of its own')
     const sw = navigator.serviceWorker
     note(sw?.controller ? 'with a service worker' : 'no service worker')
     sw?.addEventListener('controllerchange', () => note('service worker took over'))
@@ -349,6 +371,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       await new Promise((done) => setTimeout(done, 1500))
       await turn('going away', () => pack.away())
     }
+    let turned = performance.now()
     let drawn = false
     let ticked = performance.now()
     const ticking = setInterval(() => {
@@ -360,6 +383,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         note('the scene was drawn again')
       }
       r.beat = Date.now()
+      if (drawing) r.frames = drawing.frames
       keep(r)
       if (lab) navigator.sendBeacon('report', JSON.stringify(r))
     }, 250)
@@ -409,6 +433,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         state.textContent = `${r.looks} positions ${r.gpu ? 'on the graphics card' : 'on the processor'}, ${Math.round(r.ms)} ms a look`
         const move = firstThought(g, reading)
         if (!g.play(move) || g.moves.length > 400 || (g.moves.at(-1) === 'pass' && g.moves.at(-2) === 'pass')) g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
+        drawing?.show(g.board)
         if (slow) await new Promise((done) => setTimeout(done, 300))
         // the stage is let go 0.4 s after the last look of a reading, and drawn again from scratch
         if (pack && r.looks % 60 === 0) {
@@ -418,10 +443,13 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
           await new Promise((done) => setTimeout(done, 4000))
           await turn('going away', () => pack.away())
         }
-        if (game && o.table && r.looks % 100 === 0) {
+        // the processor reads some ten times fewer positions, so there a turn is a matter of seconds
+        if (game && o.table && (cpu ? performance.now() - turned > 8000 : r.looks % 100 === 0)) {
           r.cycles = (r.cycles ?? 0) + 1
+          if (cpu) o.table.goban.show({ size: 19, board: g.board, last: g.last, dead: new Set(), owner: null, taken: g.taken }, performance.now(), true, true)
           o.table.stage.disturb()
           await new Promise((done) => setTimeout(done, 3000))
+          turned = performance.now()
         }
       }
       state.textContent = `Finished: ${describe(r)}.`
@@ -433,11 +461,11 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     r.done = true
     keep(r)
     if (batch?.running) {
-      batch.results.push(`${failed ? state.textContent : `${r.looks} positions in ${BATCH_SECONDS} s, no crash`}, ${turns(r)}${(r.avgMs ?? r.ms).toFixed(0)} ms a look${r.gpu ? '' : ', NOT on the card'}${r.events?.length ? ` [${r.events.join('; ')}]` : ''}`)
+      batch.results.push(`${failed ? state.textContent : `${r.looks} positions in ${BATCH_SECONDS} s, no crash`}, ${turns(r)}${(r.avgMs ?? r.ms).toFixed(0)} ms a look${onCard(r.gpu, batch.at)}${r.events?.length ? ` [${r.events.join('; ')}]` : ''}`)
       batch.at++
       batch.running = false
       keepBatch(batch)
-      location.reload()
+      nextRun()
     }
   }
 }

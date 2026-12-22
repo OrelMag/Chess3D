@@ -12,6 +12,9 @@ const VARIANTS = {
   site: '#site-test&lab',
   untouched: '#site-test&lab&nohold&nothrift',
   noscene: '#site-test&lab&noscene',
+  spin: '#site-test&lab&noscene&spin',
+  light: '#site-test&lab&noscene&light',
+  cpu: '#site-test&lab&cpu&game',
   late: '#site-test&lab&late=25',
   capture: '#site-test&lab&capture&nonudge',
   // from the page that photographs the go board to the one that plays, loaded again or by way of hop.html

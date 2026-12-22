@@ -90,6 +90,20 @@ This does not settle it. The scene as before lived in two runs of three this tim
 
 Each time the network had stopped reading and only stood by, and the scene had just been set up again: gone in some 350 ms, back in 850 ms, dead 0.3 to 4 s after that, at the first turn of all. So it takes no reading to end the page: the 3D scene drawn in a page that holds the network on the card is enough, and nothing that puts the scene away between turns can cure it. **A live 3D board beside the card is given up**, unless WebKit changes. What the user chose instead, the same day, is a board that only looks 3D: photographs of the scene, taken on the phone by a page without the network and played on by a page without the scene (`src/scene/portrait.ts`).
 
+**That goes further than the runs show.** Every scene tried so far was the site's own, with the chess board, the mirror, the half-float pictures and the large painted canvases made as the page loaded, even where they were let go after. A light scene was never tried. And the first series died with the network on the processor too (after a failed start on the card), so the card need not be what ends the page.
+
+**The fifth series**, `#site-test&batch` since then, asks what a live 3D board would need, before anything is redesigned. Fifteen runs of 100 s, five of each kind, each kind coming first, second and third in turn, and each run in a process of its own by way of `hop.html`:
+
+| Kind | Beside the network | If it dies |
+| --- | --- | --- |
+| A, `&noscene&spin` | on the card: a triangle in WebGL, at every frame | WebGL and WebGPU together end the page: only a scene drawn with WebGPU, on the network's own device, could stand there |
+| B, `&noscene&light` | on the card: a light go board turning at every frame (`src/scene/light.ts`) | with A alive, the scene's weight is still the suspect |
+| C, `&cpu&game` | on the processor: the site's own scene, drawn again every 8 s | the card is not needed for the crash, and iPhones as visitors have them are at risk too |
+
+If A and B live, a light scene of our own can be the live 3D board, and nothing need move to WebGPU. One device for both is possible (three's `WebGPURenderer` takes a `device`, onnxruntime's `env.webgpu.device` may be set), but the network runs in a worker, a device cannot be passed between threads, and the shaders written for WebGL would be written anew. In Chrome, posing as an iPhone, all fifteen live.
+
+*Results: not yet run on the phone.*
+
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.
 
 ## What visitors got before the flat board
@@ -123,9 +137,11 @@ The flags, added after `#site-test` with `&`:
 
 | Flag | What it does |
 | --- | --- |
-| `&batch` | Ten short runs from one press of Start, each with one suspect taken away (`src/testbatch.ts`), going on by itself after a crash, with a result to copy. Set Auto-Lock to Never first: Safari keeps the screen on only for a page that was tapped, and each run is a new page. A run during which the page was hidden is done again |
+| `&batch` | A series of short runs from one press of Start (`src/testbatch.ts`), going on by itself after a crash, with a result to copy. Set Auto-Lock to Never first: Safari keeps the screen on only for a page that was tapped, and each run is a new page. A run during which the page was hidden is done again |
 | `&noscene` | No 3D scene is ever made |
 | `&nosw` | The service worker is let go first; the next visit brings it back |
+| `&cpu` | The network stays on the processor, as on an iPhone at first |
+| `&spin`, `&light` | With `&noscene`: a triangle in WebGL, or a light go board, drawn at every frame beside the network |
 | `&nohold`, `&nothrift` | The scene does not stop drawing, or does not draw fewer pixels, while the network runs |
 | `&lab` | Starts by itself and reports to the server, for `tools/webkit/lab.mjs` |
 | `&lost` | Gives up the 3D scene's WebGL context first (in Safari this does not free its memory, see above) |
