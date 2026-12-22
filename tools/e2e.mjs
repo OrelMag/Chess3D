@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, golessons, rules, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, rules, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'rules', 'offline']
+const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'rules', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -778,6 +778,55 @@ await p.check('input[name=game][value=chess]'); await p.check('input[value=play]
 await p.waitForFunction(() => !document.body.classList.contains('course') && document.querySelector('#course').hidden)
 assert.equal(await p.isVisible('#resign'), true)
 step('lessons: shape at go, one chosen from the list, and then a game with its own controls')
+}
+
+if (plays('goaids')) {
+// the aids during play at go: capture go, liberties and ladders on the board, the rules, the coach
+const table = await fresh({ viewport: { width: 1280, height: 800 } })
+p = await table.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+const stone = async (at) => { await p.fill('#go-typed-move', at); await p.press('#go-typed-move', 'Enter') }
+const press = async (name) => p.mouse.click(...(await p.evaluate((name) => { const g = staunton.go(), at = staunton.table.goban.onPage(g.parse(name), staunton.table, true); return [at.x, at.y] }, name)))
+await p.check('input[name=game][value=go]'); await p.check('input[name=go-who][value=capture]')
+await p.screenshot({ path: '.shots/e-capture-new.png' }); await p.click('#new-start')
+await p.waitForFunction(() => staunton.go()?.settings.capture === 1)
+await stone('D3'); await p.waitForFunction(() => staunton.go().moves.length >= 2 || staunton.go().result, null, { timeout: 8000 })
+assert.equal(await p.isVisible('#go-pass'), false); assert.equal(await p.isVisible('#go-explaining'), false)
+await stone('pass'); assert.match(await p.textContent('#advice'), /Nobody passes/)
+await p.click('#new'); await p.check('input[name=go-capture-who][value=people]'); await p.click('#new-start')
+await p.waitForFunction(() => !staunton.go().settings.computer && !staunton.go().moves.length)
+for (const m of ['D3', 'A1', 'C4']) await stone(m)
+await p.waitForFunction(() => /Black takes a stone and wins/.test(document.querySelector('#go-summary').textContent))
+step('capture go: against the computer and a friend, without passing')
+// a position with a ladder, two people at the board
+const lay = (b, w) => p.evaluate(([b, w]) => staunton.enterGo(new staunton.Go({ size: 9, scoring: 'area', komi: 7.5, setup: { b, w }, first: 'b' })), [b, w])
+await lay(['B6', 'A5', 'A4'], ['B5']); await p.waitForTimeout(1500)
+await press('B5'); await p.waitForFunction(() => /catch it in a ladder from C5/.test(document.querySelector('#advice').textContent))
+assert.ok(await p.locator('#go-letters i.step-b').count() > 3)
+await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-read.png' })
+await press('B5'); await p.waitForFunction(() => !document.querySelector('#go-letters i') && document.querySelector('#advice').hidden)
+await press('A5'); await p.waitForFunction(() => /2 stones have/.test(document.querySelector('#advice').textContent))
+step('go: a pressed group shows its liberties, and a ladder its moves')
+await p.click('#rules-open'); assert.match(await p.textContent('#go-rules-now'), /Area counting/); await p.screenshot({ path: '.shots/e-go-rules.png' })
+await p.click('#go-rules-aide .primary'); await stone('C5'); await p.click('#go-pass')
+assert.match(await p.textContent('#advice'), /passes\. Some \d+ points belong to nobody yet/)
+step('go: the rules of the position, and what is open when a side passes')
+// the coach: a first stone in the very corner is a costly one
+await p.click('#new'); await p.check('input[name=go-who][value=computer]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-coach][value=all]'); await p.click('#new-start')
+await p.waitForFunction(() => staunton.go().settings.computer && !staunton.go().moves.length)
+await stone('A1'); await p.waitForSelector('#go-coach:not([hidden])', { timeout: 60000 })
+assert.match(await p.textContent('#go-coach-said'), /A1\. This cost about \d+ points.*edge gains next to nothing/); assert.equal(await p.evaluate(() => staunton.go().moves.length), 1)
+await p.screenshot({ path: '.shots/e-coach.png' })
+await p.click('#go-coach-show'); await p.waitForFunction(() => !staunton.go().moves.length && document.querySelector('#go-coach').hidden)
+assert.match(await p.textContent('#go-suggested'), /instead of A1/)
+await stone('A1'); await p.waitForSelector('#go-coach:not([hidden])', { timeout: 60000 })
+await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-coach-phone.png' })
+await p.click('#go-coach-on'); await p.waitForFunction(() => staunton.go().moves.length === 2, null, { timeout: 60000 })
+await p.setViewportSize({ width: 1280, height: 800 })
+await p.click('#go-back'); await stone('E5'); await p.waitForFunction(() => staunton.go().moves.length === 2, null, { timeout: 60000 })
+assert.equal(await p.isVisible('#go-coach'), false)
+step('go: the coach stops at a costly move, shows a better one, and lets a sound move pass')
 }
 
 if (plays('rules')) {

@@ -595,21 +595,24 @@ input:checked + span .sample {
   box-shadow: 0 0 0 1px rgb(27 18 13 / 0.5);
 }
 /* ---- the rules, beside the board they speak of ---- */
-#rules::backdrop {
+#rules::backdrop,
+#go-rules-aide::backdrop {
   background: none;
 }
-#rules {
+#rules,
+#go-rules-aide {
   margin: 16px max(16px, env(safe-area-inset-right)) auto auto;
 }
 #rules form,
-#rules-now {
+#go-rules-aide form,
+:is(#rules-now, #go-rules-now) {
   display: grid;
   gap: 14px;
 }
-#rules-now {
+:is(#rules-now, #go-rules-now) {
   gap: 8px;
 }
-#rules p {
+:is(#rules, #go-rules-aide) p {
   margin: 0;
   line-height: 1.45;
 }
@@ -619,21 +622,21 @@ input:checked + span .sample {
 #rules fieldset span {
   padding-inline: 6px;
 }
-#rules-now strong {
+:is(#rules-now, #go-rules-now) strong {
   color: var(--soft);
   font-weight: 600;
 }
-#rules-now .urgent strong {
+:is(#rules-now, #go-rules-now) .urgent strong {
   color: var(--brass);
 }
 #rules-worth {
   color: var(--soft);
 }
-#rules-topics summary {
+:is(#rules-topics, #go-rules-topics) summary {
   padding: 6px 0;
   cursor: pointer;
 }
-#rules-topics details p {
+:is(#rules-topics, #go-rules-topics) details p {
   padding: 2px 0 8px;
 }
 /* ---- settings: in four parts, beside the board so that it shows what is chosen ---- */
@@ -1233,6 +1236,51 @@ body:not(.go) .go-only {
   color: var(--ink);
 }
 
+/* ---- capture go ---- */
+#go-section:not(.capture) #go-capture-section,
+#go-section.capture > :not(#go-who, #go-capture-section, #go-guide-note) {
+  display: none;
+}
+#go-capture-section,
+#go-capture-section fieldset,
+#go-coaching {
+  margin-top: 12px;
+}
+#go-section.online #go-coaching,
+#go-section.online #go-coaching + .note {
+  display: none;
+}
+/* ---- the coach, over the far side of the board ---- */
+#go-coach {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  translate: -50%;
+  display: grid;
+  gap: 10px;
+  width: min(420px, calc(100% - 20px));
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--wood);
+}
+@media (max-width: 820px), (max-height: 560px) {
+  #go-coach {
+    top: auto;
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+  }
+}
+#go-coach[hidden] {
+  display: none;
+}
+#go-coach p {
+  margin: 0;
+  line-height: 1.4;
+}
+#go-coach .link {
+  justify-self: start;
+  padding: 0;
+  font-size: 13px;
+}
 /* ---- lessons at go ---- */
 #go-section:not(.lesson) #go-lesson-section,
 #go-section.lesson > :not(#go-who, #go-lesson-section, #go-guide-note) {
@@ -1292,6 +1340,22 @@ body:not(.go) .go-only {
 }
 #go-letters i.on-white {
   -webkit-text-stroke-color: #f3efe6;
+}
+/* the moves of a ladder: small stones with their number */
+#go-letters i:is(.step-b, .step-w) {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  font-size: 12px;
+  color: #fff;
+  background: rgb(20 20 22 / 0.88);
+  -webkit-text-stroke: 0;
+}
+#go-letters i.step-w {
+  color: #111;
+  background: rgb(250 248 240 / 0.92);
 }
 body:not(.go) #go-letters {
   display: none;

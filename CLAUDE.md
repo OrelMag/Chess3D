@@ -51,6 +51,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/scene/goban.ts` | The go board (a block of `GO_WOODS`, for a table or on feet for the floor: `GO_STANDS`, lines and star points painted into a canvas) and the stones (instanced lenses in the materials of `GO_STONES`, new or worn, their figure in the shader), with their contact shading and counting marks in the board's shader. Made the first time go is played |
 | `src/course.ts`, `src/tactics.ts`, `src/golessons.ts` | The lessons on the board (`settings.course`, at go `settings.problem.course`: the step, and the book in `BOOKS` or `GO_BOOKS`): the first ones at chess and go, tactics and strategy at chess, tactics and shape at go, with what the board points out. No DOM |
 | `src/rules.ts` | The rules aide at chess: why a move is refused (`whyNot`, `whyStuck`, `whyNotTyped`) and what the rules say of the position (`factsOf`). `Hand.refused` in `table.ts` reports refused moves to `main.ts`. No DOM |
+| `src/goread.ts`, `src/gorules.ts` | At go: a pressed group's liberties and ladder (`readGroup`; the ladder itself is `ladderLine` in `kata.ts`), and what the rules say of the position (`goFacts`, `stillOpen`). No DOM |
+| `src/capturego.ts` | The computer at capture go (`settings.capture`: stones to take; levels `gentle`, `steady`, `sharp` stand in `settings.computer` in place of a rank): a small search, no network. Nothing that asks the network may run in such a game. No DOM |
 | `src/review.ts` | Goes over a finished game with Stockfish, names every move by the winning chances it lost, and gives accuracy, counts and key moments. `nameMove` names one move during play from the positions around it, by the same rules. No DOM |
 | `src/ui/analysis.ts` | The signs of the kinds of move, and the Analysis report: accuracy, graph, key moments, counts. `drawGraph` serves go too |
 | `src/goreview.ts` | Goes over a finished game of go with KataGo's network at 9 dan: points lost, the better move, and a sentence on why from captures, atari and ownership; `explainLast` does one move during play, `suggestMove` the move to play and why. No DOM |
@@ -103,6 +105,8 @@ An opening practised (`settings.training`) and an endgame (`settings.endgame`) a
 In Settings every choice belongs to one of four `role=tabpanel` sections. Moves are typed under More in the menu, so a browser script opens it first (`more` in the preferences).
 
 Online (`settings.online` at chess, with `player` the side played here; `settings.online.me` at go) a friend plays the other side from their own page. `reply()` and the go computer do nothing; moves go to the friend in `perform`, `playStone` and Pass, and arrive in `hearChess` and `hearGo`. While the friend is not connected, or connected but silent (`peer.reachable` false: WebRTC's `disconnected`), `game.away` stops play and the clocks. Whatever the friend sends is checked before it is used.
+
+The coach at go (`coachHolds` in `main.ts`) runs at the start of `goReply` and stops it at a costly move; Play on is remembered by the moves so far (`stoodBy`), so any later `goReply` goes on. `coached` says where it may look.
 
 While a reviewed game of go is gone over, `goViewed` is the number of moves on the board and `showGo` draws `positionAt(goViewed)`.
 

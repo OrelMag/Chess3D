@@ -123,28 +123,39 @@ export interface Facts {
   /** whether the stone played can be taken at once */
   selfAtari: boolean
   swing: Swing | null
+  /** the mover's largest group that can be taken at once */
+  atari?: { at: string; stones: number } | null
+  /** for the coach: the move lies on the edge early in the game, and how far the better one is, in lines */
+  edge?: boolean
+  apart?: number | null
 }
 
-/** The sentences on a move, from what is known of it. */
-export function explain(f: Facts): string {
+/** The sentences on a move, from what is known of it. With `tell` false they keep the better move to themselves. */
+export function explain(f: Facts, tell = true): string {
   const them = NAME[otherStone(f.colour)]
   // in a game already decided the chances barely move, or even rise by chance, and only the points say anything
   const chances = Math.round(f.after * 100) < Math.round(f.before * 100) ? ` (${NAME[f.colour]}'s chances ${percent(f.before)} → ${percent(f.after)})` : ''
   if (f.move === 'pass') {
     if (!f.better || f.label === 'good' || f.label === 'best') return 'Passing was right: nothing worth a move was left.'
-    return `Passing left ${about(f.lost)} on the board${chances}: ${f.better} was still worth playing.`
+    return `Passing left ${about(f.lost)} on the board${chances}${tell ? `: ${f.better} was still worth playing` : ''}.`
   }
   if (f.label === 'best') return f.takes ? `The move strong players choose, taking ${stones(f.takes)}.` : 'The move strong players choose.'
   if (f.label === 'good') return f.better === 'pass' ? 'A sound move. Strong players might pass here.' : f.better ? `A sound move. Strong players might prefer ${f.better}.` : 'A sound move.'
   // a move is faulted for its points or for its chances: when only the chances fell, the points are not given as a cost
   const out = [f.lost >= 0.5 ? `This cost ${about(f.lost)}${chances}.` : `This lowered ${NAME[f.colour]}'s chances of winning, ${percent(f.before)} → ${percent(f.after)}.`]
   const instead = f.better === 'pass' ? 'Strong players would pass here' : `Strong players would play ${f.better}`
-  out.push(f.betterTakes ? `${instead}, taking ${stones(f.betterTakes)}.` : `${instead}.`)
+  if (!tell) {
+    if (f.betterTakes) out.push(`${stones(f.betterTakes)} of ${them}'s could be taken.`)
+    // the stone just played is spoken of below
+    if (f.atari && !(f.selfAtari && f.atari.stones === 1)) out.push(`${NAME[f.colour]}'s ${stones(f.atari.stones)} at ${f.atari.at} ${f.atari.stones === 1 ? 'is' : 'are'} in atari.`)
+  } else out.push(f.betterTakes ? `${instead}, taking ${stones(f.betterTakes)}.` : `${instead}.`)
   if (f.selfAtari) out.push('The stone played can be taken at once.')
   const s = f.swing
   if (s?.kind === 'own stones') out.push(`It leaves ${NAME[f.colour]}'s ${stones(s.stones)} around ${s.at} likely to be taken.`)
   else if (s?.kind === 'their stones') out.push(`It lets ${them}'s ${stones(s.stones)} around ${s.at}, which could have been taken, live.`)
   else if (s && s.size >= 3) out.push(`It lets ${them} have the area around ${s.at}, some ${s.size} points.`)
+  if (!tell && f.edge) out.push('A stone on the very edge gains next to nothing so early.')
+  if (!tell && f.apart) out.push(f.apart <= 3 ? 'The better move is close by.' : 'The better move is in another part of the board.')
   return out.join(' ')
 }
 
@@ -172,7 +183,7 @@ function step(go: Go, move: string, i: number) {
  * Plays the `i`-th move of a record on `g` and says what it was worth, from the readings of the positions
  * before and after it.
  */
-function judgeMove(g: Go, move: string, i: number, r: Reading, next: Reading): GoMoveReview {
+function judgeMove(g: Go, move: string, i: number, r: Reading, next: Reading, facing?: (f: Facts) => void): GoMoveReview {
   const colour = g.turn
   const top = r.moves[0]?.move ?? 'pass'
   const best = top === 'pass' ? 'pass' : g.name(top)
@@ -196,6 +207,14 @@ function judgeMove(g: Go, move: string, i: number, r: Reading, next: Reading): G
     selfAtari: p >= 0 && g.chainAt(g.board, p).liberties === 1 && g.captured.length === 0,
     swing: isGoFault(label) ? swing(g, g.board, colour, r.ownership, next.ownership) : null,
   }
+  if (facing) {
+    const own = [...g.inAtari()].filter((q) => g.at(q) === colour).map((q) => ({ at: g.name(q), stones: g.chainAt(g.board, q).stones.length }))
+    const [x, y] = p < 0 ? [0, 0] : g.xy(p)
+    const [bx, by] = top === 'pass' ? [0, 0] : g.xy(top)
+    const edge = p >= 0 && i < g.size * 2 && Math.min(x, y, g.size - 1 - x, g.size - 1 - y) === 0
+    const apart = p < 0 || top === 'pass' ? null : Math.max(Math.abs(x - bx), Math.abs(y - by))
+    facing({ ...facts, edge, apart, atari: own.sort((a, b) => b.stones - a.stones)[0] ?? null })
+  }
   return { colour, move, label, lost: c.lost, before: c.before, after: c.after, better: facts.better, why: explain(facts) }
 }
 
@@ -203,14 +222,25 @@ function judgeMove(g: Go, move: string, i: number, r: Reading, next: Reading): G
  * What the last move of a game in progress was worth, for a player who asks: two readings, of the position before
  * it and after it. The game is replayed from its settings, so the one on the table is left alone.
  */
-export async function explainLast(settings: GoSettings, moves: readonly string[], think: (go: Go) => Promise<Reading>): Promise<GoMoveReview> {
+export async function explainLast(settings: GoSettings, moves: readonly string[], think: (go: Go) => Promise<Reading>, facing?: (f: Facts) => void): Promise<GoMoveReview> {
   if (!moves.length) throw new Error('No move has been played yet')
   const go = new Go(settings)
   for (let i = 0; i < moves.length - 1; i++) step(go, moves[i], i)
   const before = await think(go)
   const after = new Go(settings)
   for (let i = 0; i < moves.length; i++) step(after, moves[i], i)
-  return judgeMove(go, moves.at(-1)!, moves.length - 1, before, await think(after))
+  return judgeMove(go, moves.at(-1)!, moves.length - 1, before, await think(after), facing)
+}
+
+/** When the coach speaks up. */
+export const COACHING = { off: [], big: ['blunder'], all: ['blunder', 'mistake'] } satisfies Record<string, GoLabel[]>
+export type Coaching = keyof typeof COACHING
+export const isCoaching = (s: string): s is Coaching => Object.hasOwn(COACHING, s)
+/** The last move as a coach sees it: what it was worth, and what went wrong without the answer. */
+export async function coachLast(settings: GoSettings, moves: readonly string[], think: (go: Go) => Promise<Reading>): Promise<{ m: GoMoveReview; said: string }> {
+  let said = ''
+  const m = await explainLast(settings, moves, think, (f) => (said = explain(f, false)))
+  return { m, said }
 }
 
 /**

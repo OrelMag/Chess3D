@@ -33,6 +33,15 @@
       </section>
 
       <p id="told" role="status" hidden></p>
+      <section id="go-coach" aria-label="Coach" hidden>
+        <p id="go-coach-said" role="status"></p>
+        <div class="tools">
+          <button id="go-coach-back" class="primary">Take it back</button>
+          <button id="go-coach-show">Show a better move</button>
+          <button id="go-coach-on">Play on</button>
+        </div>
+        <button id="go-coach-off" class="link">Stop coaching</button>
+      </section>
       <section id="course" aria-label="Lesson" hidden>
         <p id="course-count"></p>
         <h2 id="course-title"></h2>
@@ -161,7 +170,7 @@
         </div>
         <div class="tools">
           <button id="library-open">Games</button>
-          <button id="rules-open" class="chess">Rules</button>
+          <button id="rules-open">Rules</button>
           <button id="settings-open">Settings</button>
         </div>
         <details id="more">
@@ -257,10 +266,31 @@
             <label><input type="radio" name="go-who" value="computer" checked /><span>Play the computer</span></label>
             <label><input type="radio" name="go-who" value="people" /><span>Two players</span></label>
             <label><input type="radio" name="go-who" value="online" /><span>Online</span></label>
+            <label><input type="radio" name="go-who" value="capture" /><span>Capture go</span></label>
             <label><input type="radio" name="go-who" value="lesson" /><span>Lessons</span></label>
             <label><input type="radio" name="go-who" value="problem" /><span>Problems</span></label>
             <label><input type="radio" name="go-who" value="corner" /><span>Corners</span></label>
           </fieldset>
+          <div id="go-capture-section">
+            <p>The game to begin with, on 9×9: whoever takes a stone first has won. No counting, no passing. Four stones already stand crossed in the middle.</p>
+            <fieldset>
+              <legend>To win, take</legend>
+              <label><input type="radio" name="go-capture" value="1" checked /><span>One stone</span></label>
+              <label><input type="radio" name="go-capture" value="5" /><span>Five stones</span></label>
+            </fieldset>
+            <fieldset>
+              <legend>Against</legend>
+              <label><input type="radio" name="go-capture-who" value="gentle" checked /><span>Gentle</span></label>
+              <label><input type="radio" name="go-capture-who" value="steady" /><span>Steady</span></label>
+              <label><input type="radio" name="go-capture-who" value="sharp" /><span>Sharp</span></label>
+              <label><input type="radio" name="go-capture-who" value="people" /><span>A friend here</span></label>
+            </fieldset>
+            <fieldset id="go-capture-colours">
+              <legend>You play</legend>
+              <label><input type="radio" name="go-capture-colour" value="b" checked /><span>Black</span></label>
+              <label><input type="radio" name="go-capture-colour" value="w" /><span>White</span></label>
+            </fieldset>
+          </div>
           <div id="go-lesson-section">
             <fieldset aria-label="Lessons">
               <label><input type="radio" name="go-book" value="gofirst" checked /><span>First lessons</span></label>
@@ -317,6 +347,13 @@
               <label><input type="radio" name="go-think" value="longest" /><span>30 s</span></label>
             </fieldset>
             <p id="go-think-note"></p>
+            <fieldset id="go-coaching">
+              <legend>Coach</legend>
+              <label><input type="radio" name="go-coach" value="off" checked /><span>Off</span></label>
+              <label><input type="radio" name="go-coach" value="big" /><span>Big mistakes</span></label>
+              <label><input type="radio" name="go-coach" value="all" /><span>Every mistake</span></label>
+            </fieldset>
+            <p class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. In games without a clock.<span id="go-coach-where"></span></p>
             <p class="note">The computer plays as people of that rank play, from KataGo’s network trained on their games. It is downloaded once, about 27 MB.<span id="go-where"></span></p>
           </div>
           <details id="go-file">
@@ -513,6 +550,27 @@
         </section>
         <label class="check"><input id="explain-rules" type="checkbox" checked /><span>Say why, when a move is not allowed</span></label>
         <p class="note">Learn by playing with New game › Lessons, or read <a href="./chess.html" target="_blank" rel="noopener">How to play</a>, with diagrams.</p>
+        <div class="actions"><button class="primary">Done</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="go-rules-aide" aria-labelledby="go-rules-title">
+      <form method="dialog">
+        <h1 id="go-rules-title">Rules</h1>
+        <section>
+          <h2>On the board now</h2>
+          <div id="go-rules-now"></div>
+        </section>
+        <section id="go-rules-topics">
+          <details name="go-rule"><summary>Liberties and capture</summary><p>The empty points beside a stone, along the lines, are its liberties; stones of one colour side by side share theirs. A group without any is taken off the board. With one left it is in atari. Press a group on the board to see its liberties, and whether a ladder catches it.</p></details>
+          <details name="go-rule"><summary>Where one may not play</summary><p>On a point where the stone would have no liberties, unless it takes something. And where ko forbids it.</p></details>
+          <details name="go-rule"><summary>Ko</summary><p>No earlier position may come back at once. When a single stone was taken by a single stone, the other side has to play elsewhere before taking back. With area counting this site lets no earlier position of the game come back at all.</p></details>
+          <details name="go-rule"><summary>Eyes: life and death</summary><p>An eye is an empty point, or a small space, surrounded by one group. A group with two eyes that are apart can never be taken, for the other side cannot fill both at once. With one eye or none it lives only by getting out, or by winning a race. In seki two groups share their last liberties, and neither can begin.</p></details>
+          <details name="go-rule"><summary>Passing and the end</summary><p>Whoever has nothing to gain may pass. When both pass in a row, the game stops: the stones that could not be saved are taken off, and the count begins. If you do not agree on what is dead, resume play. Before you pass, see that every border is closed.</p></details>
+          <details name="go-rule"><summary>The two ways of counting</summary><p>Area: your living stones on the board and the points they surround. Filling your own ground costs nothing. Territory: the points you surround and the stones you have taken, so a stone played into your own ground costs a point. They nearly always give the same winner.</p></details>
+          <details name="go-rule"><summary>Komi and handicap</summary><p>Moving first is worth some points, so White receives komi for moving second; the half point rules out a draw. A weaker Black may begin with stones already on the star points, and White then receives half a point, or a little more with area counting.</p></details>
+        </section>
+        <p class="note">Learn by playing with New game › Lessons, or read <a href="./go.html" target="_blank" rel="noopener">How to play</a>, with diagrams.</p>
         <div class="actions"><button class="primary">Done</button></div>
       </form>
     </dialog>

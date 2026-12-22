@@ -196,6 +196,8 @@ export interface GoView {
   /** help for beginners: stones to ring because they can be taken next, and points a ko closes */
   atari?: ReadonlySet<number>
   closed?: readonly number[]
+  /** the liberties of a group that was pressed */
+  liberties?: readonly number[]
 }
 
 /**
@@ -477,7 +479,7 @@ export class Goban {
   onland: (force: number) => void = () => {}
   /** stones only drop onto their points, for a game played fast */
   brisk = false
-  private view: Pick<GoView, 'dead' | 'owner' | 'atari' | 'closed'> = { dead: new Set(), owner: null }
+  private view: Pick<GoView, 'dead' | 'owner' | 'atari' | 'closed' | 'liberties'> = { dead: new Set(), owner: null }
   /** which stones lie in the bowls and lids, by the stones' colour: see `Placed.seed` */
   private kept: Record<'bowl' | 'lid', Record<'b' | 'w', number[]>>
   private lacquered: MeshPhysicalMaterial
@@ -528,8 +530,10 @@ export class Goban {
               vec3 ink = m.b < 0.5 ? vec3(0.03) : vec3(0.93, 0.92, 0.88);
               diffuseColor.rgb = mix(diffuseColor.rgb, ink, inSquare * 0.92);
             }
+            // a liberty of the group that was pressed: a blue spot
+            if (m.a > 0.25 && m.a < 0.75 && i == 0 && j == 0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.2, 0.42), 1.0 - smoothstep(0.17 - fw, 0.17 + fw, length(grid - q)));
             // a point closed by ko: the outline of a square, as in diagrams
-            if (m.a > 0.5 && i == 0 && j == 0) {
+            if (m.a > 0.75 && i == 0 && j == 0) {
               vec2 a = abs(grid - q);
               float r = max(a.x, a.y);
               float line = smoothstep(0.2 - fw, 0.2 + fw, r) * (1.0 - smoothstep(0.29 - fw, 0.29 + fw, r));
@@ -1056,7 +1060,7 @@ export class Goban {
       this.points[p * 4 + 1] = c === 2 && !dead.has(p) ? 255 : 0
       const o = owner?.[p] ?? 0
       // a living stone needs no mark; empty points and dead stones show whom they count for
-      this.points[p * 4 + 3] = this.view.closed?.includes(p) ? 255 : 0
+      this.points[p * 4 + 3] = this.view.closed?.includes(p) ? 255 : this.view.liberties?.includes(p) ? 128 : 0
       this.points[p * 4 + 2] = owner && (!s || s.leaving || dead.has(p)) ? (o === 1 ? 64 : o === 2 ? 192 : 0) : 0
     }
     this.pointsTexture.needsUpdate = true

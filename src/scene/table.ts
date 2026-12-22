@@ -25,7 +25,7 @@ export interface Hand {
   refused(from: string, to: string | null): void
 }
 
-/** What a go player may do with a point: put a stone of that colour there, mark the stones on it (while counting), or nothing. */
+/** What a go player may do with a point: put a stone of that colour there, mark the stones on it (while counting) or read them (in play), or nothing. */
 export interface Stones {
   touch(point: number): 'b' | 'w' | 'mark' | null
   place(point: number): void

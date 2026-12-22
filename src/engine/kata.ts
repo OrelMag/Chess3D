@@ -38,7 +38,7 @@ export interface Inputs {
 
 // ---- reading ladders ------------------------------------------------------------
 /** A board for reading ahead: stones are put down and taken back in place. */
-class Scratch {
+export class Scratch {
   readonly n: number
   private near: number[][]
   constructor(
@@ -165,6 +165,62 @@ function ladder(s: Scratch, p: number, defenderFirst: boolean): { captured: bool
     return atari(t)
   })
   return { captured: working.length > 0, working }
+}
+
+/**
+ * The ladder against the chain at `p` written out: with two liberties the attacker begins, with one its owner does.
+ * `line` is the points played in turn, to the capture or to where it gets out. Unlike `ladder`, which the network's
+ * inputs need as KataGo has them, it says when it gave up reading instead of taking that for an escape.
+ */
+export function ladderLine(board: Int8Array, n: number, p: number): { outcome: 'caught' | 'escapes' | 'unknown'; line: number[] } {
+  const s = new Scratch(board.slice(), n)
+  const d = board[p]
+  const a = 3 - d
+  let budget = LADDER_BUDGET
+  type Way = { dies: boolean; line: number[] }
+  const longer = (x: Way | null, y: Way) => (!x || y.line.length > x.line.length ? y : x)
+  const defend = (): Way => {
+    const { stones, libs } = s.chain(p)
+    const tries = new Set<number>(libs)
+    for (const st of stones)
+      for (const q of s.around(st))
+        if (s.board[q] === a) {
+          const c = s.chain(q)
+          if (c.libs.length === 1) tries.add(c.libs[0])
+        }
+    let last: Way | null = null
+    for (const t of tries) {
+      if (--budget < 0) break
+      const taken = s.play(t, d)
+      if (!taken) continue
+      const now = s.chain(p).libs
+      const w: Way = now.length > 2 ? { dies: false, line: [] } : now.length === 2 ? attack() : { dies: true, line: now }
+      s.undo(t, d, taken)
+      const way = { dies: w.dies, line: [t, ...w.line] }
+      if (!w.dies) return way
+      last = longer(last, way)
+    }
+    // it cannot move at all: the next stone takes it
+    return last ?? { dies: true, line: libs }
+  }
+  const attack = (): Way => {
+    let last: Way | null = null
+    for (const t of s.chain(p).libs) {
+      if (--budget < 0) break
+      const taken = s.play(t, a)
+      if (!taken) continue
+      const w: Way = s.chain(p).libs.length === 1 ? defend() : { dies: false, line: [] }
+      s.undo(t, a, taken)
+      const way = { dies: w.dies, line: [t, ...w.line] }
+      if (w.dies) return way
+      last = longer(last, way)
+    }
+    return last ?? { dies: false, line: [] }
+  }
+  const libs = s.chain(p).libs.length
+  if (libs !== 1 && libs !== 2) return { outcome: 'escapes', line: [] }
+  const w = libs === 1 ? defend() : attack()
+  return budget < 0 ? { outcome: 'unknown', line: [] } : { outcome: w.dies ? 'caught' : 'escapes', line: w.line }
 }
 
 /** Every chain of one or two liberties that dies in a ladder, with the moves that start the ladder against a chain of two. */

@@ -38,6 +38,8 @@ export interface GoSettings {
   online?: { id: string; me: Stone }
   /** the time each side has, in a timed game */
   time?: GoTime
+  /** capture go (`capturego.ts`): whoever has taken this many stones first has won, and nobody passes */
+  capture?: number
   /** a problem (`goproblems.ts`), which Black solves and whose White answers from its lines */
   problem?: GoProblemSettings
   /** the game's place in the library, once it has one */
@@ -69,7 +71,7 @@ export interface GoProblemSettings {
 }
 export interface GoResult {
   winner: Stone
-  reason: 'points' | 'resignation' | 'time'
+  reason: 'points' | 'resignation' | 'time' | 'capture'
   /** by how many points, when counted */
   margin?: number
 }
@@ -361,6 +363,7 @@ export class Go {
   play(move: number | string): boolean {
     if (this.counting || this.result) return false
     if (move === 'pass') {
+      if (this.settings.capture) return false
       const { board, taken } = this
       this.clock?.moved(this.turn)
       const passedBefore = this.moves[this.moves.length - 1] === 'pass'
@@ -379,6 +382,12 @@ export class Go {
     this.plies.push({ board: a.board, taken, last: p, captured: a.captured })
     this.moves.push(this.name(p))
     this.remember(a.board)
+    const { capture } = this.settings
+    if (capture) {
+      const mover = otherStone(this.turn)
+      // a side that cannot move has lost as well: it may not pass
+      if (taken[mover] >= capture || !this.board.some((_, q) => this.legal(q))) this.result = { winner: mover, reason: 'capture' }
+    }
     return true
   }
   /** Takes back the last move; from the counting it goes back to play first, and past the end of a resigned game. */
@@ -391,6 +400,8 @@ export class Go {
       this.result = null
       return true
     }
+    // the stone that won the game comes off again
+    if (this.result?.reason === 'capture') this.result = null
     if (this.counting || this.result) {
       this.resume()
       return true
@@ -544,7 +555,7 @@ export class Go {
       return String.fromCharCode(97 + x) + String.fromCharCode(97 + (this.size - 1 - y))
     }
     const rules = this.settings.scoring === 'area' ? 'Chinese' : 'Japanese'
-    const re = this.result ? `RE[${this.result.winner.toUpperCase()}+${this.result.reason === 'resignation' ? 'R' : this.result.reason === 'time' ? 'T' : this.result.margin}]` : ''
+    const re = this.result ? `RE[${this.result.winner.toUpperCase()}+${this.result.reason === 'resignation' ? 'R' : this.result.reason === 'time' ? 'T' : (this.result.margin ?? '')}]` : ''
     const first = this.settings.first ?? 'b'
     const moves = this.moves.map((m, i) => `;${(i % 2 ? otherStone(first) : first).toUpperCase()}[${m === 'pass' ? '' : sgfPoint(m)}]`).join('')
     const { setup, handicap, names, time } = this.settings
