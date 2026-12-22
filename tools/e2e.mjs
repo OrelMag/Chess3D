@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, rules, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, rules, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'rules', 'offline']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'rules', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -266,6 +266,49 @@ assert.equal(await p.isVisible('#next-puzzle'), false)
 step('a solved puzzle played on as a game')
 
 }
+if (plays('draws')) {
+// the computer is offered draws: it takes one when it is worse, refuses when it is better, and may be asked while it thinks
+const hall = await fresh({ viewport: { width: 1200, height: 860 } })
+p = await hall.newPage(); watch(p)
+await sitDown()
+const from = (start, elo = 2650) => p.evaluate(([start, elo]) => staunton.begin({ elo, playerElo: 2600, player: 'w', time: null, start }), [start, elo])
+const type = async (m) => { await p.fill('#typed-move', m); await p.press('#typed-move', 'Enter') }
+const says = (r) => p.waitForFunction((r) => new RegExp(r).test(document.querySelector('#advice').textContent), r, { timeout: 30000 })
+const agreed = () => p.waitForFunction(() => staunton.game().result?.reason === 'agreement', null, { timeout: 30000 })
+const label = () => p.textContent('#draw')
+await from('6k1/5ppp/8/8/8/8/5PPP/3QR1K1 w - - 0 40') // White is a queen and a rook up
+assert.equal(await label(), 'Offer draw'); assert.equal(await p.isDisabled('#draw'), true)
+await type('h3'); await until(2)
+await p.click('#draw'); await agreed()
+step('draws: taken by a computer that is losing')
+await from('3qr1k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 40')
+await type('h3'); await until(2)
+if (await p.evaluate(() => !staunton.game().result)) { await p.click('#draw'); assert.equal(await label(), 'Draw offered'); await says('declines') }
+assert.equal(await p.isDisabled('#draw'), true)
+await p.click('#back'); await type('g3'); await until(2)
+assert.equal(await p.isDisabled('#draw'), true) // not asked again by taking a move back
+step('draws: refused by one that is winning')
+await from('6k1/5ppp/8/8/8/8/5PPP/3QR1K1 w - - 0 40')
+await type('h3'); await p.click('#draw'); await agreed()
+assert.equal(await p.evaluate(() => staunton.game().ply), 1)
+step('draws: asked while it thinks')
+// a wall of pawns that nobody passes: after some even moves the computer offers one itself, and playing on turns it down
+await from('4k3/8/1p1p1p1p/pPpPpPpP/P1P1P1P1/8/8/4K3 w - - 0 60')
+const walk = ['Kf2', 'Kg3', 'Kh3', 'Kh2', 'Kg1', 'Kf1', 'Ke2', 'Kd3', 'Kc3', 'Kb3']
+let k = 0
+for (; k < walk.length && (await label()) !== 'Accept draw'; k++) {
+  await type(walk[k]); await until(2 * k + 2)
+  await p.waitForFunction(() => staunton.game().playersTurn || staunton.game().result); await p.waitForTimeout(100)
+}
+assert.equal(await label(), 'Accept draw'); await says('offers a draw')
+assert.ok(await p.evaluate(() => { const edge = document.querySelector('#panel').getBoundingClientRect().right; return [...document.querySelectorAll('.playing button:not([hidden])')].every((b) => b.getBoundingClientRect().right <= edge) }), 'a button runs out of the panel')
+await p.screenshot({ path: '.shots/e-draw.png' })
+await type(walk[k]); assert.equal(await label(), 'Offer draw')
+await until(2 * k + 2); await p.waitForFunction(() => staunton.game().playersTurn)
+await p.click('#draw'); await agreed()
+step('draws: offered by the computer, turned down, then agreed')
+}
+
 if (plays('watch')) {
 if (!plays('chess') && !plays('games')) await sitDown()
 // two artificial players, set up through the dialog

@@ -66,7 +66,7 @@ Nothing is in progress. Suggested order:
 - [x] Online: notice a connection that drops without closing: the game waits, clocks stopped, while the friend is silent, and Reconnect is offered once the connection is given up (`b51ea78`)
 - [x] A library of your games, chess and go, finished and left, with their reviews, to open, delete or save as files (`9fe9da4`)
 - [x] Back up everything, games with their reviews and progress, in one file, and restore it on any device
-- [ ] Draw offers against the computer, which accepts by how it judges the position (S): online and for two players they are there
+- [x] Draw offers against the computer, answered by how it judges the position, and offers of its own in long even games
 - [ ] Premoves in timed games (M)
 - [x] Learn from your mistakes: positions misplayed in reviewed games come back as exercises, chess and go (`513e455`)
 - [x] Opening trainer: chess openings against the replies people really play (`b2e9596`)

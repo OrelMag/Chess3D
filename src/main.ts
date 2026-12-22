@@ -35,6 +35,7 @@ import { clack, knock, setSound, tock, wakeSound } from './sound'
 import { describeTime, GO_TIMES } from './goclock'
 import { chessEntry, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
 import { shelf } from './shelf'
+import { accepts, ASK_AGAIN, isCalm, mayOffer, offers, expectation, withClocks } from './draws'
 import { gamesToAdd, LISTS, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, SEEN, STEPS, type Learning } from './backup'
 import { answered as afterAnswer, chessLesson, dueLessons, goLesson, lessonsOf, trimmed, type Progress } from './lessons'
 import { drawLibrary } from './ui/library'
@@ -2481,6 +2482,7 @@ function begin(settings: Settings, setup?: Setup) {
   present()
   forgetReview()
   despair = { w: 0, b: 0 }
+  forgetDraws()
   paused = stuck = false
   side = seat()
   say(null)
@@ -2531,9 +2533,9 @@ function perform(uci: string, animate = true) {
   }
   const mover = game.turn
   const move = game.play(uci)
+  // a draw offered stands until the side it was offered to plays on
+  if ((mover === game.settings.player) === (drawOffered === 'theirs')) drawOffered = null
   if (game.settings.online) {
-    // a draw offered stands until the side it was offered to plays on
-    if ((mover === game.settings.player) === (drawOffered === 'theirs')) drawOffered = null
     if (mover === game.settings.player) sendOnline({ t: 'move', ply: game.ply - 1, move: move.lan, clock: game.clock ?? undefined })
   }
   present()
@@ -2569,6 +2571,64 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
   }
   perform(from + to + (promotion ?? ''))
   void reply()
+}
+
+// ---- draws agreed with the computer -----------------------------------------------
+/** the computer's moves in a row that left the game even */
+let calm = 0
+/** the half-move at which each side last offered a draw */
+let drawTimes = { mine: -Infinity, theirs: -Infinity }
+let weighing: AbortController | null = null
+function forgetDraws() {
+  weighing?.abort()
+  weighing = drawOffered = null
+  calm = 0
+  drawTimes = { mine: -Infinity, theirs: -Infinity }
+}
+const againstComputer = ({ settings: s }: Game) => !s.local && !s.online && !s.watch && !s.puzzle && !s.training && !s.endgame && !s.course
+/** half-moves since the game's first, also where it was set up from a later position */
+const gamePly = (g: Game) => 2 * (g.chess.moveNumber() - 1) + (g.turn === 'b' ? 1 : 0)
+async function drawHope(g: Game, side: Color, signal: AbortSignal) {
+  const hope = await expectation(minds, g.chess.fen(), side, g.eloOf(side), Math.min(g.eloOf(other(side)), MAX_HUMAN_ELO), signal)
+  return withClocks(hope, g.clock && { mine: g.clock[side] / 1000, theirs: g.clock[other(side)] / 1000 })
+}
+function agreeDraw() {
+  drawOffered = null
+  game.finish({ winner: null, reason: 'agreement' })
+  sync()
+  finish()
+}
+/** The player offers the computer a draw. While it thinks over a move, `reply` answers, with the move or by accepting. */
+async function offerDraw() {
+  const mine = game
+  const { ply } = mine
+  drawOffered = 'mine'
+  drawTimes.mine = ply
+  say('You offered a draw.')
+  sync()
+  if (!mine.playersTurn) return
+  const control = (weighing = new AbortController())
+  // once the player has moved, the offer is for `reply` to answer
+  const over = () => {
+    const gone = control.signal.aborted || go || game !== mine || mine.result || mine.ply !== ply
+    if (gone && game === mine && mine.ply === ply) drawOffered = null
+    return !!gone
+  }
+  try {
+    const [hope] = await Promise.all([drawHope(mine, other(mine.settings.player), control.signal), sleep(900, control.signal)])
+    if (over()) return
+    if (accepts(hope, gamePly(mine))) return agreeDraw()
+    say('Your opponent declines the draw. It is still your move.')
+  } catch (e) {
+    if (over()) return
+    console.error(e)
+    drawTimes.mine = -Infinity
+    say('No engine could be loaded, so nobody can answer your offer. Check the connection, then try again.')
+  } finally {
+    if (weighing === control) weighing = null
+  }
+  drawOffered = null
+  sync()
 }
 
 /** Lets the opponent think and move, if it is their turn. */
@@ -2607,8 +2667,25 @@ async function reply() {
       finish()
       return
     }
+    const refused = drawOffered === 'mine'
+    calm = isCalm(choice.hope) ? calm + 1 : 0
+    let offering = false
+    if (refused || (againstComputer(mine) && mayOffer({ elo, ply: gamePly(mine), calm, since: mine.ply - drawTimes.theirs }))) {
+      // an engine that fails here only leaves the game going on
+      const hope = await drawHope(mine, me, signal).catch(() => 1)
+      if (signal.aborted || game !== mine || mine.result) return
+      if (refused && accepts(hope, gamePly(mine))) return agreeDraw()
+      offering = !refused && offers(hope)
+    }
     thinking = null
     perform(choice.uci)
+    if (game !== mine || mine.result) return
+    if (refused) say('Your opponent plays on.')
+    else if (offering) {
+      drawOffered = 'theirs'
+      drawTimes.theirs = mine.ply
+      say('Your opponent offers a draw. Press Accept draw, or play on to turn it down.')
+    }
   } catch (e) {
     if (signal.aborted || game !== mine || mine.result) return
     console.error(e)
@@ -2932,9 +3009,12 @@ function sync() {
   $('typed').hidden = watch || !!game.result || (!!game.settings.puzzle && stage() === 'solved') || drillStage() === 'over'
   const online = !!game.settings.online
   button('hint').hidden = !!game.settings.local || online
-  button('draw').hidden = !game.settings.local && !online
-  button('draw').textContent = !online ? 'Draw' : drawOffered === 'theirs' ? 'Accept draw' : drawOffered === 'mine' ? 'Draw offered' : 'Offer draw'
-  button('draw').disabled = !started || !!game.result || game.ply < 1 || (online && (drawOffered === 'mine' || !connected()))
+  const versus = againstComputer(game)
+  const askedLately = versus && game.ply - drawTimes.mine < ASK_AGAIN
+  button('draw').hidden = !game.settings.local && !online && !versus
+  button('draw').textContent = !online && !versus ? 'Draw' : drawOffered === 'theirs' ? 'Accept draw' : drawOffered === 'mine' ? 'Draw offered' : 'Offer draw'
+  button('draw').disabled = !started || !!game.result || game.ply < 1 || drawOffered === 'mine' || (online && !connected()) || (askedLately && drawOffered !== 'theirs')
+  button('draw').title = askedLately && !drawOffered ? 'Declined a moment ago. You can offer again in a few moves.' : ''
   button('hint').disabled = !started || !game.playersTurn || viewed !== null
   button('back').disabled = !started || !game.canTakeBack
   const puzzle = game.settings.puzzle
@@ -3525,6 +3605,10 @@ function rewrite(change: () => void) {
   thinking?.abort()
   thinking = null
   despair = { w: 0, b: 0 }
+  // an offer goes with the position it was made in, but one refused is not made again by taking a move back
+  weighing?.abort()
+  drawOffered = null
+  calm = 0
   stuck = false
   present()
   forgetReview()
@@ -3568,9 +3652,8 @@ button('draw').onclick = () => {
     say('You offered a draw. Your friend can accept it, or play on.')
     return sync()
   }
-  game.finish({ winner: null, reason: 'agreement' })
-  sync()
-  finish()
+  if (againstComputer(game) && drawOffered !== 'theirs') return void offerDraw()
+  agreeDraw()
 }
 $('moves').onclick = (e) => {
   const ply = (e.target as HTMLElement).closest('button')?.dataset.ply
@@ -4890,6 +4973,7 @@ function openEntry(e: Entry) {
   }
   present()
   despair = { w: 0, b: 0 }
+  forgetDraws()
   paused = !!game.settings.watch
   stuck = false
   side = seat()

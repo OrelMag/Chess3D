@@ -357,6 +357,13 @@ button:disabled {
   font-size: 14px;
   white-space: nowrap;
 }
+/* against the computer there are four of these, too many for one row: two to a row */
+.playing:has(#hint:not([hidden])):has(#draw:not([hidden])) {
+  flex-wrap: wrap;
+}
+.playing:has(#hint:not([hidden])):has(#draw:not([hidden])) button {
+  flex-basis: 40%;
+}
 /* copying and the pieces to take away: two to a row */
 #settings .tools {
   display: grid;

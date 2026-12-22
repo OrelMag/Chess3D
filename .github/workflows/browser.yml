@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parts: ['chess,games', 'watch,phone,library', 'go,goaids,dialogs', 'views,openings,endgames', 'lessons,golessons,rules,offline']
+        parts: ['chess,games', 'watch,phone,library,draws', 'go,goaids,dialogs', 'views,openings,endgames', 'lessons,golessons,rules,offline']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
