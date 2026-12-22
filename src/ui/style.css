@@ -128,21 +128,25 @@ body {
   background: var(--wood);
 }
 /* two lines always, so that the panel keeps its size */
-#opening {
+#opening,
+#go-name {
   margin: 0;
   padding: 0 4px;
 }
-#opening > * {
+#opening > *,
+#go-name > * {
   display: block;
   min-height: 1.45em;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-#opening strong {
+#opening strong,
+#go-name strong {
   font: 400 17px/1.45 var(--serif);
 }
-#opening span {
+#opening span,
+#go-name span {
   color: var(--soft);
   font-size: 14px;
 }

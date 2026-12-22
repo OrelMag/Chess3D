@@ -74,7 +74,8 @@ Nothing is in progress. Suggested order:
 - [x] More woods for the go board (katsura, bamboo, walnut) and for the bowls (mulberry, cherry, rosewood, black lacquer) (`2c814f2`)
 - [x] A floor board: a thick go board on four carved feet, chosen in Settings (`80043cf`)
 - [x] Go stones carried from the bowl to the point, and those taken lifted into the lid (`38cf59e`)
-- [x] Help for beginners at go: stones in atari ringed, and a point closed by ko marked, off at first
+- [x] Help for beginners at go: stones in atari ringed, and a point closed by ko marked, off at first (`b0de251`)
+- [x] Names of go moves and openings in the menu, with the Japanese words
 - [x] Handicap stones (`1b45cbc`)
 - [x] The computer playing itself at go, each side at its own rank, with Pause (`84a9b86`)
 - [x] Stones in the bowls and lids that rest on one another, as real ones do (`84a9b86`)

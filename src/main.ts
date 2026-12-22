@@ -11,6 +11,7 @@ import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { FlatTable } from './scene/flat'
 import { kept as keptPictures, portray } from './scene/portrait'
 import { Table, type Stones } from './scene/table'
+import { nameGoMove, nameGoOpening } from './gonames'
 import { GO_BOWLS, GO_STANDS, GO_STONES, GO_WOODS, isGoBowls, isGoStand, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
@@ -108,6 +109,8 @@ interface Preferences {
   goNumbers: boolean
   /** stones in atari ringed, and the point a ko closes marked */
   goAtari: boolean
+  /** the name of the move on show, and of the opening */
+  goNames: boolean
   /** how long the computer was last given to think over a go move */
   goThink: string
 }
@@ -125,7 +128,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -916,6 +919,7 @@ function showGo(animate: boolean) {
       }),
     )
   }
+  showGoName(better ?? g, better ? better.moves.length : at)
   showGoMoves(g, review)
   const watched = watching(g)
   // in a game the computer plays against itself, nobody passes or resigns for it
@@ -1029,6 +1033,16 @@ function aheadSentence(e: { r: Reading; turn: Stone }) {
   return `${who}. The squares show whose each point is likely to be; faint stones are likely to be taken.`
 }
 
+/** What players call the move on show, and the opening it belongs to. */
+function showGoName(g: Go, at: number) {
+  const el = $('go-name')
+  const move = prefs.goNames ? nameGoMove(g, at - 1) : null
+  const opening = prefs.goNames ? nameGoOpening(g, at) : null
+  // its two lines stay, even empty, so that the panel does not jump from move to move
+  el.hidden = !prefs.goNames || !at
+  el.querySelector('strong')!.textContent = move?.name ?? opening ?? ''
+  el.querySelector('span')!.textContent = move ? [move.term, opening].filter(Boolean).join(' · ') : ''
+}
 /** The moves of the go game, two to a line and numbered as go numbers them; a reviewed game's can be stepped to. */
 function showGoMoves(g: Go, review: GoReview | null) {
   const list = $('go-moves')
@@ -2536,6 +2550,13 @@ const goAtari = $<HTMLInputElement>('go-atari')
 goAtari.checked = prefs.goAtari
 goAtari.onchange = () => {
   prefs.goAtari = goAtari.checked
+  savePrefs()
+  if (go) showGo(false)
+}
+const goNames = $<HTMLInputElement>('go-names')
+goNames.checked = prefs.goNames
+goNames.onchange = () => {
+  prefs.goNames = goNames.checked
   savePrefs()
   if (go) showGo(false)
 }
