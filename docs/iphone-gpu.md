@@ -90,6 +90,8 @@ This does not settle it. The scene as before lived in two runs of three this tim
 
 Each time the network had stopped reading and only stood by, and the scene had just been set up again: gone in some 350 ms, back in 850 ms, dead 0.3 to 4 s after that, at the first turn of all. So it takes no reading to end the page: the 3D scene drawn in a page that holds the network on the card is enough, and nothing that puts the scene away between turns can cure it. **A live 3D board beside the card is given up**, unless WebKit changes. What the user chose instead, the same day, is a board that only looks 3D: photographs of the scene, taken on the phone by a page without the network and played on by a page without the scene (`src/scene/portrait.ts`).
 
+**The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`).
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:

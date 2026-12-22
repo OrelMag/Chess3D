@@ -96,6 +96,8 @@ interface Preferences {
   goRankW: string
   /** letters and numbers around the go board, such as C12 */
   goCoordinates: boolean
+  /** the go board in the 3D scene, or drawn from above */
+  goView: '3d' | '2d'
   /** the list of a go game's moves in the menu */
   goMoves: boolean
   /** each go stone printed with the move it was played at */
@@ -117,7 +119,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -220,12 +222,13 @@ let go: Go | null = (() => {
   }
 })()
 /**
- * Whether this game of go wants the flat board (`flat.ts`): on an iPhone or iPad with the network on the graphics card,
- * where the 3D scene beside it had the browser end the page. A game with a friend keeps the scene, and the processor,
+ * Whether this game of go wants a page without the 3D scene (`flat.ts`): for the 2D board, if chosen in Settings, and on
+ * an iPhone or iPad with the network on the graphics card, where the scene beside it had the browser end the page. A game with a friend keeps the scene, and the processor,
  * as loading the page again would break the connection.
  */
 const invited = /[#&]join=/.test(location.hash)
-const wantsFlat = (g: Go | null) => appleMobile() && !siteTesting && !invited && !!g && !g.settings.online && graphicsLikely()
+const wantsFlat = (g: Go | null) =>
+  !siteTesting && !invited && !!g && !g.settings.online && (prefs.goView === '2d' || (appleMobile() && graphicsLikely()))
 /** this page draws go flat and never makes the scene; decided once, as it loads */
 /**
  * Set by a page drawn flat whose photographs of the 3D board are missing or of another board: the page loaded next
@@ -737,6 +740,7 @@ async function handOver(why: string) {
 }
 /** Sets the board out in the scene and photographs it for the page without one, unless that was done before. */
 async function takePictures(g: Go) {
+  if (prefs.goView === '2d') return
   const loading = $('loading')
   try {
     side = sideNear(g)
@@ -764,6 +768,13 @@ let wearing = ''
 async function wearPictures() {
   const g = go
   if (!flat || !g) return
+  if (prefs.goView === '2d') {
+    if (wearing !== '2d') (table as unknown as FlatTable).dress(null, side)
+    wearing = '2d'
+    return
+  }
+  // off an iPhone's card the 3D board needs no photographs, but a page with the scene, which Settings goes back to
+  if (!appleMobile() || !graphicsLikely()) return
   const key = pictureKey(g)
   if (wearing === key + pageSize()) return
   const wanted = (wearing = key + pageSize())
@@ -2429,6 +2440,22 @@ for (const [i, side, name] of [[0, 'w', 'white-wood'], [1, 'b', 'black-wood']] a
     savePrefs()
     table.setTimbers(...timbers())
   })
+document.querySelectorAll<HTMLInputElement>('input[name="go-view"]').forEach((i) => {
+  i.checked = i.value === prefs.goView
+  i.onchange = () => {
+    prefs.goView = i.value === '2d' ? '2d' : '3d'
+    savePrefs()
+    $('go-view-note').hidden = !go?.settings.online
+  }
+})
+// a page has the 3D scene or it does not: the other kind is loaded once Settings is closed, with the game kept
+dialog('settings').addEventListener('close', () => {
+  $('go-view-note').hidden = true
+  if (!go || go.settings.online || wantsFlat(go) === flat) return
+  keepGo()
+  if (flat) reloadFor('the 3D go board was chosen')
+  else void takePictures(go).finally(() => void handOver('the 2D go board was chosen'))
+})
 offer('go-woods', 'go-wood', Object.entries(GO_WOODS).map(([value, w]) => [value, w.name]), prefs.goWood, (value) => {
   prefs.goWood = value
   savePrefs()

@@ -382,6 +382,12 @@
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog">
         <h1 id="settings-title">Settings</h1>
+        <fieldset id="go-view" class="go-only">
+          <legend>View of the go board</legend>
+          <label><input type="radio" name="go-view" value="3d" /><span>3D</span></label>
+          <label><input type="radio" name="go-view" value="2d" /><span>2D, from above</span></label>
+        </fieldset>
+        <p class="note go-only" id="go-view-note" hidden>Used from the next game: loading the page again now would break the connection to your friend.</p>
         <fieldset id="go-woods" class="go-only">
           <legend>Go board</legend>
         </fieldset>

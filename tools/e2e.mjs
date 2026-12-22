@@ -356,6 +356,24 @@ await click('e2', 0.4); await click('e4')
 assert.equal(await plies(), 1)
 step('go: chess comes back to the table')
 
+// the 2D board, chosen in Settings: another page, with the game kept, and the 3D one back again
+const above = await b.newContext({ viewport: { width: 1200, height: 800 } })
+p = await above.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.check('input[name=game][value=go]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-who][value="people"]')
+await p.click('#new-start'); await p.waitForTimeout(800)
+const look = async (view, flat) => {
+  await p.click('#settings-open'); await p.check(`input[name=go-view][value="${view}"]`)
+  await p.evaluate(() => document.querySelector('#settings').close())
+  await p.waitForFunction((flat) => document.body.classList.contains('flat') === flat && window.staunton?.go() && document.querySelector('#loading').classList.contains('gone'), flat)
+}
+await look('2d', true)
+const e5 = await p.evaluate(() => staunton.table.place(staunton.go().parse('E5')))
+await p.mouse.click(e5.x, e5.y); await p.waitForTimeout(200)
+await look('3d', false)
+assert.equal(await p.evaluate(() => staunton.go().moves.join(' ')), 'E5')
+step('go: the 2D board, and the 3D one back with the game kept')
+
 // an iPhone with the network on the graphics card: go is drawn from photographs of the 3D board, in a page that never makes the scene, which
 // had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
 const small = await b.newContext({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })

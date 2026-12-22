@@ -5,7 +5,8 @@
  * belongs to chess or to the scene does nothing here, as chess loads the page again with its own table.
  *
  * With photographs of the 3D board (`portrait.ts`) the game is drawn from them, and looks as it does in the scene from
- * the player's seat. Without them, the board is drawn from above.
+ * the player's seat. Without them, the board is drawn from above,
+ * as it is on any device where Settings asks for the 2D board.
  */
 import { gobanSize, GO_STONES, GO_WOODS, MARGIN, STONE_COLOURS, type GoStones, type GoView, type GoWood } from './goban'
 import { LETTERS, starPoints, type GoSize } from '../go'
@@ -32,6 +33,12 @@ export class FlatTable {
   /** the board on the page in CSS pixels: its corner, and pixels to a unit of `gobanSize` */
   private at = { x: 0, y: 0, k: 1, w: 1, d: 1 }
   onframe: (busy: boolean) => void = () => {}
+  private ghost: { p: number; colour: 'b' | 'w' } | null = null
+  private haunt(ghost: { p: number; colour: 'b' | 'w' } | null) {
+    if (ghost?.p === this.ghost?.p && ghost?.colour === this.ghost?.colour) return
+    this.ghost = ghost
+    this.draw()
+  }
   private pictures: Pictures | null = null
   /** The photographs to draw from, or null for the board from above. */
   dress(pictures: Pictures | null, near: 'w' | 'b') {
@@ -60,6 +67,15 @@ export class FlatTable {
       press = press || e.button !== 0 ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }
     })
     canvas.addEventListener('pointercancel', () => (press = null))
+    // with a mouse, a faint stone shows where the next would go
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return
+      const p = this.pointAt(e.clientX, e.clientY)
+      const can = p === null ? null : this.stones?.touch(p)
+      canvas.style.cursor = can ? 'pointer' : ''
+      this.haunt(can === 'b' || can === 'w' ? { p: p!, colour: can } : null)
+    })
+    canvas.addEventListener('pointerleave', () => this.haunt(null))
     canvas.addEventListener('pointerup', (e) => {
       const p = press
       press = null
@@ -220,6 +236,7 @@ export class FlatTable {
       const c = v.board[p]
       const dead = v.dead.has(p)
       if (c) stone(p, c === 2 ? 'w' : 'b', dead ? 0.4 : 1)
+      if (this.ghost?.p === p && !c) stone(p, this.ghost.colour, 0.45)
       if (this.advice?.p === p) {
         stone(p, this.advice.colour, 0.55)
         on(p, true, () => ring(0.45, 0.09, '#3f9d67'))
@@ -313,6 +330,7 @@ export class FlatTable {
         g.stroke()
       }
     }
+    if (this.ghost && !v.board[this.ghost.p]) stone(this.ghost.p, this.ghost.colour === 'w', 0.45)
     if (this.advice) {
       stone(this.advice.p, this.advice.colour === 'w', 0.55)
       const s = this.place(this.advice.p)
@@ -338,7 +356,7 @@ export class FlatTable {
     setLabels: (on: boolean) => ((this.labels = on), this.draw()),
     showNumbers: (numbers: ArrayLike<number> | null) => ((this.numbers = numbers), this.draw()),
     suggest: (p: number | null, colour: 'b' | 'w' = 'b') => ((this.advice = p === null ? null : { p, colour }), this.draw()),
-    hover: () => false,
+    hover: () => (this.haunt(null), false),
     onPage: (p: number) => {
       const s = this.place(p)
       const step = this.pictured ? this.pictured.points[this.seen(p)].step * this.laid.k : Math.abs(this.place(1).x - this.place(0).x)
