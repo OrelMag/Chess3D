@@ -48,7 +48,7 @@ jobs:
           id=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b | tail -2
-      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 55 lab-out ${{ matrix.variant }}
+      - run: node tools/webkit/lab.mjs ${{ matrix.where }} 200 lab-out ${{ matrix.variant }}
         env:
           DIST: ${{ matrix.dist }}
       - if: always()
