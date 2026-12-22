@@ -64,7 +64,12 @@ const discover = () => {
   if (inUse || remembered() !== TRYING) return
   // with the live board there, it is the board that goes, and the card stays
   const board = remembered(BOARD) === 'live'
-  if (board) remember('fell', BOARD)
+  if (board) {
+    remember('fell', BOARD)
+    // now, as the photographs' page counts anew
+    const doing = story()
+    remember(`after ${Number(remembered(LOOKS)) || 0} positions read there${doing ? `, ${doing}` : ''}`, FALL)
+  }
   remember(board ? 'ok' : 'crashed')
 }
 
@@ -76,6 +81,9 @@ const BOARD = 'staunton.goBoard'
 let live = false
 /** Set once by a page that shows the live 3D go board. */
 export const showingLive = () => (live = true)
+/** how far that page had got, and what it was doing */
+const FALL = 'staunton.goBoardFell'
+export const liveBoardFall = () => (liveBoardFell() ? remembered(FALL) : null)
 export const liveBoardFell = () => (discover(), remembered(BOARD) === 'fell')
 
 /** Whether the player wants the card, as Settings shows it: off after a crash, until turned on again. */
@@ -167,8 +175,8 @@ export function graphicsPhase(what: string) {
   if (inUse) remember(`${Date.now()} ${what}`, PHASE)
 }
 /** What the page that died was doing, and how many seconds into it; null if it is not known. */
-export function crashedDoing(): string | null {
-  if (!graphicsCrashed()) return null
+export const crashedDoing = () => (graphicsCrashed() ? story() : null)
+function story(): string | null {
   const [, at, what] = /^(\d+) (.*)$/.exec(remembered(PHASE) ?? '') ?? []
   if (!what) return null
   const seconds = (performance.timeOrigin - Number(at)) / 1000

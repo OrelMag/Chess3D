@@ -6,17 +6,20 @@
  */
 import { chooseGraphics } from './engine/graphics'
 
-const KEY = 'staunton.siteTestSixth'
+const KEY = 'staunton.siteTestSeventh'
 /**
- * The sixth series: the light board lived in the fifth, 100 s at a time, but it was a plain one. Now the site's own
- * board, stones and bowls drawn lightly (`RealBoard` in `scene/light.ts`) for ten minutes at a game's pace, and the
- * site's whole scene on the card beside it, which is expected to die: if it lives too, the phone was in a good mood
- * and the series proves less. Each run has its seconds.
+ * The seventh series: the live board lived ten minutes twice, and the first real game with it died at its start, begun
+ * from chess, which no run had done. Each run here begins with the site's whole chess scene for a few seconds and goes
+ * by way of `hop.html` to the live board: as that game did, the network started at once, or as games do since, with
+ * time for the scene's memory to go and for the board to be drawn first. The chess part is not counted.
  */
-type Kind = [flags: string, name: string, seconds: number]
-const REAL: Kind = ['&capture&nonudge&noscene&real&game', 'The real board, drawn lightly', 600]
-const WHOLE: Kind = ['&capture&nonudge&game', 'The whole 3D scene, for comparison', 100]
-const ORDER = [REAL, WHOLE, REAL, WHOLE]
+type Kind = [flags: string, name: string, seconds: number, hop: number]
+const REAL = '&capture&nonudge&noscene&real&game'
+const THEN: Kind = [REAL, 'From chess, at once', 60, 200]
+const SINCE: Kind = [`${REAL}&calm`, 'From chess, with time between', 60, 4000]
+const ORDER = [THEN, SINCE, THEN, SINCE, THEN, SINCE, THEN, SINCE]
+/** how long the chess scene stands, in seconds */
+export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */
 export const turns = (r: { cycles?: number; goingMs?: number; comingMs?: number; scene?: string; frames?: number } | null) =>
   `${r?.frames !== undefined ? `${r.frames} frames drawn, ` : ''}${r?.cycles ? `${r.cycles} turns, ` : ''}${r?.goingMs ? `gone in ${r.goingMs} ms, ` : ''}${r?.comingMs ? `back in ${r.comingMs} ms, ` : ''}`
@@ -27,6 +30,8 @@ export interface Batch {
   /** Start was pressed, so a page loaded again goes on by itself */
   begun?: boolean
   results: string[]
+  /** the chess scene that comes before this run has been shown */
+  chess?: boolean
 }
 const read = (key: string) => {
   try {
@@ -49,7 +54,7 @@ const seconds = (k: Kind) => BRIEF || k[2]
 export const batch: Batch | null = /^#site-test.*&batch\b/.test(location.hash) ? ((read(KEY) as Batch | null) ?? { at: 0, running: false, results: [] }) : null
 export const batchLength = ORDER.length
 /** how long the series takes, the pages' loading included */
-export const batchMinutes = Math.ceil(ORDER.reduce((n, k) => n + seconds(k) + 8, 0) / 60)
+export const batchMinutes = Math.ceil(ORDER.reduce((n, k) => n + seconds(k) + k[3] / 1000 + CHESS_SECONDS + 6, 0) / 60)
 /** how long this run goes on after its page loads */
 export const runSeconds = () => (batch && ORDER[batch.at] ? seconds(ORDER[batch.at]) : Infinity)
 
@@ -68,6 +73,7 @@ if (batch?.running) {
   )
   batch.at++
   batch.running = false
+  batch.chess = false
   keepBatch(batch)
 }
 export const batchOver = !!batch && batch.at >= ORDER.length
@@ -78,9 +84,24 @@ if (batch?.begun && !batchOver) chooseGraphics(!cpu(batch.at))
  * reload keeps the process and with it what the run before left in memory. Only an isolated page changes process so.
  */
 export const nextRun = () => {
+  if (batch && !batchOver) {
+    // a run just finished, or was cut short: its successor begins with chess
+    batch.chess = false
+    keepBatch(batch)
+  }
+  leave(200)
+}
+/** From the chess scene to the run itself, as a game goes. */
+export const chessShown = () => {
+  batch!.chess = true
+  keepBatch(batch!)
+  leave(ORDER[batch!.at][3])
+}
+const leave = (wait: number) => {
+  localStorage.setItem('staunton.hopWait', String(wait))
   if (crossOriginIsolated) location.replace(`hop.html${location.search}${location.hash}`)
   else location.reload()
 }
 /** the flags of the test this page runs: those of the address, or of the series' next run */
-export const testFlags = batch ? `#site-test${batchOver ? '' : ORDER[batch.at][0]}` : location.hash
+export const testFlags = batch ? `#site-test${batchOver || !batch.chess ? '' : ORDER[batch.at][0]}` : location.hash
 export const summary = () => (batch?.results ?? []).map((l, i) => `${i + 1}. ${ORDER[i][1]}: ${l}`).join('\n')

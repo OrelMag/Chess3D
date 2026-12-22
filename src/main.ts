@@ -16,7 +16,7 @@ import { nameGoMove, nameGoOpening } from './gonames'
 import { GO_BOWLS, GO_STANDS, GO_STONES, GO_WOODS, isGoBowls, isGoStand, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type GoProblemSettings, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
-import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, liveBoardFell, showingLive, useGraphics } from './engine/graphics'
+import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, liveBoardFall, liveBoardFell, showingLive, useGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
@@ -436,6 +436,16 @@ function goTurnBoard() {
 // ---- the computer at go -------------------------------------------------------------
 const goPlayer = new GoPlayer()
 goPlayer.capture = page === 'live'
+/**
+ * The live board is set up and drawn before the network is started beside it, and then left a moment: the two at once,
+ * just after chess, had the browser end the page on an iPhone (docs/iphone-gpu.md). Twelve seconds at most.
+ */
+if (page === 'live')
+  goPlayer.calm = async () => {
+    const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+    while (performance.now() < 12_000 && !(table?.stage.settled && $('loading').classList.contains('gone'))) await wait(100)
+    await wait(1500)
+  }
 /** the move the computer is thinking about, so that it is asked only once */
 let goThinking: { g: Go; at: number } | null = null
 /** the game whose computer could not play its last turn */
@@ -951,6 +961,7 @@ const pageSize = () => [$('scene').clientWidth, $('scene').clientHeight] as cons
  * the browser changes process where the site's isolation ends. Offline, or before the service worker isolates the
  * site, the page is only loaded again.
  */
+const HOP_WAIT = 4000
 async function handOver(why: string) {
   try {
     table.stage.pack()
@@ -958,9 +969,11 @@ async function handOver(why: string) {
     // it goes with the page
   }
   const hop = `hop.html${location.search}${location.hash}`
-  const there = crossOriginIsolated && !read('staunton.noHop') && (await fetch('hop.html', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false))
+  const there = (crossOriginIsolated || appleMobile()) && !read('staunton.noHop') && (await fetch('hop.html', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false))
   if (!there) return reloadFor(why)
   write('staunton.reloadReason', why)
+  // the phone needs a while to take back what the chess scene held
+  if (appleMobile()) write('staunton.hopWait', HOP_WAIT)
   location.replace(hop)
 }
 /** Whether the lines are named at the edge: when it is wished, and in lessons, which speak of points by name. */
@@ -3140,7 +3153,7 @@ function showGraphics() {
           ? goGpu.checked && graphicsBarred() && go?.settings.online
             ? 'Not used in a game with a friend, which keeps the 3D board.'
             : liveBoardFell()
-              ? 'Ten times faster than the processor. The browser ended the page while the 3D board stood beside it, so the board is now shown from photographs taken on this device, and the view cannot be turned. Turn this off and on again to try the 3D board once more.'
+              ? `Ten times faster than the processor. The browser ended the page while the 3D board stood beside it, ${liveBoardFall() ?? 'no one knows when'}. So the board is now shown from photographs taken on this device, and the view cannot be turned. Turn this off and on again to try the 3D board once more.`
               : 'Ten times faster than the processor. The 3D board is then drawn a little more simply, to leave room for it.'
           : ''
   note.textContent = text

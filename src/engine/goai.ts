@@ -54,6 +54,8 @@ export class GoPlayer {
     return this.gpu ? ms : (ms * size * size) / (other * other)
   }
   onchange: () => void = () => {}
+  /** what the network waits for before it is started: the live board's first pictures, on an iPhone's card */
+  calm: () => Promise<void> = () => Promise.resolve()
   /** a look begins (true) or ends (false), once the network is loaded: the page may spare the card meanwhile */
   onlook: (on: boolean) => void = () => {}
   /** the browser took the graphics card away, for the site's test */
@@ -216,7 +218,7 @@ export class GoPlayer {
       // whether the card is allowed: marked as being started once the download is done, so that a page closed
       // while downloading is not taken for one that crashed
       let card = false
-      void useGraphics().then((gpu) => {
+      void Promise.all([useGraphics(), this.calm()]).then(([gpu]) => {
         card = gpu
         worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect, patient: this.patient } satisfies KataRequest)
       })

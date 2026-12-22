@@ -35,7 +35,7 @@ import { firstThought, PRO } from './engine/kata'
 import type { GoPlayer } from './engine/goai'
 import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
-import { batch, batchLength, batchMinutes, batchOver, endBatch, keepBatch, nextRun, onCard, runSeconds, summary, testFlags, turns } from './testbatch'
+import { batch, batchLength, batchMinutes, batchOver, CHESS_SECONDS, chessShown, endBatch, keepBatch, nextRun, onCard, runSeconds, summary, testFlags, turns } from './testbatch'
 import type { Drawn } from './scene/light'
 import { Pack } from './scene/pack'
 import type { Stones, Table } from './scene/table'
@@ -201,7 +201,8 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   setInterval(show, 300)
   const state = box.querySelector('span')!
   const button = box.querySelector('button')!
-  if (o.table) {
+  const chess = !!batch && !batch.chess && !batchOver
+  if (o.table && !chess) {
     if (/&nohold\b/.test(flags)) o.table.stage.yields.hold = false
     if (/&nothrift\b/.test(flags)) o.table.stage.yields.thrift = false
     o.table.playGo(19, o.stones)
@@ -256,6 +257,16 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       .getRegistrations()
       .then((all) => Promise.all(all.map((g) => g.unregister())))
       .finally(() => location.reload())
+    return
+  }
+  if (chess && batch?.begun) {
+    // the whole scene, as before a game begun from chess
+    button.remove()
+    state.textContent = 'The chess board first…'
+    setTimeout(() => {
+      o.table?.stage.pack()
+      chessShown()
+    }, CHESS_SECONDS * 1000)
     return
   }
   if (run || lab || batch?.begun) void begin()
@@ -338,6 +349,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       r.frames = 0
       keep(r)
     }
+    if (/&calm\b/.test(flags)) await new Promise((done) => setTimeout(done, 5000))
     // hidden before the network began: not a run yet
     if (batch) {
       batch.running = !document.hidden

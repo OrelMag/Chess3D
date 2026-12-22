@@ -113,14 +113,18 @@ describe('where the go network runs', () => {
     g.showingLive()
     g.graphicsStarting()
     g.graphicsDone(true)
+    g.graphicsPhase('while it read')
+    for (let i = 0; i < 12; i++) g.graphicsLooked()
     // the page died beside the live board: photographs take its place, and the card stays
     g = await page()
     expect(g.liveBoardFell()).toBe(true)
+    expect(g.liveBoardFall()).toMatch(/^after 12 positions read there, while it read/)
     expect(g.graphicsCrashed()).toBe(false)
     expect(await g.useGraphics()).toBe(true)
-    // it dies with the photographs too
+    // it dies with the photographs too, whose count is another
     g.graphicsStarting()
     g.graphicsDone(true)
+    expect(g.liveBoardFall()).toMatch(/^after 12 /)
     g = await page()
     expect(g.graphicsCrashed()).toBe(true)
     expect(await g.useGraphics()).toBe(false)

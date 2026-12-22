@@ -8,12 +8,22 @@
     <link rel="icon" href="data:," />
     <!-- Between the page that photographs the go board and the one that plays on the photographs (`handOver` in main.ts).
          The service worker leaves this file alone, so it comes without the headers that isolate the site, and the browser
-         moves to a new process for it: what the scene held in memory stays behind with the old one. -->
+         moves to a new process for it: what the scene held in memory stays behind with the old one, which takes the phone
+         some time to give back: the page before says how long to wait (`staunton.hopWait`, in milliseconds). -->
     <style>
       html { background: #17100c; }
+      p { position: fixed; inset: 0; margin: 0; display: grid; place-items: center; color: #f2e6d3; font: 24px 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
     </style>
     <script>
-      setTimeout(() => location.replace('./' + location.search + location.hash), 200)
+      let wait = 200
+      try {
+        wait = Math.min(10000, Math.max(200, Number(localStorage.getItem('staunton.hopWait'))))
+        localStorage.removeItem('staunton.hopWait')
+      } catch {
+        // at once then
+      }
+      setTimeout(() => location.replace('./' + location.search + location.hash), wait)
+      if (wait > 1000) addEventListener('DOMContentLoaded', () => document.body.append(Object.assign(document.createElement('p'), { textContent: 'Setting up the go board' })))
     </script>
   </head>
   <body></body>
