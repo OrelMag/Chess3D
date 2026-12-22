@@ -15,43 +15,49 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build
+      # the same test with the boards painted as they are on the site now, to compare
+      - run: |
+          git show origin/main:src/scene/board.ts > src/scene/board.ts
+          npx vite build --outDir dist-before
       - uses: actions/upload-artifact@v7
         with:
-          name: dist
-          path: dist
+          name: dists
+          path: |
+            dist
+            dist-before
   lab:
     needs: build
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { where: sim, variant: site }
-          - { where: sim, variant: game }
-          - { where: mac, variant: site }
-          - { where: mac, variant: lost }
-          - { where: mac, variant: bare }
+          - { where: sim, variant: site, dist: dist }
+          - { where: sim, variant: site, dist: dist-before }
     runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: dist
-          path: dist
+          name: dists
       - if: matrix.where == 'sim'
         run: |
           id=$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id" -b | tail -2
       - run: node tools/webkit/lab.mjs ${{ matrix.where }} 50 lab-out ${{ matrix.variant }}
+        env:
+          DIST: ${{ matrix.dist }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: lab-${{ matrix.where }}-${{ matrix.variant }}
+          name: lab-${{ matrix.where }}-${{ matrix.variant }}-${{ matrix.dist }}
           path: lab-out

@@ -22,6 +22,9 @@ const VARIANTS = {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' }
 mkdirSync(out, { recursive: true })
 let last = null
+/** when the page was asked for: a simulator just started takes a minute to open Safari */
+let opened = 0
+const DIST = process.env.DIST ?? 'dist'
 const PORT = 5199
 createServer((q, a) => {
   const path = decodeURIComponent(new URL(q.url, 'http://x').pathname)
@@ -35,8 +38,9 @@ createServer((q, a) => {
     })
     return
   }
-  const file = join('dist', path.endsWith('/') ? path + 'index.html' : path)
+  const file = join(DIST, path.endsWith('/') ? path + 'index.html' : path)
   if (!existsSync(file) || !statSync(file).isFile()) return void a.writeHead(404).end()
+  if (extname(file) === '.html') opened ||= Date.now()
   a.setHeader('content-type', TYPES[extname(file)] ?? 'application/octet-stream')
   a.setHeader('cache-control', 'no-store')
   // a Mac with a touch screen is what the site takes for an iPad
@@ -65,11 +69,14 @@ for (const name of asked.length ? asked : Object.keys(VARIANTS)) {
   close()
   await sleep(5000)
   last = null
+  opened = 0
   const url = `http://localhost:${PORT}/${VARIANTS[name] ?? name}`
   const o = open(url)
   if (o.status) console.log(o.stderr)
   console.log(`\n=== ${name}  ${url}`)
-  const began = Date.now()
+  for (let i = 0; !opened && i < 180; i++) await sleep(1000)
+  if (!opened) console.log('error: the page was never opened')
+  const began = opened || Date.now()
   let detailed = 0
   while (Date.now() - began < seconds * 1000) {
     const t = (Date.now() - began) / 1000

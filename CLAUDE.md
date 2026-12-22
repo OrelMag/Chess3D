@@ -68,6 +68,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `tools/pieces` | Python sculpting of the sets in `public/models` (`lewis_scan.py` re-meshes the British Museum's scans for the Lewis set) |
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
 | `tools/puzzles` | Choosing the puzzles from a sample of the Lichess database |
+| `tools/webkit/lab.mjs` | Safari's memory by process while the go network runs beside the site, measured on GitHub's Macs (`webkit-lab.yml`) |
 | `tools/icons.mjs` | Draws the app icons in `public/icons` |
 | `tools/maia` | Quantising, checking and self-play of the network |
 | `tools/goai` | Converting KataGo's Human SL network to ONNX and storing it in 8 bits |
@@ -113,6 +114,7 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - A moving frame must match the still picture, or shadows jump at every move. With a still camera only changed pixels may differ.
 - The table top is at `-thickness.value` (`layout.ts`), not `-BOARD_H`: the roll-up board is 2 mm thick and the table comes up to meet it. Anything that stands on the table reads `thickness`, and shaders take it as a uniform.
 - A matt board has no clearcoat, so three compiles its shader without one: board shader code that reads `material.clearcoat*` stays inside `#ifdef USE_CLEARCOAT`. The stage skips drawing the mirror while `board.mirror.on` is 0.
+- Never cut many pieces from a `willReadFrequently` canvas into one on the card: WebKit copies the whole source for each. Paint both in the page's memory (`inPage` in `board.ts`).
 - `.shots/` is git-ignored scratch space.
 - The site is isolated from other origins by its service worker (from the second visit): a script, image or worker from another origin is refused unless it sends CORS or CORP headers. A worker started from a worker is not served by the service worker in WebKit, so it gets no headers there and is refused: the go network falls back to one core for that reason.
 - A built site, once opened, is served by its service worker until every tab of it closes: after a push the live site shows the old version until then, and a preview on a localhost port keeps its old files. Use a fresh port, or unregister the worker in DevTools.

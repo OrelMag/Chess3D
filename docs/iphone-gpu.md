@@ -1,8 +1,23 @@
 # The go network on an iPhone's graphics card
 
-Status, 21 December 2026: **unsolved, paused.** The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
+Status, 21 December 2026: **unsolved, paused; since then a likely cause was found and removed, see 22 December below.** The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
 
-The phone used for every test: a recent iPhone (15 to 17), iOS 26.x, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
+The phone used for every test: a recent iPhone (15 to 17), iOS 27.0.1, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
+
+## 22 December 2026: measured in WebKit itself
+
+There is a way to see Safari's memory without a Mac of our own: GitHub's. `.github/workflows/webkit-lab.yml` runs `tools/webkit/lab.mjs` on a Mac for each variant, in Safari and in the iPhone simulator, and reads the memory of Safari's page and graphics processes each second with Apple's `footprint`. It starts on a push to the branch `iphone-gpu-cure`, or by hand. The simulator does not end a page that takes too much, and those Macs have run the go network on the processor so far, so it measures the site, not the card's share of the network.
+
+**The leading suspect: painting the chess board.** `marquetry` in `board.ts` cuts 68 pieces from a dyed 2048×2048 veneer, a canvas the page keeps in its own memory, into a canvas on the card. In the simulator WebKit's graphics process was sent a fresh copy of the whole veneer for each piece: 68 × 16 MB = 1,088 MB of raster data, and that is what `footprint` showed, in go as well as chess. It went away slowly: 1,128 MB at 12 s, 455 MB at 21 s, 58 MB at 30 s. A network started within that time shares the phone with it, and one started later does not, which is the pattern of the deaths. Chrome does not do this, which is why it never showed there. The boards are now painted in the page's memory (`inPage`). The comparison of the two in the simulator is still to be written here.
+
+Whether a real iPhone holds those copies as the simulator does is not known: only the phone can say. `#site-test&batch` asks it (below).
+
+**Corrections to what follows:**
+
+- **`&lost` and `&bare` did not free the scene's memory on the card.** In WebKit's source, `loseContext()` marks a context lost and lets go of the page's objects, but keeps the context and its textures (`forceLostContext` in `WebGLRenderingContextBase.cpp`). In Safari on a Mac the page's memory did not fall when the context was given up. So those runs do not rule the scene out.
+- **"Put away before its picture had settled" tells no runs apart.** `thrift` starts the averaging again as the network loads, so the late runs put the scene away after one frame too.
+- **It is not certain that iOS ends the page.** The phone (an iPhone 17 on iOS 27.0.1, not 26) kept no `JetsamEvent` from the evening of the tests, nor any crash report of Safari's. Look for them after a crash in Settings › Privacy & Security › Analytics & Improvements › Analytics Data; the end of the name is the time.
+- **How WebKit counts, from its source:** buffers and textures on the card are billed to the page's process, whose limit on an iPhone is 1.5 GB (soft) and 2 GB (hard). The graphics process has a limit of its own of about 300 MB, by a WebKit commit and by [jetsam logs in this write-up](https://andersonmancini.dev/blog/endurance-racing-iphone-gpu-memory). One death of it loses the card but not the page; three within 30 s end every page.
 
 ## What visitors get today
 
@@ -35,7 +50,11 @@ The flags, added after `#site-test` with `&`:
 
 | Flag | What it does |
 | --- | --- |
-| `&lost` | Gives up the 3D scene's WebGL context first |
+| `&batch` | Six short runs from one press of Start, of three kinds, going on by itself after a crash, with a result to copy. Set Auto-Lock to Never first: Safari keeps the screen on only for a page that was tapped, and each run is a new page. A run during which the page was hidden is done again |
+| `&noscene` | No 3D scene is ever made |
+| `&nohold`, `&nothrift` | The scene does not stop drawing, or does not draw fewer pixels, while the network runs |
+| `&lab` | Starts by itself and reports to the server, for `tools/webkit/lab.mjs` |
+| `&lost` | Gives up the 3D scene's WebGL context first (in Safari this does not free its memory, see above) |
 | `&bare` | As `&lost`, and empties every canvas and bitmap the scene draws from |
 | `&late` / `&late=N` | Starts the network 60 s (or N s) after the page loads |
 | `&settle` | Starts the network once the scene's still picture has settled |
