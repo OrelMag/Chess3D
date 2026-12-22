@@ -908,6 +908,8 @@ function enterGo(g: Go, animate = true) {
   table.setClock(null, 'w')
   table.playGo(g.size, stones)
   dressGo()
+  // only here: a change made in Settings keeps the last picture on show meanwhile
+  void settingUp(dressed)
   table.goban.onland = (force) => clack(force)
   side = sideNear(g)
   goPaused = false
@@ -1007,6 +1009,8 @@ async function wearPictures() {
 }
 /** the player's colour sits at the near edge: Black where White sits at chess */
 const sideNear = (g: Go): Color => (g.settings.problem?.lesson ? (g.settings.problem.lesson.me === 'b' ? 'w' : 'b') : g.settings.online ? (g.settings.online.me === 'b' ? 'w' : 'b') : rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w')
+/** once the shaders for the look last chosen are there */
+let dressed: Promise<unknown> = Promise.resolve()
 /** The go board's build and wood and the stones' material, as chosen in Settings; says whether the board was made anew. */
 function dressGo(): boolean {
   const rebuilt = table.setGoStand(isGoStand(prefs.goStand) ? prefs.goStand : 'table')
@@ -1015,7 +1019,7 @@ function dressGo(): boolean {
   table.goban.setBowlWood(isGoBowls(prefs.goBowls) ? prefs.goBowls : 'chestnut')
   table.goban.setLabels(lettered(go))
   table.stage.disturb(rebuilt)
-  void settingUp(table.stage.prepare(table.goban.group))
+  dressed = table.stage.prepare(table.goban.group)
   return rebuilt
 }
 /** The curtain while the go board gets ready, which the first time takes seconds; once the browser has its shaders, no time at all. */
@@ -3601,7 +3605,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault()
     return goLook(to)
   }
-  if (go || posing || course() || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
+  if (go || posing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
   if ((e.target as HTMLElement).closest?.('input, select, textarea')) return
   // a move can be typed at once: its first letter opens the place for it
   const typed = $<HTMLInputElement>('typed-move')
@@ -3609,6 +3613,7 @@ addEventListener('keydown', (e) => {
     more.open = true
     return typed.focus()
   }
+  if (course()) return
   const to = { ArrowLeft: shown() - 1, ArrowRight: shown() + 1, Home: 0, End: game.ply }[e.key]
   if (to === undefined) return
   e.preventDefault()
@@ -4717,8 +4722,11 @@ async function goOverGames() {
   const todo = unseen(library)
   const note = $('library-note')
   let done = 0
+  let failed = false
   for (const e of todo) {
     if (control.signal.aborted) break
+    // deleted since the list was made
+    if (!library.includes(e)) continue
     const tell = (share: number) => !control.signal.aborted && (note.textContent = `Going over game ${done + 1} of ${todo.length}… ${Math.round(share * 100)}%`)
     tell(0)
     showPractice()
@@ -4728,17 +4736,20 @@ async function goOverGames() {
         e.review = await reviewGame(g.history, g.result, (fen, o) => adviser.search(fen, o), tell, control.signal, book ? (fen) => book!.has(positionKey(fen)) : undefined)
       } else e.review = await reviewGo(e.saved.settings, e.saved.moves, (position) => goPlayer.think(position, REVIEW_RANK), tell, control.signal)
       if (!e.review) break
+      // or deleted meanwhile: Undo brings it back with its review
+      if (!library.includes(e)) continue
       await shelf.put(e)
       done++
       showLibrary()
     } catch (err) {
-      if (!control.signal.aborted) note.textContent = `A game could not be gone over (${err instanceof Error ? err.message : err}).`
+      failed = !control.signal.aborted
+      if (failed) note.textContent = `A game could not be gone over (${err instanceof Error ? err.message : err}).`
       break
     }
   }
   if (goingOver === control) goingOver = null
-  if (done && (control.signal.aborted || done === todo.length)) note.textContent = `Gone over ${done} game${done === 1 ? '' : 's'}.`
-  else if (control.signal.aborted) note.textContent = ''
+  if (done && !failed) note.textContent = `Gone over ${done} game${done === 1 ? '' : 's'}.`
+  else if (!failed) note.textContent = ''
   showPractice()
 }
 /** What there is to practise, and the games that may hold more. */
