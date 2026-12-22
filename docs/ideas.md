@@ -75,7 +75,7 @@ Nothing is in progress. Suggested order:
 - [x] Hints and better moves as arrows on the board (`1c66bcd`)
 - [x] Settings in four parts beside the board, with samples of the woods and colours, and a shorter menu (`9678cc8`)
 - [ ] Your rank and progress at go, the same way
-- [x] Capture go for beginners (`COMMIT`)
+- [x] Capture go for beginners (`48603da`)
 - [ ] Famous games and Chess960
 
 ## Go
@@ -129,7 +129,7 @@ Nothing is in progress. Suggested order:
 - [x] A rules aide: why a move is not allowed, and what the rules say of the position (`2a4f110`)
 - [x] The German Knight set of the clubs (`bc704aa`)
 - [x] Lessons at go on the common ideas: ladders, nets, snapbacks, races, seki, ko threats, shape and sente (`af9aa91`)
-- [x] Help during play at go: a pressed group's liberties and ladders, a rules aide, and a coach that stops at costly moves (`COMMIT`)
+- [x] Help during play at go: a pressed group's liberties and ladders, a rules aide, and a coach that stops at costly moves (`48603da`)
 
 ## Upkeep
 
