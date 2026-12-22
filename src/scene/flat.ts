@@ -242,6 +242,13 @@ export class FlatTable {
         on(p, true, () => ring(0.45, 0.09, '#3f9d67'))
       }
       const owner = v.owner && (!c || dead) ? v.owner[p] : 0
+      if (v.closed?.includes(p))
+        on(p, false, () => {
+          g.strokeStyle = '#b3261a'
+          g.lineWidth = 0.09
+          g.strokeRect(-0.24, -0.24, 0.48, 0.48)
+        })
+      if (c && v.atari?.has(p)) on(p, true, () => ring(0.3, 0.075, '#c8321f'))
       if (owner)
         on(p, false, () => {
           g.fillStyle = owner === 1 ? '#111' : '#fff'
@@ -316,6 +323,18 @@ export class FlatTable {
         g.lineWidth = 0.7
         g.fillRect(s.x - q, s.y - q, 2 * q, 2 * q)
         g.strokeRect(s.x - q, s.y - q, 2 * q, 2 * q)
+      }
+      if (v.closed?.includes(p)) {
+        g.strokeStyle = '#b3261a'
+        g.lineWidth = Math.max(1.4, step * 0.09)
+        g.strokeRect(s.x - step * 0.24, s.y - step * 0.24, step * 0.48, step * 0.48)
+      }
+      if (c && v.atari?.has(p)) {
+        g.strokeStyle = '#c8321f'
+        g.lineWidth = Math.max(1.4, step * 0.08)
+        g.beginPath()
+        g.arc(s.x, s.y, step * 0.33, 0, Math.PI * 2)
+        g.stroke()
       }
       const number = c && this.numbers?.[p]
       if (number) {

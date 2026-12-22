@@ -48,6 +48,21 @@ describe('go rules', () => {
     }
   })
 
+  it('finds the stones in atari, and the points a ko closes', () => {
+    for (const scoring of ['area', 'territory'] as Scoring[]) {
+      const go = playAll(game(9, scoring), 'D5 E5 C4 F4 D3 E3 E4 D4')
+      const names = (ps: Iterable<number>) => [...ps].map((p) => go.name(p)).sort()
+      // White's stone that took can be taken again, but not at once
+      expect(names(go.inAtari())).toEqual(['D4'])
+      expect(names(go.closed)).toEqual(['E4'])
+      playAll(go, 'J9 J1')
+      expect(names(go.closed)).toEqual([])
+      expect(names(go.inAtari())).toEqual(['D4'])
+    }
+    const pair = playAll(game(), 'A1 A2 B1 B2')
+    expect(pair.inAtari().size).toBe(2)
+  })
+
   it('allows a snapback: taking one stone that is then retaken as a larger group', () => {
     // Black throws in at C1, White takes it at D1, and Black takes three back at C1
     const go = playAll(game(), 'B2 B1 C3 C2 D3 D2 E2 pass E1 pass C1 D1')

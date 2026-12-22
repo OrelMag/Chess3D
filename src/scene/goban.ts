@@ -112,7 +112,8 @@ float scratch(vec2 q, vec2 dir, float seed) {
 const FIGURE = /* glsl */ `
 vec3 l = vLocal * ${(1 / MM).toFixed(3)};
 // each stone was cut from its own place in the block, and no two are quite alike
-vec3 own = fract(vSeed * vec3(1.0, 57.31, 917.7));
+float ringed = step(1.5, vSeed);
+vec3 own = fract((vSeed - 2.0 * ringed) * vec3(1.0, 57.31, 917.7));
 vec3 q = l + own * vec3(400.0, 90.0, 400.0);
 float stoneRough = 0.0;
 if (stoneLook < 0.5) {
@@ -159,6 +160,9 @@ if (stoneLook < 0.5) {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.1, 0.06), streak * 0.8);
   }
 }
+float ringAt = length(l.xz), ringEdge = fwidth(ringAt);
+// a stone in atari wears a red ring, painted on so that it follows the stone
+ringed *= smoothstep(5.3 - ringEdge, 5.3 + ringEdge, ringAt) * (1.0 - smoothstep(7.9 - ringEdge, 7.9 + ringEdge, ringAt)) * step(${((STONE.w.h / MM) / 2).toFixed(2)}, l.y);
 if (stoneWear > 0.5) {
   // years of play: fine scratches, a dulled polish, and white stones gone towards yellow
   float marks = max(max(scratch(q.xz, vec2(0.8, 0.6), 1.0), scratch(q.xz, vec2(-0.3, 0.95), 2.0)), scratch(q.xz, vec2(0.99, -0.1), 3.0));
@@ -169,6 +173,7 @@ if (stoneWear > 0.5) {
     diffuseColor.rgb *= 1.0 - 0.12 * marks;
   } else diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.2, 0.21), marks * 0.45);
 }
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.02, 0.008), ringed);
 `
 const CAP = 361
 
@@ -188,6 +193,9 @@ export interface GoView {
   owner: ArrayLike<number> | null
   /** stones each side has taken, which lie in their lid */
   taken: { b: number; w: number }
+  /** help for beginners: stones to ring because they can be taken next, and points a ko closes */
+  atari?: ReadonlySet<number>
+  closed?: readonly number[]
 }
 
 /**
@@ -446,7 +454,7 @@ export class Goban {
   private numbered: ArrayLike<number> | null = null
   private numbersTurned = false
   private ring: Mesh
-  /** per point: R black stone, G white stone, B what it counts for (64 Black, 192 White) */
+  /** per point: R black stone, G white stone, B what it counts for (64 Black, 192 White), A closed by ko */
   private points = new Uint8Array(CAP * 4)
   private pointsTexture = new DataTexture(this.points, 19, 19)
   /** the shader's hold on the points, which a new size replaces */
@@ -469,7 +477,7 @@ export class Goban {
   onland: (force: number) => void = () => {}
   /** stones only drop onto their points, for a game played fast */
   brisk = false
-  private view: Pick<GoView, 'dead' | 'owner'> = { dead: new Set(), owner: null }
+  private view: Pick<GoView, 'dead' | 'owner' | 'atari' | 'closed'> = { dead: new Set(), owner: null }
   /** which stones lie in the bowls and lids, by the stones' colour: see `Placed.seed` */
   private kept: Record<'bowl' | 'lid', Record<'b' | 'w', number[]>>
   private lacquered: MeshPhysicalMaterial
@@ -519,6 +527,13 @@ export class Goban {
               float inSquare = 1.0 - smoothstep(0.2 - fw, 0.2 + fw, max(a.x, a.y));
               vec3 ink = m.b < 0.5 ? vec3(0.03) : vec3(0.93, 0.92, 0.88);
               diffuseColor.rgb = mix(diffuseColor.rgb, ink, inSquare * 0.92);
+            }
+            // a point closed by ko: the outline of a square, as in diagrams
+            if (m.a > 0.5 && i == 0 && j == 0) {
+              vec2 a = abs(grid - q);
+              float r = max(a.x, a.y);
+              float line = smoothstep(0.2 - fw, 0.2 + fw, r) * (1.0 - smoothstep(0.29 - fw, 0.29 + fw, r));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.04, 0.02), line);
             }
           }
           float stoneShade = shade;`,
@@ -1011,7 +1026,7 @@ export class Goban {
         this.motions.push({ point: p, start: now + (took ? WAY + 60 + i * next : 0), length: WAY, kind: 'go', from: s.aloft ?? this.pose(p, s), to, where })
       })
     }
-    this.view = { dead: view.dead, owner: view.owner }
+    this.view = view
     this.dead = view.dead
     this.last = lastMark ? view.last : -1
     this.fill()
@@ -1038,6 +1053,7 @@ export class Goban {
       this.points[p * 4 + 1] = c === 2 && !dead.has(p) ? 255 : 0
       const o = owner?.[p] ?? 0
       // a living stone needs no mark; empty points and dead stones show whom they count for
+      this.points[p * 4 + 3] = this.view.closed?.includes(p) ? 255 : 0
       this.points[p * 4 + 2] = owner && (!s || s.leaving || dead.has(p)) ? (o === 1 ? 64 : o === 2 ? 192 : 0) : 0
     }
     this.pointsTexture.needsUpdate = true
@@ -1078,7 +1094,7 @@ export class Goban {
       const key = ((s.colour === 1 ? 'b' : 'w') + (this.dead.has(p) && !s.leaving ? 'd' : '')) as keyof typeof counts
       const { at, turn } = s.aloft ?? this.pose(p, s)
       m.compose(at, turn, ONE)
-      this.stones[key].geometry.attributes.seed.setX(counts[key], s.seed)
+      this.stones[key].geometry.attributes.seed.setX(counts[key], s.seed + (this.view.atari?.has(p) && !s.leaving ? 2 : 0))
       this.stones[key].setMatrixAt(counts[key]++, m)
     }
     for (const k of Object.keys(counts) as (keyof typeof counts)[]) {

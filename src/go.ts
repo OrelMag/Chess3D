@@ -180,6 +180,27 @@ export class Go {
     const own = this.chain(board, last)
     return own.stones.length === 1 && own.liberties === 1 ? captured[0] : -1
   }
+  /** The stones on a board of this size that could be taken with the next move: those with one liberty left. */
+  inAtari(board: Int8Array = this.board): Set<number> {
+    const out = new Set<number>()
+    const done = new Set<number>()
+    for (let p = 0; p < board.length; p++) {
+      if (!board[p] || done.has(p)) continue
+      const { stones, liberties } = this.chain(board, p)
+      for (const s of stones) {
+        done.add(s)
+        if (liberties === 1) out.add(s)
+      }
+    }
+    return out
+  }
+  /** The points the side to move may not play on because of ko, of either rule. */
+  get closed(): number[] {
+    if (this.counting || this.result) return []
+    // only a stone that takes one can bring a position back, so only points beside a stone in atari are tried
+    const near = new Set([...this.inAtari()].flatMap((s) => this.neighbours(s)))
+    return [...near].filter((p) => !this.board[p] && this.why(p) === 'ko')
+  }
   /** The chain through `p`, and how many liberties it has, on any board of this size. */
   chainAt(board: Int8Array, p: number) {
     return this.chain(board, p)

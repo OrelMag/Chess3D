@@ -106,6 +106,8 @@ interface Preferences {
   goMoves: boolean
   /** each go stone printed with the move it was played at */
   goNumbers: boolean
+  /** stones in atari ringed, and the point a ko closes marked */
+  goAtari: boolean
   /** how long the computer was last given to think over a go move */
   goThink: string
 }
@@ -123,7 +125,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -845,17 +847,19 @@ function showGo(animate: boolean) {
   // a suggestion stands until a move is played or taken back
   const advice = !past && !g.counting && !g.result && goAdvice?.g === g && goAdvice.key === key ? goAdvice.a : null
   table.goban.suggest(advice && advice.point >= 0 ? advice.point : null, advice?.colour)
+  const onBoard = past?.board ?? g.board
+  // a game over or being counted has no next move to warn of; a ko is only closed in the position to be played
+  const help = prefs.goAtari && (looking || !(g.counting || g.result)) ? { atari: g.inAtari(onBoard), closed: looking ? [] : g.closed } : {}
   if (flat) void wearPictures()
   table.goban.brisk = goHurried && watching(g)
   table.goban.show(
     past
-      ? { size: g.size, board: past.board, last: past.last, dead: new Set(), owner: null, taken: past.taken }
-      : { size: g.size, board: g.board, last: g.last, dead: guess?.dead ?? g.dead, owner: score?.owner ?? guess?.owner ?? null, taken: g.taken },
+      ? { size: g.size, board: past.board, last: past.last, dead: new Set(), owner: null, taken: past.taken, ...help }
+      : { size: g.size, board: g.board, last: g.last, dead: guess?.dead ?? g.dead, owner: score?.owner ?? guess?.owner ?? null, taken: g.taken, ...help },
     performance.now(),
     animate,
     prefs.lastMove || goViewed !== null,
   )
-  const onBoard = past?.board ?? g.board
   table.goban.showNumbers(prefs.goNumbers ? (better ? moveNumbers(better, better.moves.length, better.board) : moveNumbers(g, past ? goViewed! : g.moves.length, onBoard)) : null, nearStone() === 'w')
   $('app').classList.toggle('past', looking)
   // the bowls stand elsewhere when the screen is turned upright
@@ -2527,6 +2531,13 @@ goCoordinates.onchange = () => {
   prefs.goCoordinates = goCoordinates.checked
   savePrefs()
   if (go) dressGo()
+}
+const goAtari = $<HTMLInputElement>('go-atari')
+goAtari.checked = prefs.goAtari
+goAtari.onchange = () => {
+  prefs.goAtari = goAtari.checked
+  savePrefs()
+  if (go) showGo(false)
 }
 const goNumbers = $<HTMLInputElement>('go-numbers')
 goNumbers.checked = prefs.goNumbers
