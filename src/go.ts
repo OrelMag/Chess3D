@@ -10,6 +10,7 @@
  * so a seki with shared liberties counts for nobody. The eyes of a group in seki, which Japanese rules
  * also leave uncounted, are counted here as territory.
  */
+import { GoClock, type GoClockState, type GoTime } from './goclock'
 export type Stone = 'b' | 'w'
 export type Scoring = 'area' | 'territory'
 export type GoSize = 9 | 13 | 19
@@ -35,10 +36,12 @@ export interface GoSettings {
   think?: string
   /** a friend plays the other colour from their own browser; `me` is the colour played here */
   online?: { id: string; me: Stone }
+  /** the time each side has, in a timed game */
+  time?: GoTime
 }
 export interface GoResult {
   winner: Stone
-  reason: 'points' | 'resignation'
+  reason: 'points' | 'resignation' | 'time'
   /** by how many points, when counted */
   margin?: number
 }
@@ -57,6 +60,8 @@ export interface SavedGo {
   /** the moves are over and the players are counting */
   counting: boolean
   result: GoResult | null
+  /** what each side had left in a timed game */
+  clock?: GoClockState | null
   /** the result a file gives for its game, which was counted elsewhere */
   recorded?: GoResult | null
 }
@@ -129,12 +134,15 @@ export class Go {
   readonly dead = new Set<number>()
   counting = false
   result: GoResult | null = null
+  /** in a timed game; the page says whose time runs, and when */
+  readonly clock: GoClock | null
   private plies: Ply[]
   /** every whole-board position seen, for positional superko */
   private seen = new Map<string, number>()
 
   constructor(readonly settings: GoSettings) {
     this.size = settings.size
+    this.clock = settings.time ? new GoClock(settings.time) : null
     const start = new Int8Array(this.size * this.size)
     for (const [colour, list] of [[1, settings.setup?.b ?? []], [2, settings.setup?.w ?? []]] as const)
       for (const name of list) {
@@ -326,6 +334,7 @@ export class Go {
     if (this.counting || this.result) return false
     if (move === 'pass') {
       const { board, taken } = this
+      this.clock?.moved(this.turn)
       const passedBefore = this.moves[this.moves.length - 1] === 'pass'
       this.plies.push({ board, taken, last: -1, captured: [] })
       this.moves.push('pass')
@@ -336,6 +345,7 @@ export class Go {
     if (p === null || p < 0 || p >= this.board.length) return false
     const a = this.attempt(p)
     if (typeof a === 'string') return false
+    this.clock?.moved(this.turn)
     const taken = { ...this.taken }
     taken[this.turn] += a.captured.length
     this.plies.push({ board: a.board, taken, last: p, captured: a.captured })
@@ -345,6 +355,8 @@ export class Go {
   }
   /** Takes back the last move; from the counting it goes back to play first, and past the end of a resigned game. */
   undo(): boolean {
+    // a fallen flag stays down: there is no time left to play on with
+    if (this.result?.reason === 'time') return false
     if (this.result?.reason === 'resignation') {
       this.result = null
       return true
@@ -363,6 +375,14 @@ export class Go {
     this.counting = false
     this.dead.clear()
     this.result = { winner: otherStone(who), reason: 'resignation' }
+  }
+
+  /** A side's time is up. */
+  flag(who: Stone) {
+    if (this.result) return
+    this.counting = false
+    this.dead.clear()
+    this.result = { winner: otherStone(who), reason: 'time' }
   }
 
   // ---- counting ----------------------------------------------------------
@@ -463,7 +483,7 @@ export class Go {
 
   // ---- keeping -----------------------------------------------------------
   save(): SavedGo {
-    return { settings: this.settings, moves: [...this.moves], dead: [...this.dead].map((p) => this.name(p)), counting: this.counting, result: this.result }
+    return { settings: this.settings, moves: [...this.moves], dead: [...this.dead].map((p) => this.name(p)), counting: this.counting, result: this.result, ...(this.clock ? { clock: this.clock.save() } : {}) }
   }
   static restore(s: SavedGo): Go {
     if (!SIZES.includes(s.settings.size)) throw new Error(`No go board is ${s.settings.size} lines wide`)
@@ -471,6 +491,7 @@ export class Go {
     const old = s.settings.computer as { colour?: Stone; rank?: string } | undefined
     const go = new Go(old?.colour ? { ...s.settings, computer: { [old.colour]: old.rank } } : s.settings)
     for (const m of s.moves) if (!go.play(m)) throw new Error(`The move ${m} is not legal here`)
+    if (s.clock) go.clock?.set(s.clock)
     if (s.counting || s.result?.reason === 'points') {
       go.counting = true
       for (const d of s.dead) {
@@ -493,13 +514,14 @@ export class Go {
       return String.fromCharCode(97 + x) + String.fromCharCode(97 + (this.size - 1 - y))
     }
     const rules = this.settings.scoring === 'area' ? 'Chinese' : 'Japanese'
-    const re = this.result ? `RE[${this.result.winner.toUpperCase()}+${this.result.reason === 'resignation' ? 'R' : this.result.margin}]` : ''
+    const re = this.result ? `RE[${this.result.winner.toUpperCase()}+${this.result.reason === 'resignation' ? 'R' : this.result.reason === 'time' ? 'T' : this.result.margin}]` : ''
     const first = this.settings.first ?? 'b'
     const moves = this.moves.map((m, i) => `;${(i % 2 ? otherStone(first) : first).toUpperCase()}[${m === 'pass' ? '' : sgfPoint(m)}]`).join('')
-    const { setup, handicap, names } = this.settings
+    const { setup, handicap, names, time } = this.settings
     const list = (tag: string, points: string[] | undefined) => (points?.length ? tag + points.map((p) => `[${sgfPoint(p)}]`).join('') : '')
     const text = (s: string) => s.replace(/[\\\]]/g, (c) => '\\' + c)
     const head =
+      (time ? `TM[${time.main}]OT[${time.periods ? `${time.periods}x${time.period} byo-yomi` : `${time.increment} fischer`}]` : '') +
       (handicap ? `HA[${handicap}]` : '') +
       list('AB', setup?.b) +
       list('AW', setup?.w) +
@@ -626,16 +648,16 @@ export function readSgf(text: string): SavedGo {
     ...(handicap >= 2 ? { handicap } : {}),
     ...(names.b || names.w ? { names } : {}),
   }
-  const re = /^([BW])\+(R|Resign|[\d.]+)/i.exec(one('RE') ?? '')
-  const result: GoResult | null = re ? (/^r/i.test(re[2]) ? { winner: re[1].toLowerCase() as Stone, reason: 'resignation' } : { winner: re[1].toLowerCase() as Stone, reason: 'points', margin: Number(re[2]) }) : null
+  const re = /^([BW])\+(R|Resign|T|Time|[\d.]+)/i.exec(one('RE') ?? '')
+  const result: GoResult | null = re ? (/^r/i.test(re[2]) ? { winner: re[1].toLowerCase() as Stone, reason: 'resignation' } : /^t/i.test(re[2]) ? { winner: re[1].toLowerCase() as Stone, reason: 'time' } : { winner: re[1].toLowerCase() as Stone, reason: 'points', margin: Number(re[2]) }) : null
   const saved: SavedGo = { settings, moves, dead: [], counting: false, result: null }
   // play it through once, so that an illegal move is found now and named
   const go = new Go(settings)
   moves.forEach((m, i) => {
     if (!go.play(m)) throw new Error(`Move ${i + 1}, ${m}, is not legal here.`)
   })
-  // a result by resignation stands; a count needs the dead stones, which the file does not give, so it is shown as a note
-  if (result?.reason === 'resignation') saved.result = result
+  // a result by resignation or on time stands; a count needs the dead stones, which the file does not give, so it is shown as a note
+  if (result && result.reason !== 'points') saved.result = result
   return { ...saved, recorded: result }
 }
 /** A rectangle of points written as [aa:cc] stands for all of them. */

@@ -52,6 +52,16 @@ export const wakeSound = () => {
   void context?.resume()
 }
 
+/** The last seconds of a player's time: a dry tick, quieter than anything on the board. */
+export function tock() {
+  if (!enabled || context?.state !== 'running') return
+  const t = context.currentTime + 0.002
+  const out = context.createGain()
+  out.gain.value = 0.16
+  out.connect(context.destination)
+  for (const [f, g, d] of [[1450, 0.6, 0.03], [2900, 0.35, 0.015]]) partial(context, out, t, f, g, d)
+}
+
 /**
  * The click of a go stone set down on a thick wooden board: harder and higher than a felted chessman,
  * and the block of wood rings a little under it.

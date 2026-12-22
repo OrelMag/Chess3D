@@ -7,17 +7,18 @@
  */
 import type { Color, Result, TimeControl } from './game'
 import type { GoResult, GoSettings, Stone } from './go'
+import { isGoClock, isGoTime, type GoClockState } from './goclock'
 import { isRoom, type RoomKey } from './net/relay'
 
 /** Raised whenever what the two pages say to each other changes, so that an old page and a new one do not play on misunderstanding each other. */
-export const ONLINE_VERSION = 3
+export const ONLINE_VERSION = 4
 
 /** What a game is, as the host offers it: a fresh game, or one already under way when it is a reconnection. */
 export type Invite =
   | { game: 'chess'; id: string; host: Color; time: TimeControl | null; start?: string }
   | { game: 'go'; id: string; host: Stone; settings: OnlineGoSettings }
 /** the rules of a go game, without what belongs to one device (the computer, names from a file) */
-export type OnlineGoSettings = Pick<GoSettings, 'size' | 'scoring' | 'komi' | 'setup' | 'first' | 'handicap'>
+export type OnlineGoSettings = Pick<GoSettings, 'size' | 'scoring' | 'komi' | 'setup' | 'first' | 'handicap' | 'time'>
 
 export interface Offer {
   v: number
@@ -40,9 +41,9 @@ export interface Answer {
 /** Everything the two pages say once connected. Every message is checked on arrival: the other page is not trusted. */
 export type Message =
   /** sent by both on connecting: the game as this side has it */
-  | { t: 'state'; id: string; moves: string[]; clock: Record<Color, number> | null; result: Result | GoResult | null; counting?: boolean; dead?: string[] }
-  /** a chess move (UCI) or a go move (a point such as D4, or pass), made at half-move `ply`, with the mover's clocks after it */
-  | { t: 'move'; ply: number; move: string; clock?: Record<Color, number> }
+  | { t: 'state'; id: string; moves: string[]; clock: Record<Color, number> | null; result: Result | GoResult | null; counting?: boolean; dead?: string[]; time?: GoClockState }
+  /** a chess move (UCI) or a go move (a point such as D4, or pass), made at half-move `ply`, with the mover's clocks after it (`time` at go) */
+  | { t: 'move'; ply: number; move: string; clock?: Record<Color, number>; time?: GoClockState }
   /** the game is over: a resignation, a fallen flag, or a draw agreed */
   | { t: 'over'; result: Result | GoResult }
   | { t: 'draw'; offer: boolean }
@@ -78,11 +79,12 @@ export function readMessage(text: unknown): Message | null {
         (m.clock === null || isClock(m.clock)) &&
         (m.result === null || isResult(m.result)) &&
         (m.counting === undefined || typeof m.counting === 'boolean') &&
-        (m.dead === undefined || isStrings(m.dead, 361))
+        (m.dead === undefined || isStrings(m.dead, 361)) &&
+        (m.time === undefined || isGoClock(m.time))
         ? (m as Message)
         : null
     case 'move':
-      return Number.isInteger(m.ply) && (m.ply as number) >= 0 && typeof m.move === 'string' && m.move.length <= 8 && (m.clock === undefined || isClock(m.clock)) ? (m as Message) : null
+      return Number.isInteger(m.ply) && (m.ply as number) >= 0 && typeof m.move === 'string' && m.move.length <= 8 && (m.clock === undefined || isClock(m.clock)) && (m.time === undefined || isGoClock(m.time)) ? (m as Message) : null
     case 'over':
       return isResult(m.result) ? (m as Message) : null
     case 'draw':
@@ -156,7 +158,7 @@ export async function readOffer(text: string): Promise<Offer> {
   if (i.game === 'chess' && (i.time === null || (isObject(i.time) && typeof i.time.minutes === 'number' && typeof i.time.increment === 'number')) && (i.start === undefined || typeof i.start === 'string'))
     return v as unknown as Offer
   const s = i.settings
-  if (i.game === 'go' && isObject(s) && [9, 13, 19].includes(s.size as number) && ['area', 'territory'].includes(s.scoring as string) && typeof s.komi === 'number')
+  if (i.game === 'go' && isObject(s) && [9, 13, 19].includes(s.size as number) && ['area', 'territory'].includes(s.scoring as string) && typeof s.komi === 'number' && (s.time === undefined || isGoTime(s.time)))
     return v as unknown as Offer
   throw new Error('That invitation is for a game this page does not know.')
 }

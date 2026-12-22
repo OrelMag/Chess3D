@@ -3,7 +3,7 @@ import { describeLevel, ELO_STEP, ENGINE_LEVEL, MAX_HUMAN_ELO, MIN_ELO } from '.
 import { choose, thinkingTime, type Minds } from './engine/opponent'
 import { browserStockfish, isMate, mateIn } from './engine/stockfish'
 import { Chess, type Move, type Square } from 'chess.js'
-import { Game, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
+import { Game, ONLINE_GRACE, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
@@ -27,7 +27,8 @@ import { explainLast, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvi
 import { describeSetup, readSetup, type Setup } from './setup'
 import { testFlags } from './testbatch'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
-import { clack, knock, setSound, wakeSound } from './sound'
+import { clack, knock, setSound, tock, wakeSound } from './sound'
+import { describeTime, GO_TIMES } from './goclock'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
 import { Link } from './net/link'
 
@@ -113,6 +114,8 @@ interface Preferences {
   goNames: boolean
   /** how long the computer was last given to think over a go move */
   goThink: string
+  /** the time of the last go game, as `GO_TIMES` names it */
+  goTime: string
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -128,7 +131,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -314,13 +317,14 @@ const stones: Stones = {
 /** Plays the player's stone, clicked or typed; says why when the rules refuse it, and whether it was played. */
 function playStone(p: number): boolean {
   const g = go
+  tendGoClock()
   if (!g || g.counting || g.result || goLooking(g) || computerToPlay(g) || !myGoTurn(g)) return false
   const why = g.why(p)
   if (why === 'ko') say('That would take the ko straight back. Play elsewhere first.')
   if (why === 'suicide') say('A stone there would have no liberties.')
   if (why) return false
   g.play(p)
-  sendOnline({ t: 'move', ply: g.moves.length - 1, move: g.moves[g.moves.length - 1] })
+  sendOnline({ t: 'move', ply: g.moves.length - 1, move: g.moves[g.moves.length - 1], time: g.clock?.save() })
   say(null)
   showGo(true)
   goTurnBoard()
@@ -590,7 +594,7 @@ async function goReply() {
   const still = () => go === g && g.moves.length === at && goThinking === mark && computerToPlay(g) && !(goPaused && watching(g))
   let began = performance.now()
   const think = g.settings.think
-  const seconds = think && isThinking(think) ? THINKING[think].seconds : 0
+  const wanted = think && isThinking(think) ? THINKING[think].seconds : 0
   goFailed = null
   try {
     // the time to think runs from when the network is there: fetching it the first time takes seconds of its own
@@ -598,12 +602,16 @@ async function goReply() {
       await goPlayer.load()
       began = performance.now()
     }
+    // its own clock runs from here; in a timed game it thinks no longer than it can afford
+    tendGoClock()
+    const spare = g.clock?.spare(colour) ?? Infinity
+    const seconds = Math.min(wanted, spare) < 1 ? 0 : Math.min(wanted, spare)
     const r = await goPlayer.think(g, rank)
     if (goPlayer.state === 'ready') say(null)
     // a moment's thought, as a person takes; longer when both sides are the computer's, to be followed
     // (no need when it is about to read ahead for seconds)
     const wait = seconds ? 0 : (watching(g) ? (goHurried ? 150 + Math.random() * 150 : 900 + Math.random() * 900) : 400 + Math.random() * 800) - (performance.now() - began)
-    if (wait > 0) await new Promise((done) => setTimeout(done, wait))
+    if (wait > 0) await new Promise((done) => setTimeout(done, Math.min(wait, spare * 500)))
     if (!still()) return
     // people resign a game that is lost beyond doubt, once it is well under way
     if (r.win < 0.02 && r.lead < -15 && at > (g.size * g.size) / 3) {
@@ -872,7 +880,7 @@ function showGo(animate: boolean) {
   const far: Stone = near === 'b' ? 'w' : 'b'
   const state = (c: Stone) => {
     const r = g.result
-    if (r) return r.winner !== c ? '' : r.reason === 'resignation' ? 'Wins by resignation' : `Wins by ${points(r.margin!)}`
+    if (r) return r.winner !== c ? '' : r.reason === 'resignation' ? 'Wins by resignation' : r.reason === 'time' ? 'Wins on time' : `Wins by ${points(r.margin!)}`
     if (score) return points(score[c].total)
     return g.turn === c && !looking ? 'To play' : ''
   }
@@ -881,7 +889,8 @@ function showGo(animate: boolean) {
   $('rival-name').textContent = named(far)
   $('you-state').textContent = state(near)
   $('rival-state').textContent = state(far)
-  $('you-clock').hidden = $('rival-clock').hidden = true
+  tendGoClock(false)
+  showGoClocks()
   const r = g.result
   const passed = g.moves.at(-1) === 'pass'
   const shownMove = g.moves[at - 1]
@@ -892,6 +901,8 @@ function showGo(animate: boolean) {
     : r
     ? r.reason === 'resignation'
       ? `${STONE_NAME[r.winner === 'b' ? 'w' : 'b']} resigned. ${STONE_NAME[r.winner]} wins.`
+      : r.reason === 'time'
+      ? `${STONE_NAME[otherStone(r.winner)]} ran out of time. ${STONE_NAME[r.winner]} wins.`
       : `${STONE_NAME[r.winner]} wins by ${points(r.margin!)}.`
     : g.counting
       ? g.settings.online
@@ -928,14 +939,15 @@ function showGo(animate: boolean) {
   button('go-pass').disabled = g.counting || !!r || looking || !myGoTurn(g)
   // online, nothing is taken back
   button('go-back').hidden = !!g.settings.online
-  button('go-back').disabled = (!g.moves.length && !r) || looking
+  button('go-back').disabled = (!g.moves.length && !r) || looking || r?.reason === 'time'
   button('go-resign').disabled = g.counting || !!r || looking || (!!g.settings.online && !connected())
   $('go-typed').hidden = watched || g.counting || !!r
   $<HTMLInputElement>('go-typed-move').disabled = looking || computerToPlay(g) || !myGoTurn(g)
   $('go-steps').hidden = !g.moves.length
   button('go-first').disabled = button('go-prev').disabled = at === 0
   button('go-next').disabled = button('go-latest').disabled = !looking && at >= g.moves.length
-  button('go-play-on').hidden = !looking
+  // there is no time left to play on with once a flag has fallen
+  button('go-play-on').hidden = !looking || r?.reason === 'time'
   button('go-play-on').textContent = better ? 'Play on with the better move' : 'Play on from here'
   button('go-pace').hidden = !watched
   button('go-pace').disabled = g.counting || !!r
@@ -1033,6 +1045,56 @@ function aheadSentence(e: { r: Reading; turn: Stone }) {
   return `${who}. The squares show whose each point is likely to be; faint stones are likely to be taken.`
 }
 
+/** the second last ticked away, so that each is heard once */
+let ticked = ''
+/**
+ * Lets the right side's time run in a timed game of go, and ends the game when a flag falls. Nobody's runs before both
+ * have moved, while the stones are counted, while a watched game is paused, while a friend is away, or while the
+ * computer's network is still being fetched.
+ */
+function tendGoClock(show = true) {
+  const g = go
+  const c = g?.clock
+  if (!g || !c || !table) return
+  const online = g.settings.online
+  const waits =
+    !!g.result || g.counting || g.moves.length < 2 || (!!online && !connected()) || (posing && !online) || (goPaused && watching(g)) || (computerToPlay(g) && (goPlayer.state !== 'ready' || goFailed === g))
+  c.run(waits ? null : g.turn)
+  const out = g.result ? null : c.fallen
+  // a friend's own page decides when their flag falls, unless it says nothing for a while
+  if (out && !(online && out !== online.me && c.overdue < ONLINE_GRACE)) {
+    g.flag(out)
+    if (g.result) sendOnline({ t: 'over', result: g.result })
+    if (!show) return
+    say(null)
+    showGo(false)
+    return openPanel(true)
+  }
+  if (!show) return
+  showGoClocks()
+  // the last five seconds of a period, or of all there is, are counted aloud for a player sitting here
+  const side = c.running
+  if (!side || rankFor(g, side) || (online && side !== online.me)) return
+  const { ms } = c.show(side)
+  const now = `${side}${g.moves.length}/${Math.ceil(ms / 1000)}`
+  if (ms > 0 && ms <= 5000 && (c.time.periods ? c.show(side).periods !== null : true) && now !== ticked) tock()
+  ticked = now
+}
+function showGoClocks() {
+  const g = go
+  const c = g?.clock
+  const near = nearStone()
+  for (const [id, side] of [['you-clock', near], ['rival-clock', otherStone(near)]] as const) {
+    const el = $(id)
+    el.hidden = !c
+    if (!g || !c) continue
+    const { ms, periods } = c.show(side)
+    el.textContent = periods === null ? formatClock(ms) : `${Math.ceil(ms / 1000)} s × ${periods}`
+    el.title = periods === null ? (c.time.periods ? `Main time, then ${c.time.periods} periods of ${c.time.period} seconds` : `${c.time.increment} seconds more for each move`) : `Byo-yomi: a move within ${c.time.period} seconds keeps all ${periods} period${periods === 1 ? '' : 's'}`
+    el.classList.toggle('running', c.running === side)
+    el.classList.toggle('low', !g.result && (periods === null ? !c.time.periods && ms < 20_000 : ms < 10_000 || periods === 1))
+  }
+}
 /** What players call the move on show, and the opening it belongs to. */
 function showGoName(g: Go, at: number) {
   const el = $('go-name')
@@ -1905,10 +1967,18 @@ function showGame() {
   const watch = chosen('go-colour') === 'none'
   $('go-rank-white').hidden = !watch
   $('go-rank-label').textContent = watch ? 'Black’s rank' : 'Opponent’s rank'
+  const time = GO_TIMES[$<HTMLSelectElement>('go-time').value]?.time
+  $('go-time-note').textContent = !time
+    ? ''
+    : time.periods
+      ? `Once the ${time.main / 60} minutes are gone, each move has ${time.period} seconds. Taking longer uses up one of ${time.periods} periods, and with the last the game is lost.`
+      : `Every move adds ${time.increment} seconds to the clock.`
   showThinking()
   showGoFile()
   showSetup()
 }
+for (const [value, { name }] of Object.entries(GO_TIMES)) $('go-time').append(Object.assign(document.createElement('option'), { value, textContent: name }))
+$('go-time').onchange = showGame
 document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-colour"], input[name="go-think"]').forEach((i) => (i.onchange = showGame))
 /** whether the network should run on the graphics card here, before it is loaded; null until the browser has said */
 let graphics: boolean | null = null
@@ -2031,7 +2101,7 @@ function showGoFile() {
       goFile = readSgf(goText.value)
       const { settings: s, moves, recorded } = goFile
       const names = s.names ? `${s.names.b ?? 'Black'} against ${s.names.w ?? 'White'}, ` : ''
-      const result = recorded ? `, ${STONE_NAME[recorded.winner]} won ${recorded.reason === 'resignation' ? 'by resignation' : `by ${points(recorded.margin!)}`}` : ''
+      const result = recorded ? `, ${STONE_NAME[recorded.winner]} won ${recorded.reason === 'resignation' ? 'by resignation' : recorded.reason === 'time' ? 'on time' : `by ${points(recorded.margin!)}`}` : ''
       note = `${names}${s.size}×${s.size}, ${s.scoring === 'area' ? 'area' : 'territory'} counting, komi ${s.komi}${s.handicap ? `, ${s.handicap} handicap stones` : ''}: ${moves.length} moves${result}. Play goes on from the last move.`
     } catch (e) {
       wrong = true
@@ -2110,6 +2180,7 @@ function openNewGame() {
   for (const [name, value] of [['go-who', prefs.goWho], ['go-colour', prefs.goColour], ['go-think', prefs.goThink]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   $<HTMLInputElement>('go-turning').checked = prefs.turning
+  $<HTMLSelectElement>('go-time').value = Object.hasOwn(GO_TIMES, prefs.goTime) ? prefs.goTime : 'none'
   goRank.rank = prefs.goRank
   goRankW.rank = prefs.goRankW
   showMode()
@@ -2127,7 +2198,7 @@ dialog('new-game').addEventListener('close', () => {
     const vsComputer = chosen('go-who') === 'computer'
     if (chosen('go-who') === 'online') return startOnlineGo()
     if (!vsComputer) prefs.turning = $<HTMLInputElement>('go-turning').checked
-    Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: goRank.rank, goRankW: goRankW.rank, goThink: chosen('go-think') })
+    Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: goRank.rank, goRankW: goRankW.rank, goThink: chosen('go-think'), goTime: $<HTMLSelectElement>('go-time').value })
     savePrefs()
     // the ranks the computer plays each side at: the side the player does not take, or both when the player watches
     // Either: a colour drawn at random, as players nigiri for it
@@ -2144,7 +2215,7 @@ dialog('new-game').addEventListener('close', () => {
     }
     if (goFile) {
       const recorded = goFile.recorded
-      enterGo(Go.restore({ ...goFile, settings: { ...goFile.settings, ...computer, ...names(goFile.settings.names) } }))
+      enterGo(Go.restore({ ...goFile, settings: { ...goFile.settings, ...computer, ...names(goFile.settings.names), ...(goFile.result ? {} : goTime()) } }))
       if (recorded && !go!.result) say(`The record ends with ${STONE_NAME[recorded.winner]} winning by ${points(recorded.margin!)}. Pass twice to count it here.`)
       return
     }
@@ -2162,6 +2233,7 @@ dialog('new-game').addEventListener('close', () => {
         ...(given.length ? { setup: { b: given, w: [] }, first: 'w' as const, handicap } : {}),
         ...computer,
         ...names(),
+        ...goTime(),
       }),
     )
   }
@@ -2207,11 +2279,16 @@ function startOnlineChess() {
   begin({ elo: prefs.elo, playerElo: prefs.elo, player, time, online: { id: newId() } })
   void invite()
 }
+/** the time chosen for a new game of go, as its settings hold it */
+const goTime = () => {
+  const time = GO_TIMES[prefs.goTime]?.time
+  return time ? { time } : {}
+}
 function startOnlineGo() {
   const size = Number(chosen('go-size')) as GoSize
   const scoring = chosen('go-rules') as Scoring
   const handicap = Number($<HTMLSelectElement>('go-handicap').value)
-  Object.assign(prefs, { goWho: 'online', goColour: chosen('go-colour'), goSize: size, goRules: scoring, goHandicap: handicap })
+  Object.assign(prefs, { goWho: 'online', goColour: chosen('go-colour'), goSize: size, goRules: scoring, goHandicap: handicap, goTime: $<HTMLSelectElement>('go-time').value })
   savePrefs()
   const picked = chosen('go-colour')
   const me: Stone = picked === 'w' ? 'w' : picked === 'random' ? (Math.random() < 0.5 ? 'b' : 'w') : 'b'
@@ -2224,6 +2301,7 @@ function startOnlineGo() {
       komi: handicapKomi(scoring, handicap),
       ...(given.length ? { setup: { b: given, w: [] }, first: 'w' as const, handicap } : {}),
       online: { id: newId(), me },
+      ...goTime(),
       names: { [me]: 'You', [otherStone(me)]: 'Friend' },
     }),
   )
@@ -2773,11 +2851,12 @@ button('go-analysis').onclick = () => {
   dialog('analysis').showModal()
 }
 button('go-pass').onclick = () => {
+  tendGoClock()
   if (!go || go.counting || go.result || computerToPlay(go) || !myGoTurn(go)) return
   const g = go
   const who = g.turn
   g.play('pass')
-  sendOnline({ t: 'move', ply: g.moves.length - 1, move: 'pass' })
+  sendOnline({ t: 'move', ply: g.moves.length - 1, move: 'pass', time: g.clock?.save() })
   say(g.counting ? null : `${STONE_NAME[who]} passes.`)
   showGo(false)
   goTurnBoard()
@@ -2907,8 +2986,8 @@ function showOnline() {
 function inviteFor(): Invite | null {
   const online = go?.settings.online
   if (go && online) {
-    const { size, scoring, komi, setup, first, handicap } = go.settings
-    return { game: 'go', id: online.id, host: online.me, settings: { size, scoring, komi, setup, first, handicap } }
+    const { size, scoring, komi, setup, first, handicap, time } = go.settings
+    return { game: 'go', id: online.id, host: online.me, settings: { size, scoring, komi, setup, first, handicap, time } }
   }
   const s = game.settings
   return !go && started && s.online ? { game: 'chess', id: s.online.id, host: s.player, time: s.time, start: s.start } : null
@@ -2918,7 +2997,7 @@ function describeInvite(i: Invite, mine: boolean): string {
   const what =
     i.game === 'chess'
       ? `chess, ${i.time ? `${i.time.minutes}+${i.time.increment} on the clock` : 'with no clock'}`
-      : `go on a ${i.settings.size}×${i.settings.size} board, ${i.settings.scoring} counting, ${i.settings.handicap ? `${i.settings.handicap} handicap stones` : `komi ${i.settings.komi}`}`
+      : `go on a ${i.settings.size}×${i.settings.size} board, ${i.settings.scoring} counting, ${i.settings.handicap ? `${i.settings.handicap} handicap stones` : `komi ${i.settings.komi}`}, ${i.settings.time ? describeTime(i.settings.time) : 'with no clock'}`
   return `${mine ? 'A game of' : 'Your friend invites you to a game of'} ${what}. You play ${me}.`
 }
 
@@ -3094,7 +3173,7 @@ function sendState() {
   if (!id) return
   if (go) {
     const s = go.save()
-    return void sendOnline({ t: 'state', id, moves: s.moves, clock: null, result: s.result, counting: s.counting, dead: s.dead })
+    return void sendOnline({ t: 'state', id, moves: s.moves, clock: null, result: s.result, counting: s.counting, dead: s.dead, time: s.clock ?? undefined })
   }
   const s = game.save()
   sendOnline({ t: 'state', id, moves: s.moves, clock: s.clock, result: s.result })
@@ -3124,7 +3203,7 @@ function hearState(m: Extract<Message, { t: 'state' }>) {
   try {
     if (go) {
       const g = go
-      return enterGo(Go.restore({ ...g.save(), moves: m.moves, dead: m.dead ?? [], counting: !!m.counting, result: m.result as GoResult | null }), false)
+      return enterGo(Go.restore({ ...g.save(), moves: m.moves, dead: m.dead ?? [], counting: !!m.counting, result: m.result as GoResult | null, clock: m.time ?? g.clock?.save() }), false)
     }
     game = Game.restore({ settings: game.settings, moves: m.moves, clock: m.clock ?? game.clock, result: m.result as Result | null })
     present()
@@ -3179,14 +3258,17 @@ function hearGo(g: Go, m: Message) {
       if (g.result || g.counting || m.ply !== g.moves.length || g.turn === me || p === null || (p !== 'pass' && !g.legal(p))) return sendState()
       const who = g.turn
       g.play(p)
+      // the page of the side that moved timed it
+      if (m.time) g.clock?.set(m.time)
       say(p === 'pass' && !g.counting ? `${STONE_NAME[who]} passes.` : null)
       showGo(p !== 'pass')
       if (g.counting) openPanel(true)
       return
     }
     case 'over':
-      if (!g.result && m.result.reason === 'resignation' && m.result.winner === me) {
-        g.resign(otherStone(me))
+      if (!g.result && ((m.result.reason === 'resignation' && m.result.winner === me) || (m.result.reason === 'time' && g.clock))) {
+        if (m.result.reason === 'time') g.flag(m.result.winner === 'b' ? 'w' : 'b')
+        else g.resign(otherStone(me))
         showGo(false)
         openPanel(true)
       }
@@ -3295,7 +3377,7 @@ exporting('export-gltf', async (set) => {
 })
 for (const id of ['settings', 'promotion']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
 addEventListener('pointerdown', wakeSound, { once: true })
-addEventListener('pagehide', () => started && keep())
+addEventListener('pagehide', () => (started && keep(), go?.clock && keepGo()))
 // the friend's page hears at once that this one left, rather than waiting for it to come back;
 // a page kept to come back to (the back-forward cache) is not leaving
 addEventListener('pagehide', (e) => !e.persisted && peer && hangUp())
@@ -3303,6 +3385,7 @@ addEventListener('pagehide', (e) => !e.persisted && peer && hangUp())
 maia.onchange = showMaia
 button('maia-retry').onclick = () => void maia.load(true).catch(() => undefined)
 addEventListener('online', () => maia.state === 'failed' && void maia.load(true).catch(() => undefined))
+setInterval(() => go && tendGoClock(), 100)
 setInterval(() => {
   // the flag can also fall while a move is made or the game is saved
   if (!table || go || !game.clock || announced === game) return // without a board there is nothing to show yet
