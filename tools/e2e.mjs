@@ -323,6 +323,9 @@ for (const name of ['E5', 'D5', 'E5', 'C3']) {
 }
 // the second E5 met a stone, and was no move
 assert.equal(await moves(), 'E5 D5 C3')
+// the stones came out of the bowls: 41 and 40 to begin with, two of Black's played and one of White's
+await p.waitForTimeout(600)
+assert.deepEqual(await p.evaluate(() => { const { loose, stones } = staunton.table.goban; return [loose.b.count, loose.w.count, stones.b.count, stones.w.count] }), [39, 39, 2, 1])
 step('go: click to place a stone')
 // looking back: the board shows move 2, a click plays nothing, and End comes back to the game
 await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(300)

@@ -350,7 +350,8 @@ export class FlatTable {
     this.draw()
   }
   readonly goban = {
-    onland: () => {},
+    onland: (_force: number) => {},
+    brisk: false,
     setWood: (w: GoWood) => ((this.wood = w), this.draw()),
     setStones: (s: GoStones) => ((this.stoneLook = s in GO_STONES ? s : 'shell'), this.draw()),
     // the bowls are only in the photographs
@@ -371,7 +372,7 @@ export class FlatTable {
       this.size = view.size
       this.ring = ring
       this.draw()
-      if (fresh) this.goban.onland()
+      if (fresh) this.goban.onland(1)
     },
   }
   readonly stage: Record<string, unknown> & { inset: () => number } = {

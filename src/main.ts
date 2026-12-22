@@ -336,7 +336,8 @@ function goTurnBoard() {
     side = want
     showGo(false)
     lookFrom(above)
-  }, 650)
+    // once the stone is down, and those it took lie in the lid
+  }, g.captured.length ? 1500 : 900)
 }
 
 // ---- the computer at go -------------------------------------------------------------
@@ -704,7 +705,7 @@ function enterGo(g: Go, animate = true) {
   table.setClock(null, 'w')
   table.playGo(g.size, stones)
   dressGo()
-  table.goban.onland = () => clack()
+  table.goban.onland = (force) => clack(force)
   side = sideNear(g)
   goPaused = false
   goImproving = false
@@ -845,6 +846,7 @@ function showGo(animate: boolean) {
   const advice = !past && !g.counting && !g.result && goAdvice?.g === g && goAdvice.key === key ? goAdvice.a : null
   table.goban.suggest(advice && advice.point >= 0 ? advice.point : null, advice?.colour)
   if (flat) void wearPictures()
+  table.goban.brisk = goHurried && watching(g)
   table.goban.show(
     past
       ? { size: g.size, board: past.board, last: past.last, dead: new Set(), owner: null, taken: past.taken }

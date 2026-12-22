@@ -382,19 +382,51 @@ interface Placed {
   dx: number
   dz: number
   yaw: number
-  /** height above the board, for a stone being set down or taken up */
+  /** height above the board, for a stone being set down */
   lift: number
-  /** 1 standing, 0 gone */
-  scale: number
+  /** where a stone on its way between the board, a bowl and a lid is just now */
+  aloft: Pose | null
+  /** it is on its way off the board, or about to be */
+  leaving: boolean
   /** which stone it is, from 0 to 1: its figure and shade */
   seed: number
+}
+interface Pose {
+  at: Vector3
+  turn: Quaternion
 }
 interface Motion {
   point: number
   start: number
   length: number
-  kind: 'down' | 'up'
+  /** dropped from just above its point, brought from the bowl, or taken away to a bowl or a lid */
+  kind: 'drop' | 'come' | 'go'
+  from?: Pose
+  to?: Pose
+  /** for a stone taken away: whose bowl or lid it goes to */
+  where?: { in: 'bowl' | 'lid'; of: 'b' | 'w' }
+  begun?: boolean
 }
+/** how high above its point a stone is held before it is set down */
+const HELD = 0.28
+/** how long a stone is on its way, and how long after one another several are taken, in milliseconds */
+const WAY = 440
+const NEXT = 70
+const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
+/** Where a stone carried from one place to another is at `t`: lifted out first, carried over, and let down at the end. */
+function carried({ from, to }: { from: Pose; to: Pose }, t: number): Pose {
+  const travel = Math.min(1, t / 0.82)
+  const fall = Math.max(0, (t - 0.82) / 0.18)
+  const over = ease(travel)
+  const at = from.at.clone().lerp(to.at, over)
+  const above = to.at.y + HELD
+  // up quickly at first, clear of the bowl's lip, then level; the last of the way straight down
+  const rise = ease(Math.min(1, travel * 1.7))
+  at.y = from.at.y + (above - from.at.y) * rise + 0.45 * Math.sin(Math.PI * travel) - HELD * fall * fall
+  return { at, turn: from.turn.clone().slerp(to.turn, over) }
+}
+const ONE = new Vector3(1, 1, 1)
+const other = (c: 'b' | 'w') => (c === 'b' ? 'w' : 'b')
 
 export class Goban {
   readonly group = new Group()
@@ -433,8 +465,13 @@ export class Goban {
   private dead = new Set<number>()
   private last = -1
   private dirty = true
-  /** a stone has just come down */
-  onland: () => void = () => {}
+  /** a stone has just come down, on the board with force 1, softer into a lid */
+  onland: (force: number) => void = () => {}
+  /** stones only drop onto their points, for a game played fast */
+  brisk = false
+  private view: Pick<GoView, 'dead' | 'owner'> = { dead: new Set(), owner: null }
+  /** which stones lie in the bowls and lids, by the stones' colour: see `Placed.seed` */
+  private kept: Record<'bowl' | 'lid', Record<'b' | 'w', number[]>>
   private lacquered: MeshPhysicalMaterial
   /** each player's bowl and lid: Black's bowl holds black stones, and Black's lid the white stones Black has taken */
   private bowls: Record<'b' | 'w', { bowl: Mesh; lid: Mesh }>
@@ -545,10 +582,6 @@ export class Goban {
     this.bowls = { b: { bowl: part(bowlShape), lid: part(lidShape) }, w: { bowl: part(bowlShape), lid: part(lidShape) } }
     const loose = (c: 'b' | 'w') => {
       const i = new InstancedMesh(seeded(lens(STONE[c].d, STONE[c].h), BOWL_MOST + TAKEN_SHOWN), this.stones[c].material, BOWL_MOST + TAKEN_SHOWN)
-      // the stones in the bowls and lids stay the ones they are
-      const seed = i.geometry.attributes.seed
-      const rnd = randoms(c === 'b' ? 101 : 211)
-      for (let k = 0; k < seed.count; k++) seed.setX(k, rnd())
       i.castShadow = i.receiveShadow = true
       i.frustumCulled = false
       i.count = 0
@@ -556,6 +589,11 @@ export class Goban {
       return i
     }
     this.loose = { b: loose('b'), w: loose('w') }
+    const some = (n: number, seed: number) => {
+      const rnd = randoms(seed)
+      return Array.from({ length: n }, rnd)
+    }
+    this.kept = { bowl: { b: some(BOWL_MOST, 101), w: some(BOWL_MOST, 211) }, lid: { b: some(TAKEN_SHOWN, 307), w: some(TAKEN_SHOWN, 401) } }
 
     this.ghost = new Mesh(lens(STONE.b.d, STONE.b.h), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }))
     this.ghost.visible = false
@@ -636,23 +674,44 @@ export class Goban {
     }
     occluders.count.value = n
   }
+  /** a bowl's or lid's place on the table: the heaps are worked out in it scaled, with stones of their real size */
+  private frame(where: { in: 'bowl' | 'lid'; of: 'b' | 'w' }) {
+    const o = this.bowls[where.of][where.in]
+    return new Matrix4().compose(o.position, o.quaternion, new Vector3(1, 1, 1))
+  }
+  /** Where the n-th stone (from 0) of a bowl or a lid lies. */
+  private bed(where: { in: 'bowl' | 'lid'; of: 'b' | 'w' }, n: number): Pose | null {
+    const heap = where.in === 'bowl' ? inBowl(where.of, this.size, n + 1) : inLid(other(where.of), this.size, Math.min(TAKEN_SHOWN, n + 1))
+    if (n < 0 || !heap[n]) return null
+    const pose = { at: new Vector3(), turn: new Quaternion() }
+    this.frame(where).multiply(heap[n]).decompose(pose.at, pose.turn, new Vector3())
+    return pose
+  }
+  /** stones still on their way to a bowl or a lid, which do not lie in it yet */
+  private awaited(where: 'bowl' | 'lid', of: 'b' | 'w') {
+    return this.motions.filter((m) => m.where?.in === where && m.where.of === of).length
+  }
   /** Lays the stones in the bowls, and those taken in the lids. */
   private fill() {
     const m = new Matrix4()
     for (const c of ['b', 'w'] as const) {
       const mesh = this.loose[c]
-      const bowl = this.bowls[c].bowl
+      const seed = mesh.geometry.attributes.seed
       let k = 0
-      // the heaps are worked out in the scaled bowl and lid, with stones of their real size: place them, not scale them
-      const frame = (o: Mesh) => new Matrix4().compose(o.position, o.quaternion, new Vector3(1, 1, 1))
-      for (const s of inBowl(c, this.size, this.left[c])) mesh.setMatrixAt(k++, m.multiplyMatrices(frame(bowl), s))
-
+      const lay = (where: { in: 'bowl' | 'lid'; of: 'b' | 'w' }, stones: Matrix4[]) => {
+        const frame = this.frame(where)
+        stones.forEach((s, i) => {
+          seed.setX(k, this.kept[where.in][c][i])
+          mesh.setMatrixAt(k++, m.multiplyMatrices(frame, s))
+        })
+      }
+      lay({ in: 'bowl', of: c }, inBowl(c, this.size, this.left[c] - this.awaited('bowl', c)))
       // the stones of this colour that the other side has taken lie in the other side's lid
-      const other = c === 'b' ? 'w' : 'b'
-      const lid = this.bowls[other].lid
-      for (const s of inLid(c, this.size, Math.min(TAKEN_SHOWN, this.taken[other]))) mesh.setMatrixAt(k++, m.multiplyMatrices(frame(lid), s))
+      const taker = other(c)
+      lay({ in: 'lid', of: taker }, inLid(c, this.size, Math.max(0, Math.min(TAKEN_SHOWN, this.taken[taker] - this.awaited('lid', taker)))))
       mesh.count = k
       mesh.instanceMatrix.needsUpdate = true
+      seed.needsUpdate = true
     }
   }
 
@@ -889,80 +948,136 @@ export class Goban {
   show(view: GoView, now: number, animate: boolean, lastMark: boolean) {
     if (view.size !== this.size) this.setSize(view.size)
     const n = this.size
-    for (let p = 0; p < n * n; p++) {
-      const rnd = this.steady ? randoms(p * 7919 + 11) : Math.random
-      const c = view.board[p] as 0 | 1 | 2
-      const was = this.placed.get(p)
-      if (c && (!was || was.colour !== c || was.scale < 1)) {
-        // a stone lands a little off the point and turned its own way
-        const s: Placed = { colour: c as 1 | 2, dx: (rnd() - 0.5) * 1.2 * MM, dz: (rnd() - 0.5) * 1.2 * MM, yaw: rnd() * Math.PI * 2, lift: 0, scale: 1, seed: rnd() }
-        this.placed.set(p, s)
-        this.motions = this.motions.filter((m) => m.point !== p)
-        if (animate && p === view.last) {
-          s.lift = 0.3
-          this.motions.push({ point: p, start: now, length: 170, kind: 'down' })
-        }
-      } else if (!c && was && !this.motions.some((m) => m.point === p && m.kind === 'up')) {
-        if (animate) this.motions.push({ point: p, start: now + 120, length: 300, kind: 'up' })
-        else this.placed.delete(p)
-      }
+    const stands = (p: number) => {
+      const s = this.placed.get(p)
+      return s && !s.leaving ? s.colour : 0
     }
-    this.dead = view.dead
-    this.last = lastMark ? view.last : -1
+    const [come, gone]: number[][] = [[], []]
+    for (let p = 0; p < n * n; p++) {
+      const [is, was] = [view.board[p], stands(p)]
+      if (is && is !== was) come.push(p)
+      else if (!is && was) gone.push(p)
+    }
     // a bowl holds what of its set is neither on the board nor in the other side's lid; a long game may empty it
     const left = stonesInSet(n)
     for (let p = 0; p < n * n; p++) if (view.board[p]) left[view.board[p] === 1 ? 'b' : 'w']--
     left.b -= view.taken.w
     left.w -= view.taken.b
-    if (view.taken.b !== this.taken.b || view.taken.w !== this.taken.w || left.b !== this.left.b || left.w !== this.left.w) {
-      this.taken = { ...view.taken }
-      this.left = left
-      this.fill()
+    const before = { left: this.left, taken: this.taken }
+    this.left = left
+    this.taken = { ...view.taken }
+
+    // one move: a stone is brought, and those it takes are carried off; more at once is a jump through the game
+    const one = animate && come.length === 1 && come[0] === view.last
+    const calm = !this.brisk && !this.still
+    for (const p of come) {
+      const rnd = this.steady ? randoms(p * 7919 + 11) : Math.random
+      const colour = view.board[p] as 1 | 2
+      const c = colour === 1 ? 'b' : 'w'
+      // a stone lands a little off the point and turned its own way
+      const s: Placed = { colour, dx: (rnd() - 0.5) * 1.2 * MM, dz: (rnd() - 0.5) * 1.2 * MM, yaw: rnd() * Math.PI * 2, lift: 0, aloft: null, leaving: false, seed: rnd() }
+      this.placed.set(p, s)
+      this.motions = this.motions.filter((m) => m.point !== p)
+      if (!animate || p !== view.last) continue
+      const from = one && calm && before.left[c] > left[c] ? this.bed({ in: 'bowl', of: c }, left[c]) : null
+      if (from) {
+        s.seed = this.kept.bowl[c][left[c]]
+        s.aloft = from
+        this.motions.push({ point: p, start: now, length: WAY, kind: 'come', from, to: this.pose(p, s) })
+      } else {
+        s.lift = 0.3
+        this.motions.push({ point: p, start: now, length: 170, kind: 'drop' })
+      }
     }
-    for (let p = 0; p < n * n; p++) {
-      const c = view.board[p]
-      this.points[p * 4] = c === 1 && !view.dead.has(p) ? 255 : 0
-      this.points[p * 4 + 1] = c === 2 && !view.dead.has(p) ? 255 : 0
-      const o = view.owner?.[p] ?? 0
+    if (gone.length) {
+      const c = stands(gone[0]) === 1 ? 'b' : 'w'
+      const taker = other(c)
+      const took = one && view.taken[taker] - before.taken[taker] === gone.length
+      const back = animate && !come.length && gone.length === 1 && left[c] > before.left[c]
+      const [lx, lz] = view.last >= 0 ? this.centre(view.last) : [0, 0]
+      const far = (p: number) => Math.hypot(this.centre(p)[0] - lx, this.centre(p)[1] - lz)
+      // the nearest first; a great many are taken up faster, so that nobody waits for them
+      const next = Math.min(NEXT, 700 / gone.length)
+      gone.sort((a, b) => far(a) - far(b)).forEach((p, i) => {
+        const s = this.placed.get(p)!
+        const where = took ? ({ in: 'lid', of: taker } as const) : ({ in: 'bowl', of: c } as const)
+        const n = took ? before.taken[taker] + i : left[c] - 1
+        const to = (took || back) && calm ? this.bed(where, n) : null
+        this.motions = this.motions.filter((m) => m.point !== p)
+        if (!to) return void this.placed.delete(p)
+        s.leaving = true
+        s.lift = 0
+        this.kept[where.in][c][n] = s.seed
+        this.motions.push({ point: p, start: now + (took ? WAY + 60 + i * next : 0), length: WAY, kind: 'go', from: s.aloft ?? this.pose(p, s), to, where })
+      })
+    }
+    this.view = { dead: view.dead, owner: view.owner }
+    this.dead = view.dead
+    this.last = lastMark ? view.last : -1
+    this.fill()
+    this.mark()
+    this.dirty = true
+  }
+  /** where a stone stands on its point */
+  private pose(p: number, s: Placed): Pose {
+    const [x, z] = this.centre(p)
+    return { at: new Vector3(x + s.dx, s.lift, z + s.dz), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), s.yaw) }
+  }
+  /** someone who asked their device for less movement sees stones only set down */
+  private get still() {
+    return matchMedia('(prefers-reduced-motion: reduce)').matches
+  }
+  /** Tells the board's shader where stones stand, whose shade is on the wood, and what each point counts for. */
+  private mark() {
+    const { dead, owner } = this.view
+    const aloft = new Set(this.motions.filter((m) => m.kind !== 'go' || m.begun).map((m) => m.point))
+    for (let p = 0; p < this.size ** 2; p++) {
+      const s = this.placed.get(p)
+      const c = s && !aloft.has(p) ? s.colour : 0
+      this.points[p * 4] = c === 1 && !dead.has(p) ? 255 : 0
+      this.points[p * 4 + 1] = c === 2 && !dead.has(p) ? 255 : 0
+      const o = owner?.[p] ?? 0
       // a living stone needs no mark; empty points and dead stones show whom they count for
-      this.points[p * 4 + 2] = view.owner && (!c || view.dead.has(p)) ? (o === 1 ? 64 : o === 2 ? 192 : 0) : 0
+      this.points[p * 4 + 2] = owner && (!s || s.leaving || dead.has(p)) ? (o === 1 ? 64 : o === 2 ? 192 : 0) : 0
     }
     this.pointsTexture.needsUpdate = true
-    this.dirty = true
   }
 
   /** Advances the stones' motion; true while anything moves or changed. */
   update(now: number): boolean {
     const active = this.dirty || this.motions.length > 0
     for (const m of [...this.motions]) {
+      if (now < m.start) continue
       const s = this.placed.get(m.point)
-      const t = Math.min(1, Math.max(0, (now - m.start) / m.length))
-      if (!s) {
-        this.motions.splice(this.motions.indexOf(m), 1)
-        continue
+      const t = Math.min(1, (now - m.start) / m.length)
+      if (!m.begun) {
+        m.begun = true
+        if (m.kind === 'go') this.mark()
       }
-      if (m.kind === 'down') s.lift = 0.3 * (1 - t * t)
-      else {
-        s.lift = 0.25 * t
-        s.scale = 1 - t
-      }
-      if (t === 1) {
-        this.motions.splice(this.motions.indexOf(m), 1)
-        if (m.kind === 'down') this.onland()
-        else this.placed.delete(m.point)
+      if (s && m.kind === 'drop') s.lift = 0.3 * (1 - t * t)
+      else if (s) s.aloft = carried(m as { from: Pose; to: Pose }, t)
+      if (t < 1) continue
+      this.motions.splice(this.motions.indexOf(m), 1)
+      if (m.kind === 'go') {
+        this.placed.delete(m.point)
+        // it lies in the bowl or the lid from now on
+        this.fill()
+        if (m.where!.in === 'lid') this.onland(0.3)
+      } else {
+        if (s) s.aloft = null
+        this.mark()
+        this.onland(1)
       }
     }
     if (!active) return false
     this.dirty = false
     const counts = { b: 0, w: 0, bd: 0, wd: 0 }
     const m = new Matrix4()
-    const q = new Quaternion()
     const up = new Vector3(0, 1, 0)
     for (const [p, s] of this.placed) {
-      const key = ((s.colour === 1 ? 'b' : 'w') + (this.dead.has(p) && s.scale === 1 ? 'd' : '')) as keyof typeof counts
-      const [x, z] = this.centre(p)
-      q.setFromAxisAngle(up, s.yaw)
-      m.compose(new Vector3(x + s.dx, s.lift, z + s.dz), q, new Vector3(s.scale, s.scale, s.scale))
+      const key = ((s.colour === 1 ? 'b' : 'w') + (this.dead.has(p) && !s.leaving ? 'd' : '')) as keyof typeof counts
+      const { at, turn } = s.aloft ?? this.pose(p, s)
+      m.compose(at, turn, ONE)
       this.stones[key].geometry.attributes.seed.setX(counts[key], s.seed)
       this.stones[key].setMatrixAt(counts[key]++, m)
     }
@@ -977,10 +1092,10 @@ export class Goban {
       const tint = new Color()
       for (const [p, s] of this.placed) {
         const n = this.numbered[p] ?? 0
-        if (!n || n >= ATLAS * ATLAS || this.dead.has(p)) continue
+        if (!n || n >= ATLAS * ATLAS || this.dead.has(p) || s.aloft || s.leaving) continue
         const [x, z] = this.centre(p)
         const h = STONE[s.colour === 1 ? 'b' : 'w'].h
-        m.compose(new Vector3(x + s.dx, h * s.scale + s.lift + 0.3 * MM, z + s.dz), turn, new Vector3(s.scale, s.scale, s.scale))
+        m.compose(new Vector3(x + s.dx, h + s.lift + 0.3 * MM, z + s.dz), turn, ONE)
         this.numbers.setMatrixAt(labels, m)
         this.numberCells.setXY(labels, (n % ATLAS) / ATLAS, 1 - (Math.floor(n / ATLAS) + 1) / ATLAS)
         // the last move in colour, which the ring would otherwise mark: brass on black, red on white, where brass is faint
@@ -994,7 +1109,7 @@ export class Goban {
     this.numberCells.needsUpdate = true
     if (this.numbers.instanceColor) this.numbers.instanceColor.needsUpdate = true
     const ring = this.last >= 0 ? this.placed.get(this.last) : undefined
-    this.ring.visible = !!ring && !this.dead.has(this.last) && !this.numbered
+    this.ring.visible = !!ring && !ring.aloft && !this.dead.has(this.last) && !this.numbered
     if (ring) {
       const [x, z] = this.centre(this.last)
       const h = STONE[ring.colour === 1 ? 'b' : 'w'].h
