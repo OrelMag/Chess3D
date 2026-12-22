@@ -6,17 +6,17 @@
  */
 import { chooseGraphics } from './engine/graphics'
 
-const KEY = 'staunton.siteTestFifth'
+const KEY = 'staunton.siteTestSixth'
 /**
- * The fifth series asks what a 3D board beside the network would need. A: the network on the card, and the least WebGL
- * there can be. B: the network on the card, and a light go board, both drawn at every frame (`scene/light.ts`). C: the
- * site's own scene with the network on the processor, as iPhones have it unless the player chooses the card. Each comes
- * first, second and third in turn, as the first runs after the page is opened died more often in the third series.
+ * The sixth series: the light board lived in the fifth, 100 s at a time, but it was a plain one. Now the site's own
+ * board, stones and bowls drawn lightly (`RealBoard` in `scene/light.ts`) for ten minutes at a game's pace, and the
+ * site's whole scene on the card beside it, which is expected to die: if it lives too, the phone was in a good mood
+ * and the series proves less. Each run has its seconds.
  */
-const A: [string, string] = ['&capture&nonudge&noscene&spin', 'A, a triangle in WebGL']
-const B: [string, string] = ['&capture&nonudge&noscene&light', 'B, a light 3D board']
-const C: [string, string] = ['&cpu&game', 'C, the full scene, network on the processor']
-const ORDER = [A, B, C, B, C, A, C, A, B, A, B, C, B, C, A]
+type Kind = [flags: string, name: string, seconds: number]
+const REAL: Kind = ['&capture&nonudge&noscene&real&game', 'The real board, drawn lightly', 600]
+const WHOLE: Kind = ['&capture&nonudge&game', 'The whole 3D scene, for comparison', 100]
+const ORDER = [REAL, WHOLE, REAL, WHOLE]
 /** the turns a run took, for its line in the result */
 export const turns = (r: { cycles?: number; goingMs?: number; comingMs?: number; scene?: string; frames?: number } | null) =>
   `${r?.frames !== undefined ? `${r.frames} frames drawn, ` : ''}${r?.cycles ? `${r.cycles} turns, ` : ''}${r?.goingMs ? `gone in ${r.goingMs} ms, ` : ''}${r?.comingMs ? `back in ${r.comingMs} ms, ` : ''}`
@@ -43,10 +43,15 @@ export const keepBatch = (b: Batch) => {
   }
 }
 export const endBatch = () => localStorage.removeItem(KEY)
-/** how long each run goes on after its page loads (`&batch=20` for less) */
-export const BATCH_SECONDS = Number(/&batch=(\d+)/.exec(location.hash)?.[1] ?? 100)
+/** seconds for every run instead of its own, to try the series out (`&batch=20`) */
+const BRIEF = Number(/&batch=(\d+)/.exec(location.hash)?.[1] ?? 0)
+const seconds = (k: Kind) => BRIEF || k[2]
 export const batch: Batch | null = /^#site-test.*&batch\b/.test(location.hash) ? ((read(KEY) as Batch | null) ?? { at: 0, running: false, results: [] }) : null
 export const batchLength = ORDER.length
+/** how long the series takes, the pages' loading included */
+export const batchMinutes = Math.ceil(ORDER.reduce((n, k) => n + seconds(k) + 8, 0) / 60)
+/** how long this run goes on after its page loads */
+export const runSeconds = () => (batch && ORDER[batch.at] ? seconds(ORDER[batch.at]) : Infinity)
 
 const cpu = (at: number) => ORDER[at]?.[0].includes('&cpu')
 /** said only where it is not what the run asked for */

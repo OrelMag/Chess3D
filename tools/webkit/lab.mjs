@@ -14,6 +14,7 @@ const VARIANTS = {
   noscene: '#site-test&lab&noscene',
   spin: '#site-test&lab&noscene&spin',
   light: '#site-test&lab&noscene&light',
+  real: '#site-test&lab&noscene&real&game',
   cpu: '#site-test&lab&cpu&game',
   late: '#site-test&lab&late=25',
   capture: '#site-test&lab&capture&nonudge',

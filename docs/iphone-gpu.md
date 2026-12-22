@@ -116,6 +116,10 @@ If A and B live, a light scene of our own can be the live 3D board, and nothing 
 - The looks grew slower through the series, in all kinds, though most runs had a process of their own: the phone growing warm is the likely reason, not measured.
 - Not shown: the site's scene on the card was not run again in this series, a run lasts 100 s where a game lasts far longer, and B is plainer than a board anyone would want. Every part added to it has to be tried on the phone again.
 
+**The sixth series**, `#site-test&batch` since then, asks the same of a board one would want, and for as long as a game. `&real` (`RealBoard` in `src/scene/light.ts`) is the site's own `Goban`, with its woods, stones, bowls and heaps, in the light of the day room and with its soft shadow. The renderer around it is light: the browser's own smoothing of edges, a shadow map of 1024, the board's picture some 1200 pixels across, its painted canvases emptied once they are on the card, and no averaging, mirror or half-float pictures. It is drawn only when something changes; the view turns for 10 s and stands still for 10. Two runs of ten minutes, the network reading 100 positions and resting 3 s, each followed by 100 s of the site's whole scene on the card (`&game`), which should die as in the fourth series: if it lives, the phone is not in the state that ends pages, and the long runs prove less.
+
+*Results: not yet run on the phone.*
+
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.
 
 ## What visitors got before the flat board
@@ -153,7 +157,7 @@ The flags, added after `#site-test` with `&`:
 | `&noscene` | No 3D scene is ever made |
 | `&nosw` | The service worker is let go first; the next visit brings it back |
 | `&cpu` | The network stays on the processor, as on an iPhone at first |
-| `&spin`, `&light` | With `&noscene`: a triangle in WebGL, or a light go board, drawn at every frame beside the network |
+| `&spin`, `&light`, `&real` | With `&noscene`: a triangle in WebGL or a plain light go board, drawn at every frame beside the network, or the site's own board drawn lightly |
 | `&nohold`, `&nothrift` | The scene does not stop drawing, or does not draw fewer pixels, while the network runs |
 | `&lab` | Starts by itself and reports to the server, for `tools/webkit/lab.mjs` |
 | `&lost` | Gives up the 3D scene's WebGL context first (in Safari this does not free its memory, see above) |
