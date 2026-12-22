@@ -54,8 +54,8 @@ const TAB = (() => {
   }
 })()
 /**
- * The worker refused the card, wrong or slow. Named anew on 22 December 2026: for an hour that day a fault of the site's
- * own marked every card `refused`, and those are tried again.
+ * The worker refused the card, wrong or slow. Named anew on 22 December 2026: for nine minutes that day a fault of the
+ * site's own marked every card `refused`, and those are tried again.
  */
 const REFUSED = 'refused-2'
 const TRYING = `trying ${TAB}`

@@ -21,7 +21,7 @@ There is a way to see Safari's memory without a Mac of our own: GitHub's. `.gith
 
 Again no `JetsamEvent` and no crash report was left on the phone. So the copies were not the cause, and the deaths still keep to a time and not to a count.
 
-**The second series** (`src/testbatch.ts`) took one suspect away in each run, every run `&capture&nonudge&slow` otherwise. A fault of ours (`env.webgpu.device` is the device, not a promise of it) had every card refused that hour, so all ten ran on the processor, after a failed start on the card. The browser named itself Brave, not Safari; it is WebKit too.
+**The second series** (`src/testbatch.ts`) took one suspect away in each run, every run `&capture&nonudge&slow` otherwise. A fault of ours (`env.webgpu.device` is the device, not a promise of it) had every card refused for nine minutes that morning (07:05 to 07:14 UTC), so all ten ran on the processor, after a failed start on the card. **The browser was Brave, and had been in every test on the phone before**, as the user said on 22 December: wherever this page says Safari of the phone, read Brave. Every browser on an iPhone draws with WebKit, but Brave holds it in an app of its own, with its own additions to every page. Safari itself has never been tried.
 
 | Taken away | Positions | Seconds after loading |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Again no `JetsamEvent` and no crash report was left on the phone. So the copies 
 - The service worker is not the cause, nor is putting the scene away, which does not save the page either.
 - No run lost its WebGL context first, so there is no sign that Safari's graphics process dies before the page.
 
-**Next:** which part of the scene Safari really gives back: the lab's `stow`, `empty` and `small`.
+**Next:** the same series in Safari, to see whether the limit is Brave's. And which part of the scene Safari really gives back: the lab's `stow`, `empty` and `small`.
 
 **Corrections to what follows:**
 
