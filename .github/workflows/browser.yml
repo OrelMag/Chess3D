@@ -1,11 +1,14 @@
 # Plays the built site in Chrome with a real mouse (tools/e2e.mjs), its parts shared out among several machines.
-# Publishing waits for it; it can also be started by hand for any branch.
+# It runs beside publishing and does not hold it up: GitHub's Macs can keep a run waiting for a quarter of an hour.
+# Push to the branch browser-checks to have a change played before it goes to main.
 name: Browser checks
 on:
-  workflow_call:
   workflow_dispatch:
   push:
-    branches: [browser-checks]
+    branches: [main, browser-checks]
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

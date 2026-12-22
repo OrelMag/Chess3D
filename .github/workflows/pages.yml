@@ -12,11 +12,11 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  # beside the build, so that publishing waits only for the slower of the two
-  browser:
-    uses: ./.github/workflows/browser.yml
-  build:
+  publish:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,13 +29,6 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
-  publish:
-    needs: [browser, build]
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
       # GitHub sometimes lists the upload a few seconds late, and deploying before that fails
       - name: Wait for the upload to be listed
         env:

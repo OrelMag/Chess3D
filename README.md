@@ -86,7 +86,7 @@ npm test           # rules, clocks, move encoding, opponent, closed export solid
 npm run build      # static site in dist/
 ```
 
-A push to `main` tests and builds the site, plays it in Chrome on several of GitHub's Macs at once (`.github/workflows/browser.yml`), and publishes it when all of that passes (`.github/workflows/pages.yml`). In the repository settings, set Pages to deploy from GitHub Actions.
+A push to `main` tests, builds and publishes the site (`.github/workflows/pages.yml`). Beside that, the built site is played in Chrome on several of GitHub's Macs at once (`.github/workflows/browser.yml`), which says so when something broke but does not hold up publishing. In the repository settings, set Pages to deploy from GitHub Actions.
 
 ## How it is made
 

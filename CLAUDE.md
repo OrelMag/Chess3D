@@ -1,7 +1,7 @@
 # Grand Strategy (Chess3D)
 
 A photorealistic Staunton chess set in the browser with a human-like opponent. Static site, no server.
-Live: https://orelmag.github.io/Chess3D/. **Every push to `main` tests, builds, plays it in Chrome (`browser.yml`) and publishes it.** To run the browser checks before that, push to the branch `browser-checks`.
+Live: https://orelmag.github.io/Chess3D/. **Every push to `main` tests, builds and publishes it.** `browser.yml` plays it in Chrome on GitHub's Macs beside that, without holding it up; look at its result after a push, or push to the branch `browser-checks` first.
 
 ## Commands
 
