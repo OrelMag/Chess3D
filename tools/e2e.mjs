@@ -614,7 +614,10 @@ const spot = (x, y) => p.evaluate(([x, y]) => {
 await black(0); await point('K10')
 await p.waitForFunction(() => /not the move of this sequence/.test(document.querySelector('#advice').textContent) && !staunton.go().moves.length, null, { timeout: 15000 })
 await point(await spot(3, 5)); await black(2)
-assert.match(await p.textContent('#go-problem-note'), /hane stops it/)
+assert.match(await p.textContent('#go-problem-note'), /attachment underneath.*hane stops it/)
+// on a phone, with the menu closed, it is read over the table
+await p.setViewportSize({ width: 390, height: 844 }); assert.equal(await p.isVisible('#told'), true)
+await p.setViewportSize({ width: 1400, height: 800 }); assert.equal(await p.isVisible('#told'), false)
 await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone')); await black(2)
 await point(await spot(3, 4)); await black(4)
 await p.waitForTimeout(900); await p.screenshot({ path: '.shots/e-corner.png' })

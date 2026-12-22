@@ -1330,3 +1330,34 @@ button.link {
     width: auto;
   }
 }
+
+/* ---- what is said in an exercise, where the menu is closed ---- */
+#told {
+  display: none;
+}
+@media (max-width: 820px), (max-height: 560px) {
+  #told:not([hidden]) {
+    display: block;
+    position: absolute;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 54px);
+    width: 236px;
+    max-height: calc(100% - 100px);
+    overflow: auto;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--wood);
+  }
+  #told:has(~ #panel.open) {
+    visibility: hidden;
+  }
+}
+@media (max-width: 820px) and (orientation: portrait) {
+  #told:not([hidden]) {
+    left: 10px;
+    right: 10px;
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
+    width: auto;
+  }
+}

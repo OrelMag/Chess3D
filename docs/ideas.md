@@ -67,7 +67,7 @@ Nothing is in progress. Suggested order:
 - [x] Learn from your mistakes: positions misplayed in reviewed games come back as exercises, chess and go (`513e455`)
 - [x] Opening trainer: chess openings against the replies people really play (`b2e9596`)
 - [x] Corner sequences of go to practise, the same way (`d3f0025`)
-- [x] Guided first lessons on the 3D board, chess and go
+- [x] Guided first lessons on the 3D board, chess and go (`dc25531`)
 - [ ] Your rating and progress over time, from the games in the library
 - [ ] Endgame practice, famous games, capture go and Chess960
 

@@ -896,6 +896,7 @@ function showGo(animate: boolean) {
   // a suggestion stands until a move is played or taken back
   const advice = !past && !g.counting && !g.result && goAdvice?.g === g && goAdvice.key === key ? goAdvice.a : null
   showGoProblem(g, looking)
+  showTold()
   table.goban.suggest(advice && advice.point >= 0 ? advice.point : null, advice?.colour)
   const onBoard = past?.board ?? g.board
   // a game over or being counted has no next move to warn of; a ko is only closed in the position to be played
@@ -1287,7 +1288,13 @@ function showGoProblem(g: Go, looking: boolean) {
   const over = s?.stage === 'solved' || s?.stage === 'failed'
   // the word Correct opens most of the authors' comments on a solution: the heading says it already
   const words = s?.at?.c?.replace(/^\W*(this is )?(also )?correct\b[.,!:]?\s*(if (?=[A-Z]))?/i, (_, __, ___, cond) => cond ?? '') ?? ''
-  const said = s?.stage === 'solved' ? words && words[0].toUpperCase() + words.slice(1) : (s?.at?.c ?? '')
+  let said = s?.stage === 'solved' ? words && words[0].toUpperCase() + words.slice(1) : (s?.at?.c ?? '')
+  // White answers at once in a corner: what the player's own move was for is still to be read
+  const played = goViewed === null ? g.moves : g.moves.slice(0, goViewed)
+  if (corner && p && played.length && s?.at) {
+    const own = played.length % 2 ? null : standing(p, played.slice(0, -1)).at
+    said = `${own ? `${own.m}: ${own.c} ` : ''}${s.at.m}: ${s.at.c}`
+  }
   const head = !s || looking ? '' : s.stage === 'solved' ? (corner ? (g.settings.problem!.done === 'shown' ? 'The whole sequence.' : g.settings.problem!.missed ? 'That is the sequence.' : 'Every move at the first try.') : g.settings.problem!.done === 'shown' ? 'The answer.' : g.settings.problem!.missed ? 'Solved.' : 'Solved at the first try.') : s.stage === 'failed' ? 'Not the solution.' : ''
   $('go-problem-note').replaceChildren(...(head ? [Object.assign(document.createElement('strong'), { textContent: head })] : []), ...(said ? [` ${said}`] : []))
   $('go-problem-note').hidden = !head && !said
@@ -2286,6 +2293,15 @@ async function hint() {
 function say(text: string | null) {
   $('advice').textContent = text
   $('advice').hidden = !text
+  showTold()
+}
+/** On a small screen the menu is closed over what is said of the moves in an exercise, so it is said over the table as well. */
+function showTold() {
+  const exercise = go ? go.settings.problem && !go.settings.problem.course : game.settings.training || game.settings.puzzle
+  const note = $('go-problem-note')
+  const text = !exercise ? '' : [$('advice').textContent, go && !note.hidden ? note.textContent : ''].filter(Boolean).join(' ').trim()
+  $('told').textContent = text
+  $('told').hidden = !text
 }
 function refreshMarks() {
   const { chess, last } = position()
@@ -2351,7 +2367,7 @@ function showRival() {
 }
 const trainingAsk = () => {
   const o = openingBy(game.settings.training!.id)
-  return game.ply < lineOf(o).length ? `Play the ${o.name}` : 'Find a sound move'
+  return game.ply < lineOf(o).length ? 'Find the opening’s move' : 'Find a sound move'
 }
 /** What an artificial player is doing, in a few words. */
 function mindOf(who: Color): string {
@@ -2382,6 +2398,7 @@ function showMaia() {
 function sync() {
   if (go) return
   showCourse()
+  showTold()
   // first, since a game whose friend is away cannot be moved in
   showOnline()
   showMaia()
