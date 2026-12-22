@@ -569,6 +569,8 @@ step('library: mistakes practised, chess and go, and put off until later')
 }
 if (plays('openings')) {
 // an opening: its moves from memory, then sound ones against Maia; a slip is taken back, and a reload goes on from there
+const drill = await fresh({ viewport: { width: 1200, height: 860 } })
+p = await drill.newPage(); watch(p)
 await p.goto(url); await p.waitForSelector('#new-game[open]')
 await p.check('input[value=opening]'); await p.selectOption('#opening-choice', 'caro-classical')
 assert.match(await p.textContent('#opening-line'), /^1\. e4 c6 2\. d4 d5/)

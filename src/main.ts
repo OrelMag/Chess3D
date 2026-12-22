@@ -2382,7 +2382,7 @@ async function hint() {
   try {
     const [best] = await adviser.search(game.chess.fen(), { movetime: 900 })
     if (game !== mine || game.ply !== ply || !best) return
-    const m = game.movesFrom(best.uci.slice(0, 2)).find((x) => x.to === best.uci.slice(2, 4))
+    const m = game.movesFrom(best.uci.slice(0, 2)).find((x) => x.lan === best.uci)
     if (!m) return
     hinted = { game, ply, uci: best.uci }
     game.settings.endgame?.missed.push(ply + 1)
