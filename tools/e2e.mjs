@@ -595,6 +595,35 @@ step('openings: a poor move is taken back, a reload goes on, and the moves are c
 await p.click('#play-on'); await p.waitForFunction(() => !staunton.game().settings.training && staunton.game().ply >= 23 && staunton.game().playersTurn, null, { timeout: 20000 })
 assert.equal(await p.isVisible('#back'), true)
 step('openings: played on as a game')
+// a corner sequence at go: a move that is not in it is taken back, White answers, each move says what it is for, and the end counts
+await p.click('#new'); await p.check('input[name=game][value=go]'); await p.check('input[name=go-who][value=corner]')
+await p.selectOption('#go-corner', 'attach'); await p.check('input[name=go-corner-side][value=hold]')
+await p.waitForTimeout(300); await p.screenshot({ path: '.shots/e-corners.png' })
+await p.click('#new-start'); await p.waitForFunction(() => staunton.go()?.settings.problem?.corner)
+const point = async (m) => { await p.fill('#go-typed-move', m); await p.press('#go-typed-move', 'Enter') }
+const black = (n) => p.waitForFunction((n) => staunton.go().moves.length === n && !document.querySelector('#go-typed-move').disabled, n, { timeout: 15000 })
+/** the point of the sequence at these distances from the edges, in the corner it was laid in: the way is the site's own */
+const spot = (x, y) => p.evaluate(([x, y]) => {
+  const { way } = staunton.go().settings.problem.corner
+  let [a, b] = [x - 1, y - 1]
+  if (way & 1) a = 18 - a
+  if (way & 2) b = 18 - b
+  if (way & 4) [a, b] = [b, a]
+  return 'ABCDEFGHJKLMNOPQRST'[a] + (b + 1)
+}, [x, y])
+await black(0); await point('K10')
+await p.waitForFunction(() => /not the move of this sequence/.test(document.querySelector('#advice').textContent) && !staunton.go().moves.length, null, { timeout: 15000 })
+await point(await spot(3, 5)); await black(2)
+assert.match(await p.textContent('#go-problem-note'), /hane stops it/)
+await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone')); await black(2)
+await point(await spot(3, 4)); await black(4)
+await p.waitForTimeout(900); await p.screenshot({ path: '.shots/e-corner.png' })
+await point(await spot(6, 4))
+await p.waitForFunction(() => /^That is the sequence.*extension/.test(document.querySelector('#go-problem-note').textContent), null, { timeout: 15000 })
+assert.match(await p.textContent('#go-problem-count'), /^1 of 14 found/)
+await p.click('#go-problem-next'); await p.waitForFunction(() => !staunton.go().moves.length)
+await p.click('#go-problem-answer'); await p.waitForFunction(() => /^The whole sequence/.test(document.querySelector('#go-problem-note').textContent), null, { timeout: 20000 })
+step('openings: a corner sequence at go, found and then shown')
 }
 
 if (plays('offline')) {

@@ -88,8 +88,10 @@ export function pickGoProblem(all: readonly GoProblem[], level: GoLevel, solved:
 }
 
 /** The part of the board a problem is about: the middle of its stones and moves, and how many lines they span. */
-export function region(p: GoProblem, parse: (name: string) => [number, number] | null): { x: number; y: number; span: number } {
-  const points = [...p.b, ...p.w, ...p.k.flatMap((b) => [b.m, ...(b.k ?? []).map((c) => c.m)])].flatMap((n) => {
+export function region(p: GoProblem, parse: (name: string) => [number, number] | null, deep = 2): { x: number; y: number; span: number } {
+  /** the moves of the lines, but no deeper than this: what is played far on may lie far off */
+  const moves = (k: readonly Branch[], deep: number): string[] => (deep ? k.flatMap((b) => [b.m, ...moves(b.k ?? [], deep - 1)]) : [])
+  const points = [...p.b, ...p.w, ...moves(p.k, deep)].flatMap((n) => {
     const at = parse(n)
     return at ? [at] : []
   })

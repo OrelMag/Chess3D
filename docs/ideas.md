@@ -65,8 +65,8 @@ Nothing is in progress. Suggested order:
 - [x] Online: notice a connection that drops without closing: the game waits, clocks stopped, while the friend is silent, and Reconnect is offered once the connection is given up (`b51ea78`)
 - [x] A library of your games, chess and go, finished and left, with their reviews, to open, delete or save as files (`9fe9da4`)
 - [x] Learn from your mistakes: positions misplayed in reviewed games come back as exercises, chess and go (`513e455`)
-- [x] Opening trainer: chess openings against the replies people really play
-- [ ] Corner sequences of go to practise, the same way
+- [x] Opening trainer: chess openings against the replies people really play (`b2e9596`)
+- [x] Corner sequences of go to practise, the same way
 - [ ] Guided first lessons on the 3D board, chess and go
 - [ ] Your rating and progress over time, from the games in the library
 - [ ] Endgame practice, famous games, capture go and Chess960

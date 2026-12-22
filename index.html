@@ -237,7 +237,20 @@
             <label><input type="radio" name="go-who" value="people" /><span>Two players</span></label>
             <label><input type="radio" name="go-who" value="online" /><span>Online</span></label>
             <label><input type="radio" name="go-who" value="problem" /><span>Problems</span></label>
+            <label><input type="radio" name="go-who" value="corner" /><span>Corners</span></label>
           </fieldset>
+          <div id="go-corner-choice">
+            <label class="pick" for="go-corner">Sequence
+              <select id="go-corner"><option value="any">Any of them</option></select>
+            </label>
+            <fieldset id="go-corner-sides">
+              <legend>Your side</legend>
+              <label><input type="radio" name="go-corner-side" value="either" checked /><span>Either</span></label>
+              <label><input type="radio" name="go-corner-side" value="hold" /><span>Holds the corner</span></label>
+              <label><input type="radio" name="go-corner-side" value="visit" /><span>Comes to it</span></label>
+            </fieldset>
+            <p>The sequences players know by heart (joseki), each move with its reason. They come up in any corner and either way round, and the answers vary.</p>
+          </div>
           <div id="go-problem-choice">
             <fieldset id="go-levels">
               <legend>How hard</legend>

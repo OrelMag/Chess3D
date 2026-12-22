@@ -1104,6 +1104,17 @@ body:not(.go) .go-only {
   color: var(--ink);
 }
 
+/* ---- corner sequences ---- */
+#go-section:not(.corner) #go-corner-choice,
+#go-section.corner > :not(#go-who, #go-corner-choice, #go-guide-note) {
+  display: none;
+}
+#go-corner-choice select {
+  width: 75%;
+}
+#go-corner-sides {
+  margin-top: 12px;
+}
 /* ---- go problems ---- */
 #go-section:not(.problem) #go-problem-choice,
 #go-section.problem > :not(#go-who, #go-problem-choice, #go-guide-note) {
