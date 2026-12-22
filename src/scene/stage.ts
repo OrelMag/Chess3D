@@ -386,6 +386,10 @@ export class Stage {
     // a small go board may be seen from closer than the chess board
     if (!this.posing) this.controls.minDistance = this.nearest
   }
+  /** the chess board on an upright screen, whose width decides how large it is */
+  private get upright() {
+    return !this.field && this.camera.aspect < 0.8
+  }
   private get nearest() {
     return this.field ? 3 : 7
   }
@@ -407,12 +411,14 @@ export class Stage {
     c.position.setFromSphericalCoords(d, polar, azimuth)
     c.lookAt(0, 0, 0)
     c.updateMatrixWorld()
-    const wide = this.camera.aspect > 1.25 ? 6 : 4.9 // room for the captured men, if there is any
+    // an upright phone has no width to spare: the letters stay in the picture and the frame's rim may leave it
+    const rim = this.upright ? 4.5 : 4.9
+    const wide = this.camera.aspect > 1.25 ? 6 : rim // room for the captured men, if there is any
     const f = this.field
     const corners = (
       f
         ? [[-f.x - 0.4, 0, f.z + 0.4], [f.x + 0.4, 0, f.z + 0.4], [-f.x - 0.4, 0, -f.z - 0.4], [f.x + 0.4, 0, -f.z - 0.4], [-f.x, -f.h, f.z], [f.x, -f.h, f.z], [-f.x, -f.h, -f.z], [f.x, -f.h, -f.z]]
-        : [[-wide, 0, 4.9], [wide, 0, 4.9], [-4.9, 0, -4.9], [4.9, 0, -4.9], [-3.5, 1.75, -3.5], [3.5, 1.75, -3.5]]
+        : [[-wide, 0, rim], [wide, 0, rim], [-rim, 0, -rim], [rim, 0, -rim], [-3.5, 1.75, -3.5], [3.5, 1.75, -3.5]]
     ).map((p) => new Vector3(...p))
     let [left, right, top, bottom] = [Infinity, -Infinity, -Infinity, Infinity]
     for (const p of [...corners, ...this.also]) {
@@ -452,7 +458,8 @@ export class Stage {
   }
 
   view(side: 'w' | 'b', kind: 'seat' | 'top', now: number, animate = true) {
-    const polar = kind === 'top' ? 0.03 : this.camera.aspect < 0.8 ? 0.6 : 0.9
+    // the chess board is seen from higher up on an upright screen, where it then fills more of the height
+    const polar = kind === 'top' ? 0.03 : this.camera.aspect >= 0.8 ? 0.9 : this.upright ? 0.4 : 0.6
     const azimuth = side === 'w' ? 0 : Math.PI
     const whole = this.fit(polar, azimuth)
     // a part of the board stands in the middle, and nothing beside it needs room

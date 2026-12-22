@@ -287,6 +287,8 @@ export interface Marks {
   selected?: string | null
   targets?: { square: string; capture: boolean }[]
   check?: string | null
+  /** a move to point out, from its square to where it goes */
+  arrow?: { from: string; to: string } | null
 }
 
 const PLACE_VERTEX = (shader: string) =>
@@ -308,6 +310,8 @@ export class Board {
   private ink = { value: new Vector4(0.2, 0.33, 0.12, 0.8) }
   private marks = new Uint8Array(8 * 8 * 4)
   private marksTexture = new DataTexture(this.marks, 8, 8)
+  /** where the arrow begins and ends, in squares from a1's corner; it is not drawn while both are the same */
+  private arrow = { value: new Vector4() }
   /** half the width and depth of what stands on the table, for the shade it casts around itself */
   private footprint = { value: new Vector2(BOARD / 2, BOARD / 2) }
   /** another board, the go board, stands on the table in place of this one */
@@ -341,12 +345,13 @@ export class Board {
         plainOn: this.plain.on,
         boardDepth: thickness,
         markInk: this.ink,
+        arrow: this.arrow,
       })
       s.vertexShader = PLACE_VERTEX(s.vertexShader)
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, plainOn, boardDepth;\nuniform vec3 plainColour;\nuniform vec4 markInk;\n' + occlusionGLSL,
+          '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D marks, mirrorMap;\nuniform mat4 mirrorMatrix;\nuniform float mirrorOn, plainOn, boardDepth;\nuniform vec3 plainColour;\nuniform vec4 markInk, arrow;\n' + occlusionGLSL,
         )
         .replace(
           '#include <map_fragment>',
@@ -369,6 +374,23 @@ export class Board {
             float t = max(spot, ring);
             diffuseColor.rgb = mix(diffuseColor.rgb, markInk.rgb, t * markInk.a);
             glow = markInk.rgb * 0.26 * t;
+            // an arrow lies on the board, so the men stand on it and their shadows cross it
+            vec2 run = arrow.zw - arrow.xy;
+            float len = length(run);
+            if (len > 0.5) {
+              vec2 dir = run / len, rel = at - arrow.xy;
+              float along = dot(rel, dir), off = abs(dot(rel, vec2(-dir.y, dir.x)));
+              // the head is a triangle whose point ends in the middle of the square
+              float tip = len + 0.12, neck = tip - 0.5;
+              float shaft = max(off - 0.09, max(0.3 - along, along - neck - 0.01));
+              float head = max((off - (tip - along) * 0.56) * 0.87, neck - along);
+              float d2 = min(shaft, head), w2 = length(fwidth(at)) * 0.6 + 0.003;
+              // a dark edge, so that it reads on pale squares as well as on dark ones
+              float body = 1.0 - smoothstep(-w2, w2, d2), rimmed = 1.0 - smoothstep(-w2, w2, d2 - 0.03);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.01, 0.03, 0.06), rimmed * 0.75);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.2, 0.42), body * 0.95);
+              glow += vec3(0.005, 0.03, 0.07) * body;
+            }
           }`,
         )
         .replace(
@@ -525,7 +547,11 @@ export class Board {
     if (m.selected) a[at(m.selected) + 1] = 255
     for (const t of m.targets ?? []) a[at(t.square) + 2] = t.capture ? 128 : 255
     if (m.check) a[at(m.check) + 3] = 255
-    if (a.every((v, i) => v === before[i])) return false
+    const middle = (s: string) => [s.charCodeAt(0) - 96.5, Number(s[1]) - 0.5]
+    const was = this.arrow.value.clone()
+    if (m.arrow) this.arrow.value.fromArray([...middle(m.arrow.from), ...middle(m.arrow.to)])
+    else this.arrow.value.set(0, 0, 0, 0)
+    if (a.every((v, i) => v === before[i])) return !was.equals(this.arrow.value)
     return (this.marksTexture.needsUpdate = true)
   }
 }

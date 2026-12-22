@@ -199,7 +199,7 @@ export class Table {
   private marks: Marks = {}
   private selected: string | null = null
 
-  mark(m: Pick<Marks, 'last' | 'check'>) {
+  mark(m: Pick<Marks, 'last' | 'check' | 'arrow'>) {
     this.marks = m
     this.paint()
   }

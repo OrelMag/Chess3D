@@ -1991,6 +1991,8 @@ async function explainMove() {
   } finally {
     if (explaining === mark) explaining = null
     showExplained()
+    // a better move it found is pointed out on the board
+    if (game === mine && !go) refreshMarks()
   }
 }
 const CHANCES: Record<Color, string> = { w: 'White’s', b: 'Black’s' }
@@ -2280,8 +2282,11 @@ async function hint() {
     if (game !== mine || game.ply !== ply || !best) return
     const m = game.movesFrom(best.uci.slice(0, 2)).find((x) => x.to === best.uci.slice(2, 4))
     if (!m) return
+    hinted = { game, ply, uci: best.uci }
     table.select(m.from)
     say(`Consider ${m.san}.`)
+    // on a small screen the menu would lie over the arrow
+    openPanel(false)
   } catch {
     say('No hint available.')
   } finally {
@@ -2306,7 +2311,16 @@ function showTold() {
 function refreshMarks() {
   const { chess, last } = position()
   const check = chess.inCheck() && (viewed !== null || !game.result) ? chess.findPiece({ type: 'k', color: chess.turn() })[0] : null
-  table.mark({ last: prefs.lastMove && last ? [last.from, last.to] : undefined, check })
+  table.mark({ last: prefs.lastMove && last ? [last.from, last.to] : undefined, check, arrow: arrowHere() })
+}
+/** the move a hint found, until another is made */
+let hinted: { game: Game; ply: number; uci: string } | null = null
+/** The move to point out on the board: a hint's, or the better one in place of a mistake on show. */
+function arrowHere(): { from: string; to: string } | null {
+  let uci: string | undefined
+  if (viewed === null && hinted?.game === game && hinted.ply === game.ply && !game.result) uci = hinted.uci
+  else if (!improving) uci = (faultAt(shown()) ?? (explained?.game === game ? explained.byMoves.get(playedKey(shown()))?.named.fault : undefined))?.better.uci
+  return uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : null
 }
 /** names of openings; the game does without them if they cannot be downloaded */
 let book: Book | null = null
