@@ -76,6 +76,8 @@ In Brave, on the card, 22 December:
 
 This does not settle it. The scene as before lived in two runs of three this time, though in the first series, also in Brave and on the card, it died in all four, so three lives of the lightest could be chance (some 30% likely at the rate of this series' first row). Emptying the canvases alone is not enough. Both deaths were the first two runs after the page was opened, which may matter: count runs by their place too.
 
+**The fourth series**, `#site-test&batch` since then, takes turns as a game does. `&cycle` (`src/scene/pack.ts`): a still picture takes the scene's place, `Stage.pack` lets go of all it holds on the card, the network reads 60 positions, and `Stage.unpack` sets the scene up again for 4 s. In Chrome, posing as an iPhone, it goes in some 340 ms and comes back in as long, and looks the same. Three runs of it and two of `&game`, the scene as before at a game's pace, 100 s each, in turn. A crash's line says where the scene was. The feature itself is not built: the flat board stays until this holds.
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:

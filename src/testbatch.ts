@@ -4,16 +4,15 @@
  * that run as a crash and goes on with the next; should Safari give up and show an error instead, opening the link
  * again goes on too. Read by `main.ts` before the scene is made, as some runs do without it. No DOM but the storage.
  */
-const KEY = 'staunton.siteTestLighter'
-/** what every run shares: the kind that died most regularly, with little else going on */
-const BASE = '&capture&nonudge&slow'
-/** the third series: is a lighter 3D scene, kept to be brought back after a reading, light enough? */
-const KINDS: [string, string][] = [
-  ['', 'the 3D scene as before'],
-  ['&stow&empty', 'a lighter 3D scene'],
-  ['&stow&empty&small&gone', 'the lightest 3D scene'],
-]
-const ORDER = [...KINDS, ...KINDS, ...KINDS]
+const KEY = 'staunton.siteTestTurns'
+const BASE = '&capture&nonudge'
+/** the fourth series: the 3D scene taken down and set up again at every turn, as in a game, against as it was before */
+const CYCLE: [string, string] = ['&cycle', '3D board rebuilt at every turn']
+const BEFORE: [string, string] = ['&game', '3D board as before']
+const ORDER = [CYCLE, BEFORE, CYCLE, BEFORE, CYCLE]
+/** the turns a run took, for its line in the result */
+export const turns = (r: { cycles?: number; goingMs?: number; comingMs?: number; scene?: string } | null) =>
+  `${r?.cycles ? `${r.cycles} turns, ` : ''}${r?.goingMs ? `gone in ${r.goingMs} ms, ` : ''}${r?.comingMs ? `back in ${r.comingMs} ms, ` : ''}`
 
 export interface Batch {
   at: number
@@ -38,16 +37,16 @@ export const keepBatch = (b: Batch) => {
 }
 export const endBatch = () => localStorage.removeItem(KEY)
 /** how long each run goes on after its page loads (`&batch=20` for less) */
-export const BATCH_SECONDS = Number(/&batch=(\d+)/.exec(location.hash)?.[1] ?? 42)
+export const BATCH_SECONDS = Number(/&batch=(\d+)/.exec(location.hash)?.[1] ?? 100)
 export const batch: Batch | null = /^#site-test.*&batch\b/.test(location.hash) ? ((read(KEY) as Batch | null) ?? { at: 0, running: false, results: [] }) : null
 export const batchLength = ORDER.length
 
 /** what a run that never said it had finished had come to, from the count it kept at every look */
 if (batch?.running) {
-  const died = read('staunton.siteTest') as { looks?: number; sinceLoad?: number; gpu?: boolean; events?: string[]; at?: number; beat?: number } | null
+  const died = read('staunton.siteTest') as { looks?: number; sinceLoad?: number; gpu?: boolean; events?: string[]; at?: number; beat?: number; cycles?: number; goingMs?: number; comingMs?: number; scene?: string } | null
   const beat = died?.beat && died.at ? `, the page alive ${((died.beat - died.at) / 1000).toFixed(1)} s after the last` : ''
   batch.results.push(
-    `CRASHED after ${died?.looks ?? '?'} positions, ${((died?.sinceLoad ?? 0) / 1000).toFixed(1)} s after loading${beat}${died?.gpu ? '' : ', NOT on the card'}${died?.events?.length ? ` [${died.events.join('; ')}]` : ''}`,
+    `CRASHED after ${died?.looks ?? '?'} positions, ${((died?.sinceLoad ?? 0) / 1000).toFixed(1)} s after loading, ${turns(died)}${died?.scene ? `the scene ${died.scene}` : ''}${beat}${died?.gpu ? '' : ', NOT on the card'}${died?.events?.length ? ` [${died.events.join('; ')}]` : ''}`,
   )
   batch.at++
   batch.running = false

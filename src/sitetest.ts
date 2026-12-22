@@ -31,7 +31,8 @@ import { firstThought, PRO } from './engine/kata'
 import type { GoPlayer } from './engine/goai'
 import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
-import { batch, BATCH_SECONDS, batchLength, batchOver, endBatch, keepBatch, summary, testFlags } from './testbatch'
+import { batch, BATCH_SECONDS, batchLength, batchOver, endBatch, keepBatch, summary, testFlags, turns } from './testbatch'
+import { Pack } from './scene/pack'
 import type { Stones, Table } from './scene/table'
 import { Texture, type Material, type Object3D } from 'three'
 
@@ -58,6 +59,11 @@ interface Run {
   /** asked for graph capture, and whether the network has it */
   capture?: boolean
   captured?: boolean
+  /** `&cycle` and `&game`: turns taken, where the 3D scene is, and the longest it took to go and to come back */
+  cycles?: number
+  scene?: string
+  goingMs?: number
+  comingMs?: number
   /** why the card was not used */
   refused?: string
   /** the average time a look took, as the page waits for it, over the looks after the first 10 */
@@ -327,6 +333,22 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     note(sw?.controller ? 'with a service worker' : 'no service worker')
     sw?.addEventListener('controllerchange', () => note('service worker took over'))
     void sw?.getRegistration().then((g) => g?.addEventListener('updatefound', () => note('service worker updating')))
+    // `&cycle`: as a game would have it, the scene taken down for a reading of 60 looks and set up again for 4 s after it
+    const pack = o.table && /(^#|&)cycle\b/.test(flags) ? new Pack(o.table) : null
+    const turn = async (what: 'going away' | 'coming back', doing: () => Promise<void>) => {
+      r.scene = what
+      keep(r)
+      const began = performance.now()
+      await doing()
+      r[what === 'going away' ? 'goingMs' : 'comingMs'] = Math.max(r[what === 'going away' ? 'goingMs' : 'comingMs'] ?? 0, Math.round(performance.now() - began))
+      r.scene = what === 'going away' ? 'away' : 'back'
+      keep(r)
+    }
+    if (pack) {
+      o.table!.stage.yields.hold = o.table!.stage.yields.thrift = false
+      await new Promise((done) => setTimeout(done, 1500))
+      await turn('going away', () => pack.away())
+    }
     let drawn = false
     let ticked = performance.now()
     const ticking = setInterval(() => {
@@ -389,7 +411,15 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         if (!g.play(move) || g.moves.length > 400 || (g.moves.at(-1) === 'pass' && g.moves.at(-2) === 'pass')) g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
         if (slow) await new Promise((done) => setTimeout(done, 300))
         // the stage is let go 0.4 s after the last look of a reading, and drawn again from scratch
+        if (pack && r.looks % 60 === 0) {
+          await turn('coming back', () => pack.back())
+          o.table!.goban.show({ size: 19, board: g.board, last: g.last, dead: new Set(), owner: null, taken: g.taken }, performance.now(), true, true)
+          r.cycles = (r.cycles ?? 0) + 1
+          await new Promise((done) => setTimeout(done, 4000))
+          await turn('going away', () => pack.away())
+        }
         if (game && o.table && r.looks % 100 === 0) {
+          r.cycles = (r.cycles ?? 0) + 1
           o.table.stage.disturb()
           await new Promise((done) => setTimeout(done, 3000))
         }
@@ -403,7 +433,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     r.done = true
     keep(r)
     if (batch?.running) {
-      batch.results.push(`${failed ? state.textContent : `${r.looks} positions in ${BATCH_SECONDS} s, no crash`}, ${(r.avgMs ?? r.ms).toFixed(0)} ms a look${r.gpu ? '' : ', NOT on the card'}${r.events?.length ? ` [${r.events.join('; ')}]` : ''}`)
+      batch.results.push(`${failed ? state.textContent : `${r.looks} positions in ${BATCH_SECONDS} s, no crash`}, ${turns(r)}${(r.avgMs ?? r.ms).toFixed(0)} ms a look${r.gpu ? '' : ', NOT on the card'}${r.events?.length ? ` [${r.events.join('; ')}]` : ''}`)
       batch.at++
       batch.running = false
       keepBatch(batch)

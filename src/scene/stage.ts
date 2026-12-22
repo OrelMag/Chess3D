@@ -535,6 +535,40 @@ export class Stage {
     this.refresh()
   }
 
+  /** the scene taken down altogether (`pack.ts`): nothing is drawn until `unpack` */
+  private packed = false
+  /** The picture on show, as a file. */
+  still(): Promise<Blob> {
+    if (!this.shown) this.shoot(performance.now())
+    this.develop.uniforms.picture.value = this.shown!.texture
+    this.pass(this.develop, null)
+    // taken at once, before the browser clears the canvas
+    return new Promise((done, fail) => this.renderer.domElement.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be read'))), 'image/jpeg', 0.93))
+  }
+  /** Lets go of all the card holds for the scene, shapes, shaders and light included, and of the picture on the page. */
+  pack() {
+    this.packed = true
+    this.stow()
+    this.scene.traverse((o) => {
+      const { geometry, material } = o as Mesh
+      geometry?.dispose()
+      for (const m of material ? [material].flat() : []) m.dispose()
+    })
+    this.scene.environment?.dispose()
+    const canvas = this.renderer.domElement
+    canvas.width = canvas.height = 1
+    this.renderer.getContext().flush()
+  }
+  /** Sets it all up again, as after the context is restored; three makes what it misses at the next frame. */
+  unpack() {
+    this.packed = this.stowed = false
+    this.shadowsStale = true
+    this.shown = this.base = this.rest = null
+    this.lightRoom()
+    this.resize()
+    this.refresh()
+  }
+
   /** at most this many pixels a point of the screen: see `thrift` */
   private cap = Infinity
   /**
@@ -553,6 +587,7 @@ export class Stage {
   }
 
   resize() {
+    if (this.packed) return
     const canvas = this.renderer.domElement
     const { w, h } = this.film ?? { w: canvas.clientWidth, h: canvas.clientHeight }
     if (!w || !h) return
@@ -837,7 +872,7 @@ export class Stage {
 
   /** One display frame. `busy` says the pieces are moving. */
   tick(now: number, busy: boolean) {
-    if (this.film) return
+    if (this.film || this.packed) return
     {
       const { target } = this.controls
       const { x, y, z } = target
