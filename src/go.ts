@@ -49,6 +49,8 @@ export interface GoProblemSettings {
   missed?: boolean
   /** it was solved, or its answer shown */
   done?: 'solved' | 'shown'
+  /** a step of the first lessons (`course.ts`) */
+  course?: { step: number }
   /** a corner sequence (`corners.ts`) instead of one of the collection: the side played, and the way the corner lies */
   corner?: { side: 'hold' | 'visit'; way: number }
   /** not from the collection but from a game of the player's own (`lessons.ts`) */

@@ -1248,3 +1248,85 @@ body:not(.go) #go-letters {
 #library .actions {
   flex-wrap: wrap;
 }
+
+/* ---- first lessons ---- */
+button.link {
+  display: inline;
+  width: auto;
+  padding: 0;
+  background: none;
+  color: var(--brass);
+  font: inherit;
+  text-decoration: underline;
+}
+#course {
+  position: absolute;
+  /* in the menu's column, above it, so that nothing covers the board */
+  top: 16px;
+  right: max(16px, env(safe-area-inset-right));
+  width: 236px;
+  max-height: calc(100% - 300px);
+  overflow: auto;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--wood);
+}
+.course #panel {
+  top: auto;
+  bottom: 16px;
+  translate: none;
+}
+#course[hidden] {
+  display: none;
+}
+#course :is(h2, p) {
+  margin: 0;
+}
+#course h2 {
+  font-size: 20px;
+}
+#course p {
+  line-height: 1.4;
+}
+#course-count {
+  color: var(--soft);
+  font-size: 13px;
+}
+#course-hint:not(:empty) {
+  margin-top: 0.4em;
+  color: var(--brass);
+}
+/* always in sight, also where the text has to be scrolled */
+#course .tools {
+  position: sticky;
+  bottom: -14px;
+  margin: 0 -14px -14px;
+  padding: 10px 14px 14px;
+  background: #1c120d;
+}
+/* a lesson needs none of a game's controls, and nobody sits at the table */
+.course .plate,
+.course #panel > :not(.tools:has(#flip), .tools:has(#settings-open), #new, #typed, #go-typed, #chess-guide, #go-guide),
+.course:not(.go) #panel > #go-typed,
+.course.go #panel > #typed,
+.course #go-letters {
+  display: none;
+}
+@media (max-width: 820px), (max-height: 560px) {
+  #course {
+    top: max(8px, env(safe-area-inset-top));
+    max-height: calc(100% - 80px);
+    padding: 10px 12px;
+  }
+  .course #panel {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 54px);
+  }
+}
+/* an upright phone has room over the board */
+@media (max-width: 820px) and (orientation: portrait) {
+  #course {
+    right: 10px;
+    left: 10px;
+    width: auto;
+  }
+}

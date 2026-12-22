@@ -33,6 +33,8 @@ export interface Settings {
   puzzle?: PuzzleSettings
   /** an opening being practised (`training.ts`): the opponent plays its moves, then answers as people do */
   training?: TrainingSettings
+  /** a step of the first lessons (`course.ts`) */
+  course?: { step: number }
   /** a friend plays the other side from their own browser; `player` is the side played here */
   online?: { id: string }
   /** the game's place in the library, once it has one */

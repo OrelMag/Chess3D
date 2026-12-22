@@ -32,6 +32,20 @@
         <output id="you-clock" class="clock" hidden></output>
       </section>
 
+      <section id="course" aria-label="Lesson" hidden>
+        <p id="course-count"></p>
+        <h2 id="course-title"></h2>
+        <div role="status">
+          <p id="course-text"></p>
+          <p id="course-hint"></p>
+        </div>
+        <div class="tools">
+          <button id="course-back">Back</button>
+          <button id="course-show">Show me</button>
+          <button id="course-next">Next</button>
+        </div>
+      </section>
+
       <aside id="panel" aria-label="Game">
         <p id="opening" class="chess" aria-label="Opening" hidden><strong></strong><span></span></p>
         <ol id="moves" class="chess" aria-label="Moves. Arrow keys step through the game." tabindex="0"></ol>
@@ -231,7 +245,7 @@
             <select id="go-time" aria-describedby="go-time-note"></select>
           </label>
           <p id="go-time-note"></p>
-          <p id="go-guide-note">New to go? <a href="./go.html" target="_blank" rel="noopener">How to play</a>: the rules, tactics and strategy, with diagrams.</p>
+          <p id="go-guide-note">New to go? <button type="button" id="go-lessons" class="link">Take the first lessons</button> on the board, or read <a href="./go.html" target="_blank" rel="noopener">How to play</a>: the rules, tactics and strategy, with diagrams.</p>
           <fieldset id="go-who" aria-label="Who plays">
             <label><input type="radio" name="go-who" value="computer" checked /><span>Play the computer</span></label>
             <label><input type="radio" name="go-who" value="people" /><span>Two players</span></label>
@@ -377,7 +391,7 @@
           <p id="setup-note" role="status"></p>
         </details>
         <p id="online-note" class="note">Play a friend on another device. You send them a link, and once they accept, the game begins. Moves go straight between the two browsers where the networks allow it, and through free public message brokers always, sealed so that only the two of you can read them.</p>
-        <p id="chess-guide-note">New to chess? <a href="./chess.html" target="_blank" rel="noopener">How to play</a>: the rules, tactics and strategy, with diagrams.</p>
+        <p id="chess-guide-note">New to chess? <button type="button" id="chess-lessons" class="link">Take the first lessons</button> on the board, or read <a href="./chess.html" target="_blank" rel="noopener">How to play</a>: the rules, tactics and strategy, with diagrams.</p>
         <div class="actions">
           <button value="cancel" id="new-cancel" formnovalidate>Cancel</button>
           <button value="start" id="new-start" class="primary" autofocus>Start game</button>

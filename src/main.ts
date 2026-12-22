@@ -34,6 +34,7 @@ import { chessEntry, exported, forOpening, goEntry, listed, newEntryId, renewed,
 import { shelf } from './shelf'
 import { answered as afterAnswer, chessLesson, dueLessons, goLesson, lessonsOf, trimmed, type Progress } from './lessons'
 import { drawLibrary } from './ui/library'
+import { CHESS_COURSE, chessStage, GO_COURSE, goStage, type CourseStage } from './course'
 import { cornerKey, cornerProblem, CORNERS, pickCorner } from './corners'
 import { GO_LEVELS, leadsHome, pickGoProblem, region, solution, standing, type GoLevel, type GoProblem, type GoStage } from './goproblems'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
@@ -86,6 +87,9 @@ interface Preferences {
   streak: number
   /** puzzles met lately, so that they do not come again soon */
   seen: string[]
+  /** the step of the first lessons to go on with, at chess and at go */
+  chessCourse: number
+  goCourse: number
   /** the opening last practised */
   opening: string
   /** the game on the table: chess or go */
@@ -146,7 +150,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], opening: 'italian', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, goCourse: 0, opening: 'italian', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -1107,7 +1111,7 @@ function loadGoProblems() {
 const corners = new Map<string, GoProblem>()
 function problemOf(g: Go): GoProblem | null {
   const s = g.settings.problem
-  if (!s || s.lesson) return null
+  if (!s || s.lesson || s.course) return null
   if (!s.corner) return goCollection?.get(s.id) ?? null
   const key = `${s.id} ${s.corner.side} ${s.corner.way}`
   const p = corners.get(key) ?? cornerProblem(s.id, s.corner.side, s.corner.way)
@@ -1117,6 +1121,12 @@ function problemOf(g: Go): GoProblem | null {
 const goLevel = (): GoLevel => (Object.hasOwn(GO_LEVELS, prefs.goLevel) ? (prefs.goLevel as GoLevel) : 'easy')
 /** Where the problem on the board stands, or null when it is none, or its lines are still being fetched. */
 const goStanding = (g: Go) => {
+  const c = g.settings.problem?.course
+  if (c) {
+    const now = goStage(GO_COURSE[c.step], g.moves)
+    const stage: GoStage = now === 'done' ? 'solved' : now === 'yours' ? 'yours' : 'unknown'
+    return { stage, at: null, next: [], winning: true }
+  }
   const l = g.settings.problem?.lesson
   if (l) {
     const last = g.moves[l.at]
@@ -1128,6 +1138,7 @@ const goStanding = (g: Go) => {
 }
 const markProblem = (g: Go, what: Partial<GoProblemSettings>) => Object.assign(g.settings.problem!, what)
 function goProblemTitle(g: Go): string {
+  if (g.settings.problem!.course) return ''
   const l = g.settings.problem!.lesson
   if (l) return `Your game against ${l.against}, ${lessonDay(l.when)}. ${STONE_NAME[l.me]} to play: move ${l.at + 1} was a mistake. Find a better one.`
   const p = problemOf(g)
@@ -1185,6 +1196,7 @@ function focusGo(g: Go) {
 let answering: Go | null = null
 /** White's part in a problem: the answer to Black's move, or taking back a move that is in none of its lines. */
 async function goProblemTurn(g: Go) {
+  if (g.settings.problem!.course) return courseGoTurn(g)
   if (g.settings.problem!.lesson) return goLessonTurn(g)
   const { corner } = g.settings.problem!
   if (!goCollection && !corner) {
@@ -1260,11 +1272,13 @@ async function answerGoProblem() {
   showGo(false)
 }
 function showGoProblem(g: Go, looking: boolean) {
+  showCourse()
   const on = !!g.settings.problem
   $('go-problem').hidden = !on
   button('new').classList.toggle('primary', !on)
   showLetters([])
   if (!on) return
+  if (g.settings.problem!.course) return
   if (g.settings.problem!.lesson) return showGoLesson(g, looking)
   const { corner } = g.settings.problem!
   button('go-problem-next').textContent = corner ? 'Next sequence' : 'Next problem'
@@ -1714,6 +1728,124 @@ async function trainingHelp(show: boolean) {
   }
 }
 
+// ---- first lessons ----------------------------------------------------------------
+/** the step on the table, chess or go, or null when there is none */
+const course = () => {
+  const c = go ? go.settings.problem?.course : game.settings.course
+  if (!c || (!go && !started)) return null
+  const all = go ? GO_COURSE : CHESS_COURSE
+  const now: CourseStage = go ? goStage(GO_COURSE[c.step], go.moves) : chessStage(CHESS_COURSE[c.step], game.history)
+  return { go: !!go, step: c.step, of: all.length, told: all[c.step], now }
+}
+/** whether the last try was taken back, so that the card says where to look */
+let courseHint = false
+function startCourse(isGo: boolean, step = isGo ? prefs.goCourse : prefs.chessCourse) {
+  courseHint = false
+  const all = isGo ? GO_COURSE : CHESS_COURSE
+  // once gone through, they begin again
+  if (!(step >= 0 && step < all.length)) step = 0
+  prefs[isGo ? 'goCourse' : 'chessCourse'] = step
+  savePrefs()
+  openPanel(false)
+  if (!isGo) return begin({ elo: prefs.elo, playerElo: prefs.elo, player: 'w', time: null, start: CHESS_COURSE[step].fen, course: { step } })
+  const from = go
+  if (from) shelveGo(from, true)
+  if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
+  const { b, w } = GO_COURSE[step]
+  enterGo(new Go({ size: 9, scoring: 'area', komi: 7, setup: { b, w }, first: 'b', problem: { id: `course-${step}`, course: { step } } }), !from)
+}
+/** Black's answer in a lesson, or taking back a move that was not asked for. */
+async function courseTurn() {
+  const c = course()
+  if (!c || c.go || thinking || c.now === 'yours') return
+  if (c.now === 'done') return courseDone()
+  const mine = game
+  const control = (thinking = new AbortController())
+  const last = game.history.at(-1)!
+  // the board is seen as it stands before it changes
+  await sleep(c.now === 'wrong' ? 900 : 700, control.signal)
+  if (thinking === control) thinking = null
+  if (control.signal.aborted || game !== mine) return
+  if (c.now === 'reply') return perform(CHESS_COURSE[c.step].turns[(game.ply - 1) / 2].reply!)
+  courseHint = true
+  game.rewind(game.ply - 1)
+  announced = null
+  present()
+  table.arrange(game.chess, !game.ply, true, last.to)
+  sync()
+}
+async function courseGoTurn(g: Go) {
+  const now = course()?.now
+  if (now === 'done') return courseDone()
+  if (now !== 'wrong' || answering === g) return
+  answering = g
+  await new Promise((done) => setTimeout(done, 1100))
+  if (answering === g) answering = null
+  if (go !== g || !g.moves.length) return
+  courseHint = true
+  while (g.moves.length && g.undo());
+  goViewed = null
+  showGo(true)
+}
+/** A step is done: the next time, the lessons go on after it. */
+function courseDone() {
+  const c = course()!
+  courseHint = false
+  prefs[c.go ? 'goCourse' : 'chessCourse'] = c.step + 1
+  savePrefs()
+  showCourse()
+}
+/** The card over the board: what the lesson says, and the way on. */
+function showCourse() {
+  const c = course()
+  document.body.classList.toggle('course', !!c)
+  $('course').hidden = !c
+  if (!c) return
+  const { told, now, step, of } = c
+  const last = step === of - 1
+  $('course-count').textContent = `${c.go ? 'Go' : 'Chess'}, lesson ${step + 1} of ${of}`
+  $('course-title').textContent = told.title
+  $('course-text').textContent = now === 'done' ? told.done : told.text
+  const hint = courseHint && now !== 'done' ? told.hint : ''
+  const fresh = $('course-hint').textContent !== hint
+  $('course-hint').textContent = hint
+  // on a low screen the text is longer than the card: a hint is scrolled to, a new text begins at its top
+  if (fresh || now === 'done') $('course').scrollTop = hint ? $('course').scrollHeight : 0
+  $('course').classList.toggle('done', now === 'done')
+  button('course-back').disabled = !step
+  button('course-show').hidden = now === 'done'
+  button('course-show').disabled = now !== 'yours'
+  button('course-next').textContent = last && now === 'done' ? 'Play a game' : now === 'done' ? 'Next' : 'Skip'
+  button('course-next').hidden = last && now !== 'done'
+  button('course-next').classList.toggle('primary', now === 'done')
+}
+button('course-back').onclick = () => {
+  const c = course()
+  if (c) startCourse(c.go, c.step - 1)
+}
+button('course-next').onclick = () => {
+  const c = course()
+  if (!c) return
+  if (c.step < c.of - 1) return startCourse(c.go, c.step + 1)
+  openNewGame()
+}
+/** Makes the move that is asked for. */
+button('course-show').onclick = () => {
+  const c = course()
+  if (c?.now !== 'yours') return
+  if (go) return void playStone(go.parse(GO_COURSE[c.step].ok?.[0] ?? 'E5')!)
+  const turn = CHESS_COURSE[c.step].turns[game.ply / 2]
+  const m = game.chess.moves({ verbose: true }).find(turn.ok)
+  if (!m || viewed !== null) return
+  perform(m.lan)
+  void reply()
+}
+for (const id of ['chess-lessons', 'go-lessons'])
+  button(id).onclick = () => {
+    dialog('new-game').close('lessons')
+    startCourse(id === 'go-lessons')
+  }
+
 // ---- review ---------------------------------------------------------------------
 // a review kept before every move was named is done again
 let review: Review | null = (resumed?.result && kept?.review?.labels && kept.review) || null
@@ -2003,6 +2135,7 @@ async function reply() {
   if (go || siteTesting) return
   if (game.settings.puzzle) return puzzleTurn()
   if (game.settings.training) return trainingTurn()
+  if (game.settings.course) return courseTurn()
   // a friend plays the other side, from their own page
   if (game.settings.online) return
   if (!started || game.result || game.playersTurn || thinking || paused) return
@@ -2090,7 +2223,8 @@ function finish() {
     sync()
   }
   layDown()
-  if (!posing) openPanel(true)
+  // a lesson says in its own card what the end of the game means
+  if (!posing && !game.settings.course) openPanel(true)
 }
 
 // ---- advice ---------------------------------------------------------------------
@@ -2098,7 +2232,7 @@ let evaluating: AbortController | null = null
 function evaluate() {
   evaluating?.abort()
   // the bar would give a puzzle away
-  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (training() ?? 'over') !== 'over' || (!!game.settings.online && !game.result)
+  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (training() ?? 'over') !== 'over' || !!game.settings.course || (!!game.settings.online && !game.result)
   $('evaluation').hidden = hidden
   if (hidden || !started) return
   const past = viewed !== null
@@ -2234,9 +2368,9 @@ function mindOf(who: Color): string {
   return state
 }
 const needsMaia = () => {
-  const { watch, local, elo, playerElo, puzzle } = game.settings
-  // a puzzle's opponent plays from its line
-  return !local && !puzzle && !game.settings.online && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
+  const { watch, local, elo, playerElo, puzzle, course } = game.settings
+  // a puzzle's opponent plays from its line, and a lesson's too
+  return !local && !puzzle && !course && !game.settings.online && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
 }
 /** Says why Maia is missing and offers another try. */
 function showMaia() {
@@ -2247,6 +2381,7 @@ function showMaia() {
 }
 function sync() {
   if (go) return
+  showCourse()
   // first, since a game whose friend is away cannot be moved in
   showOnline()
   showMaia()
@@ -2667,6 +2802,7 @@ function openNewGame() {
 }
 dialog('new-game').addEventListener('cancel', (e) => !started && !go && e.preventDefault())
 dialog('new-game').addEventListener('close', () => {
+  if (dialog('new-game').returnValue === 'lessons') return wakeSound()
   if (dialog('new-game').returnValue !== 'start') return started || go ? undefined : openNewGame()
   wakeSound()
   openPanel(false)
