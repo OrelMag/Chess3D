@@ -107,6 +107,8 @@ function worn(o: Object3D): Texture[] {
   }
   return found
 }
+/** the most pixels a phone's picture of the chess board takes, unless 1.75 a point is more */
+const PHONE_PIXELS = 2.3e6
 
 export class Stage {
   readonly scene = new Scene()
@@ -255,6 +257,7 @@ export class Stage {
   private samples = 0
   /** still samples drawn in a display frame: see `BURST` */
   private burst = 1
+  /** pixels a point of the screen that the card keeps up with: see `ratio` */
   private scale: number
   private slow = 0
   private last = 0
@@ -280,7 +283,7 @@ export class Stage {
     this.renderer = new WebGLRenderer({ canvas, antialias: simple, powerPreference: 'high-performance', stencil: false })
     const r = this.renderer
     this.modest = matchMedia('(pointer: coarse)').matches || r.capabilities.maxTextureSize < 8192
-    this.scale = Math.min(devicePixelRatio, this.modest ? 1.75 : 2)
+    this.scale = devicePixelRatio
     installShadows(this.modest)
     r.toneMapping = ACESFilmicToneMapping
     r.outputColorSpace = SRGBColorSpace
@@ -621,7 +624,7 @@ export class Stage {
    * Fewer pixels, to leave a phone's memory to the go network on its graphics card: an iPhone's card shares the
    * phone's memory, Safari reloads a page that takes too much, and the pictures the stage keeps (the frame, its
    * averages, the pictures it fades between) grow with the pixels, some 160 MB at an iPhone's 1.75 a point and a third
-   * of that at 1. The picture is a little softer meanwhile.
+   * of that at 1 (see `ratio`). The picture is a little softer meanwhile.
    */
   thrift(on: boolean) {
     if (this.simple || !this.yields.thrift) return
@@ -632,13 +635,24 @@ export class Stage {
     this.refresh()
   }
 
+  /**
+   * Pixels a point of the screen. A phone's screen has 3, and at 1.75 the chess board looked blurred beside the page's
+   * own letters. It gets up to 2.5, so long as the picture stays within `PHONE_PIXELS`, which leaves a tablet as it was;
+   * the pictures the stage keeps grow with it. Go keeps to 1.75, since its network shares the phone's memory.
+   */
+  private get ratio() {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement
+    const phone = this.field || this.simple ? 1.75 : Math.min(2.5, Math.max(1.75, Math.sqrt(PHONE_PIXELS / Math.max(1, w * h))))
+    return Math.min(this.scale, this.cap, this.modest ? phone : 2)
+  }
+
   resize() {
     if (this.packed) return
     const canvas = this.renderer.domElement
     const { w, h } = this.film ?? { w: canvas.clientWidth, h: canvas.clientHeight }
     if (!w || !h) return
     const before = this.camera.aspect
-    this.renderer.setPixelRatio(this.film ? 1 : Math.min(this.scale, this.cap))
+    this.renderer.setPixelRatio(this.film ? 1 : this.ratio)
     this.renderer.setSize(w, h, false)
     if (!this.simple) this.sizePictures()
     this.camera.aspect = w / h
@@ -998,6 +1012,8 @@ export class Stage {
       if (this.stowing) this.stow()
       return
     }
+    // go came to the table or left it; done here, just before a frame is drawn, since resizing clears the page's picture
+    if (this.ratio !== this.renderer.getPixelRatio()) this.resize()
     if (this.samples > SAMPLES) return
     // a frame drawn during a hold, as when the board is turned, needs what was let go
     this.unstow()
@@ -1015,9 +1031,9 @@ export class Stage {
     // a machine that cannot keep up while things move gets fewer pixels
     if (moving && interval < 200) {
       this.slow = interval > 30 ? this.slow + 1 : Math.max(0, this.slow - 0.5)
-      if (this.slow > 24 && this.scale > 0.8) {
+      if (this.slow > 24 && this.ratio > 0.8) {
         this.slow = 0
-        this.scale = Math.max(0.8, this.scale * 0.8)
+        this.scale = Math.max(0.8, this.ratio * 0.8)
         this.resize()
       }
     }
