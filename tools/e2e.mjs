@@ -423,6 +423,31 @@ await look('3d', false)
 assert.equal(await p.evaluate(() => staunton.go().moves.join(' ')), 'E5')
 step('go: the 2D board, and the 3D one back with the game kept')
 
+// a problem through the dialog, with the game set aside: a move in none of its lines is taken back, the right ones solve it
+await p.click('#new'); await p.check('input[name=go-who][value=problem]'); await p.check('input[name=go-level][value=easy]'); await p.click('#new-start')
+await p.waitForFunction(() => staunton.go().settings.problem && !document.querySelector('#go-problem-answer').disabled)
+const lines = await p.evaluate(async () => (await (await fetch('goproblems.json')).json()).find((q) => q.id === staunton.go().settings.problem.id))
+const home = (b) => !!b.ok || (b.k ?? []).some(home)
+const enter = async (m) => { await p.fill('#go-typed-move', m); await p.press('#go-typed-move', 'Enter') }
+await enter(['K10', 'A19', 'T19', 'A1'].find((m) => ![...lines.b, ...lines.w].includes(m) && !lines.k.some((b) => b.m === m)))
+await p.waitForFunction(() => /none of this problem/.test(document.querySelector('#advice').textContent) && !staunton.go().moves.length)
+for (let next = lines.k, n = 0; next?.length; ) {
+  const mine = next.find(home)
+  await enter(mine.m); n++
+  if (mine.ok) break
+  await p.waitForFunction((n) => staunton.go().moves.length === n, ++n)
+  const answer = await p.evaluate(() => staunton.go().moves.at(-1))
+  next = mine.k.find((b) => b.m === answer).k
+}
+await p.waitForFunction(() => /^Solved/.test(document.querySelector('#go-problem-note').textContent))
+await p.reload(); await p.waitForFunction(() => /^Solved/.test(document.querySelector('#go-problem-note').textContent))
+assert.match(await p.textContent('#go-problem-count'), /^1 of 140/)
+await p.screenshot({ path: '.shots/e-go-problem.png' })
+await p.click('#go-problem-next'); await p.waitForFunction((id) => staunton.go().settings.problem.id !== id, lines.id)
+await p.click('#go-problem-leave'); await p.waitForFunction(() => !staunton.go().settings.problem)
+assert.equal(await p.evaluate(() => staunton.go().moves.join(' ')), 'E5')
+step(`go: problem ${lines.id} solved, and back to the game set aside`)
+
 // an iPhone with the network on the graphics card: go is drawn from photographs of the 3D board, in a page that never makes the scene, which
 // had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
 const small = await b.newContext({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })

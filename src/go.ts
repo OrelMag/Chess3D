@@ -38,6 +38,15 @@ export interface GoSettings {
   online?: { id: string; me: Stone }
   /** the time each side has, in a timed game */
   time?: GoTime
+  /** a problem (`goproblems.ts`), which Black solves and whose White answers from its lines */
+  problem?: GoProblemSettings
+}
+export interface GoProblemSettings {
+  id: string
+  /** a wrong move or the answer was asked for along the way */
+  missed?: boolean
+  /** it was solved, or its answer shown */
+  done?: 'solved' | 'shown'
 }
 export interface GoResult {
   winner: Stone

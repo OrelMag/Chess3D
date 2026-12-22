@@ -84,6 +84,16 @@
             <tbody></tbody>
           </table>
         </div>
+        <div id="go-problem" class="go-only" hidden>
+          <p id="go-problem-note" role="status" hidden></p>
+          <p id="go-problem-count"></p>
+          <div class="tools">
+            <button id="go-problem-again">Try again</button>
+            <button id="go-problem-answer">Show the answer</button>
+          </div>
+          <button id="go-problem-next">Next problem</button>
+          <button id="go-problem-leave" hidden>Back to your game</button>
+        </div>
         <p id="go-name" class="go-only" aria-label="Name of the move" hidden><strong></strong><span></span></p>
         <ol id="go-moves" class="go-only" aria-label="Moves. Arrow keys step through the game." tabindex="0"></ol>
         <div id="go-steps" class="tools go-only">
@@ -224,7 +234,17 @@
             <label><input type="radio" name="go-who" value="computer" checked /><span>Play the computer</span></label>
             <label><input type="radio" name="go-who" value="people" /><span>Two players</span></label>
             <label><input type="radio" name="go-who" value="online" /><span>Online</span></label>
+            <label><input type="radio" name="go-who" value="problem" /><span>Problems</span></label>
           </fieldset>
+          <div id="go-problem-choice">
+            <fieldset id="go-levels">
+              <legend>How hard</legend>
+              <label><input type="radio" name="go-level" value="easy" checked /><span>Easy</span></label>
+              <label><input type="radio" name="go-level" value="intermediate" /><span>Intermediate</span></label>
+              <label><input type="radio" name="go-level" value="hard" /><span>Hard</span></label>
+            </fieldset>
+            <p>Capture, live, kill or connect: you play Black and find the moves, and White answers wrong ones too. 420 problems by David Ormerod and An Younggil, 8 dan professional.</p>
+          </div>
           <label id="go-turning-choice" class="check"><input id="go-turning" type="checkbox" /><span>Turn the board to whoever is to move</span></label>
           <div id="go-computer">
             <fieldset id="go-colours">
@@ -508,6 +528,7 @@
       </form>
     </dialog>
     <div id="badge" aria-hidden="true" hidden></div>
+    <div id="go-letters" aria-hidden="true"></div>
 
     <div id="loading" role="status"><span>Setting up the board</span><i></i></div>
     <script type="module" src="/src/main.ts"></script>

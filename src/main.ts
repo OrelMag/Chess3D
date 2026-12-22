@@ -13,7 +13,7 @@ import { kept as keptPictures, portray } from './scene/portrait'
 import { Table, type Stones } from './scene/table'
 import { nameGoMove, nameGoOpening } from './gonames'
 import { GO_BOWLS, GO_STANDS, GO_STONES, GO_WOODS, isGoBowls, isGoStand, isGoStones, isGoWood } from './scene/goban'
-import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
+import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type GoProblemSettings, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
 import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, useGraphics } from './engine/graphics'
 import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
@@ -29,6 +29,7 @@ import { testFlags } from './testbatch'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, tock, wakeSound } from './sound'
 import { describeTime, GO_TIMES } from './goclock'
+import { GO_LEVELS, leadsHome, pickGoProblem, region, solution, standing, type GoLevel, type GoProblem } from './goproblems'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
 import { Link } from './net/link'
 
@@ -116,6 +117,9 @@ interface Preferences {
   goThink: string
   /** the time of the last go game, as `GO_TIMES` names it */
   goTime: string
+  /** how hard the go problems set are, and those solved so far */
+  goLevel: string
+  goSolved: string[]
 }
 const read = <T>(key: string): T | null => {
   try {
@@ -131,7 +135,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goSolved: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -295,6 +299,7 @@ const stones: Stones = {
     if (online && !connected()) return null
     if (go.counting) return go.board[p] ? 'mark' : null
     if (online && go.turn !== online.me) return null
+    if (go.settings.problem && goStanding(go)?.stage !== 'yours') return null
     // the computer's turn is not the player's, unless it failed and a tap asks it again
     if (computerToPlay(go)) return goFailed === go ? 'mark' : null
     return go.board[p] ? null : go.turn
@@ -319,6 +324,7 @@ function playStone(p: number): boolean {
   const g = go
   tendGoClock()
   if (!g || g.counting || g.result || goLooking(g) || computerToPlay(g) || !myGoTurn(g)) return false
+  if (g.settings.problem && goStanding(g)?.stage !== 'yours') return false
   const why = g.why(p)
   if (why === 'ko') say('That would take the ko straight back. Play elsewhere first.')
   if (why === 'suicide') say('A stone there would have no liberties.')
@@ -337,7 +343,7 @@ const myGoTurn = (g: Go) => !g.settings.online || (g.turn === g.settings.online.
 function goTurnBoard() {
   clearTimeout(turner)
   const g = go
-  if (!g || g.settings.computer || g.settings.online || !prefs.turning) return
+  if (!g || g.settings.computer || g.settings.online || g.settings.problem || !prefs.turning) return
   turner = window.setTimeout(() => {
     // the side whose stones are at the near edge: Black's sits where White's does at chess
     const want: Color = g.turn === 'b' ? 'w' : 'b'
@@ -585,6 +591,7 @@ const computerName = (rank: string) => `Computer, ${rankName(rank)}`
 /** Lets the computer play, when it is its turn. */
 async function goReply() {
   const g = go
+  if (g?.settings.problem) return void goProblemTurn(g)
   if (!g || !computerToPlay(g) || (goPaused && watching(g))) return
   const colour = g.turn
   const rank = rankFor(g, colour)!
@@ -724,6 +731,7 @@ function enterGo(g: Go, animate = true) {
   goImproving = false
   goEstimateOn = false
   say(null)
+  focusGo(g)
   if (animate) lookFrom(false)
   else {
     above = false
@@ -775,6 +783,7 @@ async function takePictures(g: Go) {
     // at once if they are there already
     await Promise.all([table.setBackdrop(backdrop()), table.setSurface(surface())])
     above = false
+    table.stage.focus(null)
     table.stage.view(side, 'seat', 0, false)
     await portray(table, g.size, key, (f) => loading.style.setProperty('--done', String(f)))
   } catch (e) {
@@ -857,6 +866,7 @@ function showGo(animate: boolean) {
   const guess = estimate ? guessCount(g, estimate) : null
   // a suggestion stands until a move is played or taken back
   const advice = !past && !g.counting && !g.result && goAdvice?.g === g && goAdvice.key === key ? goAdvice.a : null
+  showGoProblem(g, looking)
   table.goban.suggest(advice && advice.point >= 0 ? advice.point : null, advice?.colour)
   const onBoard = past?.board ?? g.board
   // a game over or being counted has no next move to warn of; a ko is only closed in the position to be played
@@ -882,6 +892,10 @@ function showGo(animate: boolean) {
     const r = g.result
     if (r) return r.winner !== c ? '' : r.reason === 'resignation' ? 'Wins by resignation' : r.reason === 'time' ? 'Wins on time' : `Wins by ${points(r.margin!)}`
     if (score) return points(score[c].total)
+    if (g.settings.problem) {
+      const stage = goStanding(g)?.stage
+      return c === 'w' || looking ? '' : stage === 'yours' ? 'To play' : stage === 'solved' ? 'Solved' : stage === 'failed' ? 'That does not work' : ''
+    }
     return g.turn === c && !looking ? 'To play' : ''
   }
   const named = (c: Stone) => (g.settings.names?.[c] ? `${STONE_NAME[c]}: ${g.settings.names[c]}` : STONE_NAME[c])
@@ -898,6 +912,8 @@ function showGo(animate: boolean) {
     ? better
       ? `Move ${at} as strong players would play it: ${STONE_NAME[g.colourOf(at - 1)]} ${better.moves.at(-1)}.`
       : `Move ${at} of ${g.moves.length}${shownMove ? `: ${STONE_NAME[g.colourOf(at - 1)]} ${shownMove === 'pass' ? 'passes' : shownMove}` : ', the start'}. The game waits at move ${g.moves.length}.`
+    : g.settings.problem
+    ? goProblemTitle(g)
     : r
     ? r.reason === 'resignation'
       ? `${STONE_NAME[r.winner === 'b' ? 'w' : 'b']} resigned. ${STONE_NAME[r.winner]} wins.`
@@ -941,13 +957,15 @@ function showGo(animate: boolean) {
   button('go-back').hidden = !!g.settings.online
   button('go-back').disabled = (!g.moves.length && !r) || looking || r?.reason === 'time'
   button('go-resign').disabled = g.counting || !!r || looking || (!!g.settings.online && !connected())
+  const problem = !!g.settings.problem
+  $('go-play').hidden = problem
   $('go-typed').hidden = watched || g.counting || !!r
   $<HTMLInputElement>('go-typed-move').disabled = looking || computerToPlay(g) || !myGoTurn(g)
   $('go-steps').hidden = !g.moves.length
   button('go-first').disabled = button('go-prev').disabled = at === 0
   button('go-next').disabled = button('go-latest').disabled = !looking && at >= g.moves.length
   // there is no time left to play on with once a flag has fallen
-  button('go-play-on').hidden = !looking || r?.reason === 'time'
+  button('go-play-on').hidden = !looking || r?.reason === 'time' || problem
   button('go-play-on').textContent = better ? 'Play on with the better move' : 'Play on from here'
   button('go-pace').hidden = !watched
   button('go-pace').disabled = g.counting || !!r
@@ -964,7 +982,7 @@ function showGo(animate: boolean) {
   const explaining = goExplaining?.g === g && goExplaining.key === shown
   const explained = goExplained?.g === g ? (goExplained.byMoves.get(shown) ?? null) : null
   // advice from the computer would be help against a friend; looking back, only the move on show is explained
-  $('go-explaining').hidden = !!review || !!r || !!better || !!g.settings.online
+  $('go-explaining').hidden = !!review || !!r || !!better || !!g.settings.online || problem
   button('go-explain').hidden = !at
   button('go-explain').disabled = explaining || !!explained || !!goExplaining
   if (!explaining || goPlayer.state !== 'loading') button('go-explain').textContent = explaining ? 'Thinking…' : looking ? 'Explain this move' : 'Explain last move'
@@ -1043,6 +1061,192 @@ function aheadSentence(e: { r: Reading; turn: Stone }) {
   const n = Math.round(Math.abs(lead))
   const who = n < 1 ? 'The game is even' : `${STONE_NAME[lead > 0 ? 'b' : 'w']} is ahead by about ${points(n)}, komi counted`
   return `${who}. The squares show whose each point is likely to be; faint stones are likely to be taken.`
+}
+
+// ---- go problems -----------------------------------------------------------------
+let goProblems: Promise<Map<string, GoProblem>> | null = null
+/** the collection once it is here, for what cannot wait */
+let goCollection: Map<string, GoProblem> | null = null
+/** The collection, fetched when a problem is first asked for. */
+function loadGoProblems() {
+  goProblems ??= fetch('goproblems.json')
+    .then((r) => (r.ok ? (r.json() as Promise<GoProblem[]>) : Promise.reject(new Error(String(r.status)))))
+    .then((all) => (goCollection = new Map(all.map((p) => [p.id, p]))))
+    .catch((e) => {
+      goProblems = null // so that the next try fetches again
+      throw e
+    })
+  return goProblems
+}
+const goLevel = (): GoLevel => (Object.hasOwn(GO_LEVELS, prefs.goLevel) ? (prefs.goLevel as GoLevel) : 'easy')
+/** Where the problem on the board stands, or null when it is none, or its lines are still being fetched. */
+const goStanding = (g: Go) => {
+  const p = g.settings.problem && goCollection?.get(g.settings.problem.id)
+  return p ? standing(p, g.moves) : null
+}
+const markProblem = (g: Go, what: Partial<GoProblemSettings>) => Object.assign(g.settings.problem!, what)
+function goProblemTitle(g: Go): string {
+  const p = goCollection?.get(g.settings.problem!.id)
+  if (!p) return 'Fetching the problem…'
+  return `${GO_LEVELS[p.level]} problem ${p.id.split('-')[1]}. Black to play.${p.ask ? ` ${p.ask}` : ''}`
+}
+/** Sets a problem on the board: this one, or one not solved yet of the level chosen. */
+async function startGoProblem(id?: string) {
+  const from = go
+  let all: Map<string, GoProblem>
+  if (!goCollection) say('Fetching the problems…')
+  try {
+    all = await loadGoProblems()
+  } catch {
+    return say('The problems could not be fetched. Check the connection, then try again.')
+  }
+  if (go !== from) return
+  // a game of go under way waits to be taken up again
+  if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
+  const p = (id && all.get(id)) || pickGoProblem([...all.values()], goLevel(), new Set(prefs.goSolved), from?.settings.problem?.id)
+  enterGo(new Go({ size: 19, scoring: 'territory', komi: 0, setup: { b: p.b, w: p.w }, first: 'b', problem: { id: p.id } }), !!from)
+}
+/** The camera goes close to the corner a problem is about, and back for a game. */
+function focusGo(g: Go) {
+  const p = g.settings.problem && goCollection?.get(g.settings.problem.id)
+  if (!p) return table.stage.focus(null)
+  const { x, y, span } = region(p, (name) => {
+    const q = g.parse(name)
+    return q === null ? null : g.xy(q)
+  })
+  const [cx, cz] = table.goban.centre?.(g.point(Math.round(x), Math.round(y))) ?? [0, 0]
+  // some lines around it, and never so close that a finger's width is more than a point
+  const share = Math.min(1, Math.max(0.55, (span + 5) / 19))
+  // the closer the view, the nearer its middle to the problem's
+  const pull = Math.min(1, (1 - share) * 2)
+  table.stage.focus({ x: cx * pull, z: cz * pull, share })
+}
+let answering: Go | null = null
+/** White's part in a problem: the answer to Black's move, or taking back a move that is in none of its lines. */
+async function goProblemTurn(g: Go) {
+  if (!goCollection) {
+    try {
+      await loadGoProblems()
+    } catch {
+      return void (go === g && say('The problem’s lines could not be fetched. Check the connection, then load the page again.'))
+    }
+    if (go !== g) return
+    // a page loaded again only now knows where on the board the problem is
+    focusGo(g)
+    lookFrom(above)
+    showGo(false)
+  }
+  const s = goStanding(g)
+  if (!s || answering === g) return
+  if (!s.winning && !g.settings.problem!.missed) markProblem(g, { missed: true })
+  if (s.stage === 'solved' && !g.settings.problem!.done) {
+    markProblem(g, { done: 'solved' })
+    const { id } = g.settings.problem!
+    if (!prefs.goSolved.includes(id)) prefs.goSolved = [...prefs.goSolved, id]
+    savePrefs()
+  }
+  if (s.stage !== 'reply' && s.stage !== 'unknown') {
+    showGo(false)
+    // the verdict, and what to do next, are in the menu, which a phone keeps closed; first the last stone comes down
+    if (s.stage !== 'yours') setTimeout(() => go === g && goStanding(g)?.stage === s.stage && openPanel(true), 900)
+    return
+  }
+  answering = g
+  const at = g.moves.length
+  await new Promise((done) => setTimeout(done, s.stage === 'unknown' ? 1100 : 750))
+  if (answering === g) answering = null
+  if (go !== g || g.moves.length !== at) return
+  if (s.stage === 'unknown') {
+    g.undo()
+    say('That move is in none of this problem’s lines, so it is taken back. Try another.')
+  } else {
+    // to a wrong move, the answer that refutes it; to a right one, the main line's
+    g.play((s.winning ? (s.next.find(leadsHome) ?? s.next[0]) : s.next[0]).m)
+    say(null)
+  }
+  goViewed = null
+  showGo(true)
+  void goProblemTurn(g)
+}
+/** Plays the solution out from the start, for whoever asks. */
+async function answerGoProblem() {
+  const g = go
+  const p = g?.settings.problem && goCollection?.get(g.settings.problem.id)
+  if (!g || !p) return
+  const again = new Go({ ...g.settings, problem: { ...g.settings.problem!, missed: true, done: g.settings.problem!.done ?? 'shown' } })
+  answering = again
+  enterGo(again)
+  for (const m of solution(p)) {
+    await new Promise((done) => setTimeout(done, 1000))
+    if (go !== again || answering !== again) return
+    again.play(m)
+    goViewed = null
+    showGo(true)
+  }
+  answering = null
+  showGo(false)
+}
+function showGoProblem(g: Go, looking: boolean) {
+  const on = !!g.settings.problem
+  $('go-problem').hidden = !on
+  button('new').classList.toggle('primary', !on)
+  showLetters([])
+  if (!on) return
+  const p = goCollection?.get(g.settings.problem!.id)
+  const s = p && standing(p, goViewed === null ? g.moves : g.moves.slice(0, goViewed))
+  const over = s?.stage === 'solved' || s?.stage === 'failed'
+  // the word Correct opens most of the authors' comments on a solution: the heading says it already
+  const words = s?.at?.c?.replace(/^\W*(this is )?(also )?correct\b[.,!:]?\s*(if (?=[A-Z]))?/i, (_, __, ___, cond) => cond ?? '') ?? ''
+  const said = s?.stage === 'solved' ? words && words[0].toUpperCase() + words.slice(1) : (s?.at?.c ?? '')
+  const head = !s || looking ? '' : s.stage === 'solved' ? (g.settings.problem!.done === 'shown' ? 'The answer.' : g.settings.problem!.missed ? 'Solved.' : 'Solved at the first try.') : s.stage === 'failed' ? 'That does not work.' : ''
+  $('go-problem-note').replaceChildren(...(head ? [Object.assign(document.createElement('strong'), { textContent: head })] : []), ...(said ? [` ${said}`] : []))
+  $('go-problem-note').hidden = !head && !said
+  const of = goCollection ? [...goCollection.values()].filter((q) => q.level === p?.level) : []
+  const solved = new Set(prefs.goSolved)
+  $('go-problem-count').textContent = p ? `${of.filter((q) => solved.has(q.id)).length} of ${of.length} ${GO_LEVELS[p.level].toLowerCase()} problems solved.` : ''
+  button('go-problem-again').disabled = !g.moves.length
+  button('go-problem-again').classList.toggle('primary', s?.stage === 'failed')
+  button('go-problem-answer').disabled = !p || answering === g
+  button('go-problem-next').classList.toggle('primary', !!over && s?.stage === 'solved')
+  button('go-problem-leave').hidden = !read('staunton.goAside')
+  const marks = s ? (s.at ? s.at.l : p?.l) : null
+  if (marks) showLetters(Object.entries(marks).map(([text, name]) => ({ text: text[0], p: g.parse(name) })))
+}
+button('go-problem-again').onclick = () => {
+  const g = go
+  if (!g?.settings.problem) return
+  answering = null
+  while (g.undo());
+  goViewed = null
+  say(null)
+  showGo(false)
+}
+button('go-problem-answer').onclick = () => void answerGoProblem()
+button('go-problem-next').onclick = () => void startGoProblem()
+button('go-problem-leave').onclick = () => {
+  const aside = read<SavedGo>('staunton.goAside')
+  write('staunton.goAside', null)
+  if (!aside) return
+  try {
+    enterGo(Go.restore(aside))
+  } catch {
+    openNewGame()
+  }
+}
+/** the letters and triangles the authors of a problem put on the board, over it on the page */
+let letters: { el: HTMLElement; p: number }[] = []
+function showLetters(marks: { text: string; p: number | null }[]) {
+  if (!marks.length && !letters.length) return
+  letters = marks.flatMap(({ text, p }) => (p === null ? [] : [{ p, el: Object.assign(document.createElement('i'), { textContent: text, className: go?.board[p] === 1 ? 'on-black' : go?.board[p] === 2 ? 'on-white' : '' }) }]))
+  $('go-letters').replaceChildren(...letters.map((l) => l.el))
+  placeLetters()
+}
+function placeLetters() {
+  for (const { el, p } of letters) {
+    const at = posing ? null : table.goban.onPage(p, table, true)
+    el.hidden = !at
+    if (at) el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`
+  }
 }
 
 /** the second last ticked away, so that each is heard once */
@@ -1961,6 +2165,7 @@ function showGame() {
   $('go-section').classList.toggle('computer', chosen('go-who') === 'computer')
   const online = chosen('go-who') === 'online'
   $('go-section').classList.toggle('online', online)
+  $('go-section').classList.toggle('problem', chosen('go-who') === 'problem')
   dialog('new-game').classList.toggle('online', isGo ? online : chosen('mode') === 'online')
   // a friend cannot be watched
   if (online && chosen('go-colour') === 'none') document.querySelector<HTMLInputElement>('input[name="go-colour"][value="b"]')!.checked = true
@@ -2145,7 +2350,7 @@ function showSetup() {
   // a finished game is opened to look at, so there is nobody to choose
   dialog('new-game').classList.toggle('finished', !!setup?.result)
   const online = chosen('game') === 'go' ? chosen('go-who') === 'online' : chosen('mode') === 'online'
-  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? 'Start game' : chosen('mode') === 'puzzle' ? 'Start puzzle' : setup?.result ? 'Open game' : 'Start game'
+  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? (chosen('go-who') === 'problem' ? 'Start problem' : 'Start game') : chosen('mode') === 'puzzle' ? 'Start puzzle' : setup?.result ? 'Open game' : 'Start game'
 }
 setupText.oninput = showSetup
 button('setup-open').onclick = () => $('setup-file').click()
@@ -2177,7 +2382,7 @@ function openNewGame() {
   goText.value = ''
   $<HTMLDetailsElement>('go-file').open = false
   $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
-  for (const [name, value] of [['go-who', prefs.goWho], ['go-colour', prefs.goColour], ['go-think', prefs.goThink]])
+  for (const [name, value] of [['go-who', prefs.goWho], ['go-colour', prefs.goColour], ['go-think', prefs.goThink], ['go-level', goLevel()]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   $<HTMLInputElement>('go-turning').checked = prefs.turning
   $<HTMLSelectElement>('go-time').value = Object.hasOwn(GO_TIMES, prefs.goTime) ? prefs.goTime : 'none'
@@ -2197,6 +2402,11 @@ dialog('new-game').addEventListener('close', () => {
   if (chosen('game') === 'go') {
     const vsComputer = chosen('go-who') === 'computer'
     if (chosen('go-who') === 'online') return startOnlineGo()
+    if (chosen('go-who') === 'problem') {
+      Object.assign(prefs, { goWho: 'problem', goLevel: chosen('go-level') })
+      savePrefs()
+      return void startGoProblem()
+    }
     if (!vsComputer) prefs.turning = $<HTMLInputElement>('go-turning').checked
     Object.assign(prefs, { goWho: chosen('go-who'), goColour: chosen('go-colour'), goRank: goRank.rank, goRankW: goRankW.rank, goThink: chosen('go-think'), goTime: $<HTMLSelectElement>('go-time').value })
     savePrefs()
@@ -2386,6 +2596,7 @@ button('analysis-open').onclick = () => {
 }
 /** The sign of the reviewed move on show, beside its stone, as at chess. */
 function placeGoBadge(badge: HTMLElement, busy: boolean) {
+  if (letters.length) placeLetters()
   const g = go!
   const review = goReview()
   const at = goViewed ?? g.moves.length

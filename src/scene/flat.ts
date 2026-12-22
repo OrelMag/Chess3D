@@ -379,8 +379,12 @@ export class FlatTable {
     showNumbers: (numbers: ArrayLike<number> | null) => ((this.numbers = numbers), this.draw()),
     suggest: (p: number | null, colour: 'b' | 'w' = 'b') => ((this.advice = p === null ? null : { p, colour }), this.draw()),
     hover: () => (this.haunt(null), false),
-    onPage: (p: number) => {
+    onPage: (p: number, _where: unknown, middle = false) => {
       const s = this.place(p)
+      if (middle) {
+        const up = this.pictured && this.view?.board[p] ? this.pictured.points[this.seen(p)].up * this.laid.k : 0
+        return { x: s.x, y: s.y - up }
+      }
       const step = this.pictured ? this.pictured.points[this.seen(p)].step * this.laid.k : Math.abs(this.place(1).x - this.place(0).x)
       return { x: s.x + step * 0.4, y: s.y - step * 0.4 }
     },
@@ -403,6 +407,8 @@ export class FlatTable {
     disturb: () => this.draw(),
     hold: () => {},
     thrift: () => {},
+    // the whole board is always in view
+    focus: () => {},
     setSoft: () => {},
     setShadows: () => {},
     photograph: () => Promise.reject(new Error('The flat board takes no photographs')),

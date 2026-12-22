@@ -889,12 +889,15 @@ export class Goban {
     const j = Math.floor(p / n)
     return [(i - (n - 1) / 2) * ACROSS, ((n - 1) / 2 - j) * ALONG]
   }
-  /** Where the top of a stone on `p` is on the page, a stone's width to the right as the camera sees it, or null behind the camera. */
-  onPage(p: number, where: { stage: { camera: Camera; renderer: { domElement: HTMLCanvasElement } } }): { x: number; y: number } | null {
+  /**
+   * Where the top of a stone on `p` is on the page, a stone's width to the right as the camera sees it, or null behind
+   * the camera; with `middle` the middle of the stone, or of the bare point.
+   */
+  onPage(p: number, where: { stage: { camera: Camera; renderer: { domElement: HTMLCanvasElement } } }, middle = false): { x: number; y: number } | null {
     const [x, z] = this.centre(p)
     const { camera, renderer } = where.stage
-    const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(STONE.b.d / 2)
-    const v = this.group.localToWorld(new Vector3(x, STONE.b.h, z)).add(right).project(camera)
+    const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(middle ? 0 : STONE.b.d / 2)
+    const v = this.group.localToWorld(new Vector3(x, middle && !this.placed.has(p) ? 0 : STONE.b.h, z)).add(right).project(camera)
     if (v.z > 1) return null
     const r = renderer.domElement.getBoundingClientRect()
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }

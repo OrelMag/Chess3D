@@ -251,7 +251,7 @@ export class Stage {
   private slow = 0
   private last = 0
   /** a turn of the camera to a set view, which also brings a panned view back to the middle of the board */
-  private glide: { from: Vector3; to: Vector3; start: number; length: number; leanFrom: Vector2; leanTo: Vector2; aimFrom: Vector3 } | null = null
+  private glide: { from: Vector3; to: Vector3; start: number; length: number; leanFrom: Vector2; leanTo: Vector2; aimFrom: Vector3; aimTo: Vector3 } | null = null
   private shadowsStale = true
   readonly modest: boolean
   /** the near and far men go a little soft, as through a camera */
@@ -454,18 +454,26 @@ export class Stage {
   view(side: 'w' | 'b', kind: 'seat' | 'top', now: number, animate = true) {
     const polar = kind === 'top' ? 0.03 : this.camera.aspect < 0.8 ? 0.6 : 0.9
     const azimuth = side === 'w' ? 0 : Math.PI
-    const { distance, lean } = this.fit(polar, azimuth)
-    const to = new Vector3(distance, polar, azimuth)
+    const whole = this.fit(polar, azimuth)
+    // a part of the board stands in the middle, and nothing beside it needs room
+    const aim = this.near ? new Vector3(this.near.x, 0, this.near.z) : new Vector3()
+    const lean = this.near ? new Vector2() : whole.lean
+    const to = new Vector3(whole.distance * (this.near?.share ?? 1), polar, azimuth)
     if (!animate) {
       this.glide = null
       this.setLean(lean)
-      this.controls.target.set(0, 0, 0)
+      this.controls.target.copy(aim)
       return this.place(to)
     }
     const from = new Vector3(this.controls.getDistance(), this.controls.getPolarAngle(), this.controls.getAzimuthalAngle())
     while (to.z - from.z > Math.PI) to.z -= 2 * Math.PI
     while (to.z - from.z < -Math.PI) to.z += 2 * Math.PI
-    this.glide = { from, to, start: now, length: 900, leanFrom: this.lean, leanTo: lean, aimFrom: this.controls.target.clone() }
+    this.glide = { from, to, start: now, length: 900, leanFrom: this.lean, leanTo: lean, aimFrom: this.controls.target.clone(), aimTo: aim }
+  }
+  private near: { x: number; z: number; share: number } | null = null
+  /** Looks at a part of the board from now on, about a point and from a share of the distance, or at all of it with null; the next view goes there. */
+  focus(near: { x: number; z: number; share: number } | null) {
+    this.near = near
   }
   private place({ x: distance, y: polar, z: azimuth }: Vector3) {
     this.camera.position.setFromSphericalCoords(distance, polar, azimuth).add(this.controls.target)
@@ -917,7 +925,7 @@ export class Stage {
     if (this.glide) {
       const t = Math.min(1, (now - this.glide.start) / this.glide.length)
       const k = t * t * (3 - 2 * t)
-      this.controls.target.copy(this.glide.aimFrom).multiplyScalar(1 - k)
+      this.controls.target.lerpVectors(this.glide.aimFrom, this.glide.aimTo, k)
       this.setLean(this.glide.leanFrom.clone().lerp(this.glide.leanTo, k))
       this.place(new Vector3().lerpVectors(this.glide.from, this.glide.to, k))
       if (t === 1) this.glide = null

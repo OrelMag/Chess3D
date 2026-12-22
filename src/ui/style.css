@@ -1086,3 +1086,48 @@ body:not(.go) .go-only {
   padding-inline: 6px;
   white-space: nowrap;
 }
+
+/* ---- go problems ---- */
+#go-section:not(.problem) #go-problem-choice,
+#go-section.problem > :not(#go-who, #go-problem-choice, #go-guide-note) {
+  display: none;
+}
+#go-problem-choice {
+  margin-top: 12px;
+}
+#go-problem p {
+  margin: 0 0 0.6em;
+}
+#go-problem-count {
+  color: var(--soft);
+  font-size: 0.9em;
+}
+#go-problem > button {
+  width: 100%;
+  margin-top: 6px;
+}
+#go-letters {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#go-letters i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 700 17px/1 Helvetica, Arial, sans-serif;
+  color: #7a1408;
+  -webkit-text-stroke: 4px rgb(238 200 130 / 0.95);
+  paint-order: stroke fill;
+}
+#go-letters i.on-black {
+  color: #ffd98a;
+  -webkit-text-stroke-color: #111;
+}
+#go-letters i.on-white {
+  -webkit-text-stroke-color: #f3efe6;
+}
+body:not(.go) #go-letters {
+  display: none;
+}
