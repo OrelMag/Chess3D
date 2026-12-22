@@ -63,6 +63,12 @@ Nothing is in progress. Suggested order:
 - [x] Play a friend online, at chess and go: WebRTC from browser to browser, connected by an invitation link and a reply code, with no server (`c1e1da2`)
 - [x] Online through mobile networks: every message also goes through free public MQTT brokers, sealed with a key in the invitation, so two phones on 5G connect, and the reply comes back by itself (`66252e4`, `4e43394`)
 - [x] Online: notice a connection that drops without closing: the game waits, clocks stopped, while the friend is silent, and Reconnect is offered once the connection is given up (`b51ea78`)
+- [x] A library of your games, chess and go, finished and left, with their reviews, to open, delete or save as files
+- [ ] Learn from your mistakes: positions misplayed in reviewed games come back as exercises, chess and go
+- [ ] Opening trainer: chess openings against the replies people really play, and go corner sequences
+- [ ] Guided first lessons on the 3D board, chess and go
+- [ ] Your rating and progress over time, from the games in the library
+- [ ] Endgame practice, famous games, capture go and Chess960
 
 ## Go
 

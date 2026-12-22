@@ -32,6 +32,8 @@ export interface Settings {
   puzzle?: PuzzleSettings
   /** a friend plays the other side from their own browser; `player` is the side played here */
   online?: { id: string }
+  /** the game's place in the library, once it has one */
+  entry?: string
 }
 export interface PuzzleSettings {
   id: string
@@ -229,6 +231,8 @@ export class Game {
   /** Goes back to the position after `ply` half-moves, to play on from there. The clocks keep the time they show. */
   rewind(ply: number): number {
     let undone = 0
+    // the finished game stays in the library as it ended: what is played from here is another
+    if (this.result) this.settings = { ...this.settings, entry: undefined }
     this.result = null
     // from here on it is a different game from the one on record
     if (this.settings.record) this.settings = { ...this.settings, record: undefined }
@@ -245,11 +249,10 @@ export class Game {
     return undone
   }
 
-  pgn(): string {
+  pgn(d = new Date()): string {
     const score = !this.result ? '*' : this.result.winner === null ? '1/2-1/2' : this.result.winner === 'w' ? '1-0' : '0-1'
     const c = this.opening()
     for (const m of this.history) c.move(m.san)
-    const d = new Date()
     const pad = (n: number) => String(n).padStart(2, '0')
     c.setHeader('Event', 'Casual game')
     c.setHeader('Site', 'Grand Strategy')

@@ -155,6 +155,7 @@
           <button id="top">Top view</button>
         </div>
         <div class="tools">
+          <button id="library-open">Games</button>
           <button id="photo-open">Photo</button>
           <button id="settings-open">Settings</button>
         </div>
@@ -502,6 +503,26 @@
           <p>Everything runs on your device. <a href="./credits.html">Credits and licences</a></p>
         </details>
         <div class="actions"><button class="primary">Done</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="library" aria-labelledby="library-title">
+      <form method="dialog">
+        <h1 id="library-title">Your games</h1>
+        <fieldset class="modes" aria-label="Which games">
+          <label><input type="radio" name="library-game" value="all" checked /><span>All</span></label>
+          <label><input type="radio" name="library-game" value="chess" /><span>Chess</span></label>
+          <label><input type="radio" name="library-game" value="go" /><span>Go</span></label>
+        </fieldset>
+        <p id="library-note" role="status"></p>
+        <p id="library-empty">No games here yet. Every game you finish is kept on this device, and those you leave unfinished can be taken up again.</p>
+        <ol id="library-list"></ol>
+        <button type="button" id="library-more" hidden>Show more</button>
+        <div class="actions">
+          <button type="button" id="library-pgn">Save chess games (PGN)</button>
+          <button type="button" id="library-sgf">Save go games (SGF)</button>
+          <button class="primary">Done</button>
+        </div>
       </form>
     </dialog>
 

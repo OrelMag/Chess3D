@@ -29,6 +29,9 @@ import { testFlags } from './testbatch'
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, tock, wakeSound } from './sound'
 import { describeTime, GO_TIMES } from './goclock'
+import { chessEntry, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
+import { shelf } from './shelf'
+import { drawLibrary } from './ui/library'
 import { GO_LEVELS, leadsHome, pickGoProblem, region, solution, standing, type GoLevel, type GoProblem } from './goproblems'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
 import { Link } from './net/link'
@@ -279,7 +282,11 @@ let goHurried = false
 const goLooking = (g: Go) => (goViewed !== null && goViewed < g.moves.length) || (goImproving && !!goReview())
 /** the review of the game on the table, while it still stands as it was reviewed */
 const goReview = () => (goReviewOf && go === goReviewOf.g && go.result && go.moves.length === goReviewOf.at ? goReviewOf.review : null)
-const keepGo = () => go && write('staunton.go', { ...go.save(), review: goReview() ?? undefined })
+const keepGo = () => {
+  if (!go) return
+  shelveGo(go)
+  write('staunton.go', { ...go.save(), review: goReview() ?? undefined })
+}
 const STONE_NAME = { b: 'Black', w: 'White' } as const
 /** the colour at the near edge: Black sits where White sits at chess */
 const nearStone = (): Stone => (side === 'w' ? 'b' : 'w')
@@ -705,6 +712,12 @@ function enterGo(g: Go, animate = true) {
   goReviewing?.abort()
   goViewed = null
   present()
+  // the chess game under the go board can be found in the library too
+  if (!go && started && !game.result) {
+    shelveChess(true)
+    keep()
+  }
+  if (go && go !== g && go.settings.entry !== (g.settings.entry ?? null)) shelveGo(go, true)
   go = g
   if (wantsFlat(g) && !flat) {
     // the flat board needs a page without the scene: the game is kept, and that page takes it up
@@ -835,6 +848,7 @@ function dressGo(): boolean {
 /** Takes the go board away for a game of chess. */
 function leaveGo() {
   if (!go) return
+  shelveGo(go, true)
   goReviewing?.abort()
   goViewed = null
   go = null
@@ -1104,7 +1118,8 @@ async function startGoProblem(id?: string) {
     return say('The problems could not be fetched. Check the connection, then try again.')
   }
   if (go !== from) return
-  // a game of go under way waits to be taken up again
+  // a game of go under way waits to be taken up again, and has its place in the library before it is put aside
+  if (from) shelveGo(from, true)
   if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
   const p = (id && all.get(id)) || pickGoProblem([...all.values()], goLevel(), new Set(prefs.goSolved), from?.settings.problem?.id)
   enterGo(new Go({ size: 19, scoring: 'territory', komi: 0, setup: { b: p.b, w: p.w }, first: 'b', problem: { id: p.id } }), !!from)
@@ -1666,6 +1681,7 @@ function moveName(ply: number) {
 
 // ---- the game -------------------------------------------------------------------
 function begin(settings: Settings, setup?: Setup) {
+  if (started) shelveChess(true)
   if (peerFor && settings.online?.id !== peerFor) hangUp()
   explaining?.control.abort()
   leaveGo()
@@ -2091,7 +2107,10 @@ function sync() {
     evaluate()
   }
 }
-const keep = () => write('staunton.game', started ? ({ ...game.save(), review } satisfies Kept) : null)
+const keep = () => {
+  if (started) shelveChess()
+  write('staunton.game', started ? ({ ...game.save(), review } satisfies Kept) : null)
+}
 let evaluated: { game: Game | null; ply: number } = { game: null, ply: -1 }
 
 function openPanel(open: boolean) {
@@ -3532,10 +3551,10 @@ function rematch() {
   if (go) {
     const s = go.settings
     const me = otherStone(s.online!.me)
-    return enterGo(new Go({ ...s, online: { id, me }, names: { [me]: 'You', [otherStone(me)]: 'Friend' } }))
+    return enterGo(new Go({ ...s, entry: undefined, online: { id, me }, names: { [me]: 'You', [otherStone(me)]: 'Friend' } }))
   }
   const s = game.settings
-  begin({ ...s, player: other(s.player), online: { id }, record: undefined, given: undefined })
+  begin({ ...s, player: other(s.player), online: { id }, record: undefined, given: undefined, entry: undefined })
 }
 button('rematch').onclick = () => {
   if (!connected()) return
@@ -3545,6 +3564,133 @@ button('rematch').onclick = () => {
   refresh()
 }
 button('online-reconnect').onclick = () => void invite()
+
+// ---- the library ----------------------------------------------------------------
+/** what was last put in the library, so that the same is not written at every step through a game */
+let shelved = ''
+/** the entries still being written, one after another: a review written before its game would be lost */
+let writing: Promise<unknown> = Promise.resolve()
+function putAway(e: Entry) {
+  const now = `${e.id} ${e.moves} ${JSON.stringify(e.saved.result)} ${!!e.review}`
+  if (now === shelved) return
+  shelved = now
+  writing = writing
+    .then(async () => shelf.put(renewed(await shelf.get(e.id), e)))
+    // asked once there is something to lose; browsers may otherwise clear a site not visited for a while
+    .then(() => void navigator.storage?.persist?.().catch(() => undefined))
+    .catch((err) => console.warn(`The game was not kept in the library: ${err instanceof Error ? err.message : err}`))
+}
+/** Keeps the chess game in the library if it is over, or with `leaving` when another takes its place. */
+function shelveChess(leaving = false) {
+  if (siteTesting || !worthKeeping(game, leaving)) return
+  if (!game.settings.entry) game.settings = { ...game.settings, entry: newEntryId() }
+  putAway(chessEntry(game, review, book && openingOf(book, game.history.map((m) => m.after))))
+}
+function shelveGo(g: Go, leaving = false) {
+  if (siteTesting || !worthKeeping(g, leaving)) return
+  g.settings.entry ??= newEntryId()
+  putAway(goEntry(g, goReviewOf?.g === g && g.moves.length === goReviewOf.at ? goReviewOf.review : null, nameGoOpening(g)))
+}
+let library: Entry[] = []
+/** rows drawn at once; more are asked for */
+const PAGE = 40
+let drawn = PAGE
+function showLibrary() {
+  const which = chosen('library-game') as 'all' | Entry['game']
+  const of = listed(library, which)
+  drawLibrary($('library-list'), of.slice(0, drawn), { open: openEntry, remove: (e) => void removeEntry(e) })
+  $('library-empty').hidden = of.length > 0
+  button('library-more').hidden = of.length <= drawn
+  button('library-pgn').hidden = which === 'go' || !library.some((e) => e.game === 'chess')
+  button('library-sgf').hidden = which === 'chess' || !library.some((e) => e.game === 'go')
+}
+async function openLibrary() {
+  $('library-note').replaceChildren()
+  drawn = PAGE
+  try {
+    await writing
+    library = await shelf.all()
+  } catch {
+    library = []
+    $('library-note').textContent = 'This window keeps nothing, so there is no library here. Private windows forget everything when they are closed.'
+  }
+  showLibrary()
+  if (!dialog('library').open) dialog('library').showModal()
+}
+async function removeEntry(e: Entry) {
+  const note = $('library-note')
+  try {
+    await shelf.remove(e.id)
+  } catch {
+    return void (note.textContent = 'The game could not be deleted.')
+  }
+  library = library.filter((x) => x !== e)
+  // still on the table, it would be put back at its next move: it gets a place of its own then
+  if (shelved.startsWith(`${e.id} `)) shelved = ''
+  const undo = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Undo' })
+  undo.onclick = async () => {
+    await shelf.put(e)
+    library.push(e)
+    note.replaceChildren()
+    showLibrary()
+  }
+  note.replaceChildren('Deleted. ', undo)
+  showLibrary()
+}
+/** Puts a game from the library on the table: a finished one to look at, an unfinished one to go on with. */
+function openEntry(e: Entry) {
+  dialog('library').close()
+  const here = go ? go.settings.entry : started ? game.settings.entry : undefined
+  if (here === e.id) return
+  if (peer) hangUp()
+  if (e.game === 'go') {
+    const g = Go.restore(forOpening(e))
+    goReviewOf = e.review ? { g, at: g.moves.length, review: e.review } : null
+    enterGo(g)
+    if (g.result) openPanel(true)
+    return
+  }
+  const saved = forOpening(e)
+  if (started) shelveChess(true)
+  leaveGo()
+  thinking?.abort()
+  thinking = null
+  explaining?.control.abort()
+  game = Game.restore(saved)
+  started = true
+  forgetReview()
+  review = (game.result && e.review) || null
+  if (flat) {
+    keep()
+    return reloadFor('chess needs the 3D board')
+  }
+  present()
+  despair = { w: 0, b: 0 }
+  paused = !!game.settings.watch
+  stuck = false
+  side = seat()
+  say(null)
+  setOut()
+  table.mark({})
+  lookFrom(false)
+  sync()
+  if (game.result) return finish()
+  void reply()
+}
+button('library-open').onclick = () => void openLibrary()
+document.querySelectorAll<HTMLInputElement>('input[name="library-game"]').forEach((i) => (i.onchange = () => ((drawn = PAGE), showLibrary())))
+button('library-more').onclick = () => {
+  drawn += PAGE
+  showLibrary()
+}
+for (const [id, kind, type] of [['library-pgn', 'chess', 'application/x-chess-pgn'], ['library-sgf', 'go', 'application/x-go-sgf']] as const)
+  button(id).onclick = () => {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([exported(library, kind)], { type }))
+    link.download = `grand-strategy-${kind}-games.${kind === 'chess' ? 'pgn' : 'sgf'}`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+  }
 
 // ---- installing -----------------------------------------------------------------
 /** what the browser offers for installing; Safari offers nothing, and there Share › Add to Home Screen does it */
@@ -3591,7 +3737,7 @@ exporting('export-gltf', async (set) => {
   const [{ blender, solids }, model] = await Promise.all([import('./scene/export'), table.model(design())])
   return [await blender(solids(model), DESIGNS[design()], timbers()), `${set.toLowerCase()}-pieces.glb`, 'model/gltf-binary']
 })
-for (const id of ['settings', 'promotion']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
+for (const id of ['settings', 'promotion', 'library']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
 addEventListener('pointerdown', wakeSound, { once: true })
 addEventListener('pagehide', () => (started && keep(), go?.clock && keepGo()))
 // the friend's page hears at once that this one left, rather than waiting for it to come back;

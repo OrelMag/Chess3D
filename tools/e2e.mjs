@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, watch, phone, go, views, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, watch, phone, go, views, library, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'offline']
+const PARTS = ['chess', 'games', 'watch', 'phone', 'go', 'views', 'library', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -485,6 +485,55 @@ await p.screenshot({ path: '.shots/e-go-flat.png' })
 await p.evaluate(() => staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', time: null }))
 await p.waitForFunction(() => !document.body.classList.contains('flat') && window.staunton?.table.pieces.all?.length === 32)
 step('go: drawn from photographs on an iPhone’s graphics card, and chess in 3D after it')
+}
+if (plays('library')) {
+// the library: games finished and left, chess and go, opened again, deleted and brought back, and saved as a file
+const shelf = await b.newContext({ viewport: { width: 1200, height: 860 }, acceptDownloads: true })
+p = await shelf.newPage(); watch(p)
+await sitDown()
+await p.click('#library-open'); await p.waitForSelector('#library[open]')
+assert.equal(await p.isVisible('#library-empty'), true)
+await p.keyboard.press('Escape')
+const played = (settings, moves) => p.evaluate(([settings, moves]) => { staunton.begin(settings); for (const m of moves.split(' ')) staunton.perform(m) }, [settings, moves])
+await played({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: null }, 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7')
+await p.click('#review'); await p.waitForFunction(() => /^White:/.test(document.querySelector('#advice').textContent), null, { timeout: 60000 })
+await played({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: null }, 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5')
+await p.evaluate(() => {
+  const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7.5, names: { b: 'Ann', w: 'Bo' } })
+  for (const m of 'E5 C3 G7 C7 pass pass'.split(' ')) g.play(m)
+  staunton.enterGo(g)
+})
+await p.click('#go-done')
+const rows = () => p.evaluate(() => [...document.querySelectorAll('#library-list .game')].map((r) => r.querySelector('b').textContent + ' ' + r.querySelector('strong').textContent))
+await p.click('#library-open'); await p.waitForSelector('#library-list .game')
+assert.deepEqual(await rows(), ['White won Ann – Bo', 'Unfinished Two players', 'White won Two players'])
+await p.waitForTimeout(400)
+await p.screenshot({ path: '.shots/e-library.png' })
+step('library: games finished and left, chess and go')
+// the unfinished one goes on where it was, and is finished in its own place
+await p.click('#library-list li:nth-child(2) .game'); await p.waitForTimeout(500)
+assert.equal(await plies(), 7)
+await p.fill('#typed-move', 'Be7'); await p.press('#typed-move', 'Enter')
+assert.equal(await plies(), 8)
+await p.click('#resign')
+await p.reload(); await p.waitForFunction(() => window.staunton)
+await p.click('#library-open'); await p.waitForSelector('#library-list .game')
+assert.deepEqual((await rows()).sort(), ['Black won Two players', 'White won Ann – Bo', 'White won Two players'])
+step('library: an unfinished game taken up again, finished, and kept over a reload')
+// a finished one brings its review, and playing on from it leaves it as it was
+await p.locator('#library-list .game', { hasText: 'checkmate' }).click()
+await p.waitForFunction(() => document.querySelector('#moves .blunder'))
+assert.equal(await p.isVisible('#analysis-open'), true)
+await p.click('#earlier'); await p.click('#earlier'); await p.click('#play-on')
+assert.equal(await p.evaluate(() => staunton.game().settings.entry), undefined)
+await p.click('#library-open'); await p.waitForSelector('#library-list .game')
+assert.equal((await rows()).length, 3)
+await p.locator('#library-list li', { hasText: 'Ann' }).locator('.bin').click()
+await p.waitForFunction(() => document.querySelectorAll('#library-list .game').length === 2)
+await p.click('#library-note button'); await p.waitForFunction(() => document.querySelectorAll('#library-list .game').length === 3)
+const [file] = await Promise.all([p.waitForEvent('download'), p.click('#library-pgn')])
+assert.match(await (await import('node:fs/promises')).readFile(await file.path(), 'utf8'), /Bg5 Be7 0-1[^]*Qxf7# 1-0/)
+step('library: a review comes back, a deleted game too, and chess games are saved as PGN')
 }
 if (plays('offline')) {
 // offline after one visit: the worker keeps the site, and Stockfish plays without a connection

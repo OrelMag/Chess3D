@@ -40,6 +40,8 @@ export interface GoSettings {
   time?: GoTime
   /** a problem (`goproblems.ts`), which Black solves and whose White answers from its lines */
   problem?: GoProblemSettings
+  /** the game's place in the library, once it has one */
+  entry?: string
 }
 export interface GoProblemSettings {
   id: string
@@ -366,6 +368,8 @@ export class Go {
   undo(): boolean {
     // a fallen flag stays down: there is no time left to play on with
     if (this.result?.reason === 'time') return false
+    // the finished game stays in the library as it ended: what is played from here is another
+    if (this.result) delete this.settings.entry
     if (this.result?.reason === 'resignation') {
       this.result = null
       return true
