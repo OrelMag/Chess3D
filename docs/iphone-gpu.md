@@ -88,7 +88,7 @@ This does not settle it. The scene as before lived in two runs of three this tim
 | 4, as before | 15.4, and 1.4 s more | drawn again after 100 looks |
 | 5, rebuilt | 14.6, and 4.7 s more | back |
 
-Each time the network had stopped reading and only stood by, and the scene had just been set up again: gone in some 350 ms, back in 850 ms, dead 0.3 to 4 s after that, at the first turn of all. So it takes no reading to end the page: the 3D scene drawn in a page that holds the network on the card is enough, and nothing that puts the scene away between turns can cure it. **A live 3D board beside the card is given up**, unless WebKit changes. What stays open is a board that only looks 3D, from pictures made beforehand, on a page without the scene.
+Each time the network had stopped reading and only stood by, and the scene had just been set up again: gone in some 350 ms, back in 850 ms, dead 0.3 to 4 s after that, at the first turn of all. So it takes no reading to end the page: the 3D scene drawn in a page that holds the network on the card is enough, and nothing that puts the scene away between turns can cure it. **A live 3D board beside the card is given up**, unless WebKit changes. What the user chose instead, the same day, is a board that only looks 3D: photographs of the scene, taken on the phone by a page without the network and played on by a page without the scene (`src/scene/portrait.ts`).
 
 ## What visitors got before the flat board
 

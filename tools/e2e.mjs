@@ -356,7 +356,7 @@ await click('e2', 0.4); await click('e4')
 assert.equal(await plies(), 1)
 step('go: chess comes back to the table')
 
-// an iPhone with the network on the graphics card: go is drawn flat, in a page that never makes the 3D scene, which
+// an iPhone with the network on the graphics card: go is drawn from photographs of the 3D board, in a page that never makes the scene, which
 // had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
 const small = await b.newContext({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
 p = await small.newPage(); watch(p)
@@ -369,7 +369,7 @@ await p.addInitScript(() => {
 await p.goto(url); await p.waitForSelector('#new-game[open]')
 await p.check('input[name=game][value=go]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-who][value="people"]')
 await p.click('#new-start')
-await p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go())
+await p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured, null, { timeout: 45000 })
 await p.waitForTimeout(400)
 for (const name of ['E5', 'C3']) {
   const { x, y } = await p.evaluate((name) => staunton.table.place(staunton.go().parse(name)), name)
@@ -379,7 +379,7 @@ assert.equal(await p.evaluate(() => `${staunton.go().moves.join(' ')} ${window.s
 await p.screenshot({ path: '.shots/e-go-flat.png' })
 await p.evaluate(() => staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', time: null }))
 await p.waitForFunction(() => !document.body.classList.contains('flat') && window.staunton?.table.pieces.all?.length === 32)
-step('go: drawn flat on an iPhone’s graphics card, and chess in 3D after it')
+step('go: drawn from photographs on an iPhone’s graphics card, and chess in 3D after it')
 await goTable.close()
 
 // offline after one visit: the worker keeps the site, and Stockfish plays without a connection

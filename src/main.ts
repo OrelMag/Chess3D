@@ -9,6 +9,7 @@ import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { FlatTable } from './scene/flat'
+import { kept as keptPictures, portray } from './scene/portrait'
 import { Table, type Stones } from './scene/table'
 import { GO_STONES, GO_WOODS, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type SavedGo, type Scoring, type Stone } from './go'
@@ -119,7 +120,11 @@ const write = (key: string, value: unknown) => {
 const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goMoves: true, goNumbers: false, goThink: 'instinct', ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
-const savePrefs = () => write('staunton.prefs', prefs)
+const savePrefs = () => {
+  write('staunton.prefs', prefs)
+  // a board drawn from photographs may need others now
+  queueMicrotask(() => table && void wearPictures())
+}
 const timbers = (): [TimberName, TimberName] => {
   const [white, black] = prefs.set.split('/')
   return [timberFor('w', white), timberFor('b', black)]
@@ -222,7 +227,24 @@ let go: Go | null = (() => {
 const invited = /[#&]join=/.test(location.hash)
 const wantsFlat = (g: Go | null) => appleMobile() && !siteTesting && !invited && !!g && !g.settings.online && graphicsLikely()
 /** this page draws go flat and never makes the scene; decided once, as it loads */
-const flat = wantsFlat(go)
+/**
+ * Set by a page drawn flat whose photographs of the 3D board are missing or of another board: the page loaded next
+ * makes the scene, takes them (`portrait.ts`), and gives the game back to a flat page.
+ */
+const PORTRAY = 'staunton.portray'
+const session = (key: string, value?: string | null) => {
+  try {
+    if (value === undefined) return sessionStorage.getItem(key)
+    if (value === null) sessionStorage.removeItem(key)
+    else sessionStorage.setItem(key, value)
+  } catch {
+    // no photographs then: the board is drawn from above
+  }
+  return null
+}
+const portraying = session(PORTRAY) === 'asked'
+if (portraying) session(PORTRAY, null)
+const flat = wantsFlat(go) && !portraying
 barGraphics(appleMobile() && !siteTesting && !flat)
 /** the review of a finished game of go, with the game and the number of moves it was made for */
 let goReviewOf: { g: Go; at: number; review: GoReview } | null =
@@ -660,7 +682,8 @@ function enterGo(g: Go, animate = true) {
     prefs.game = 'go'
     savePrefs()
     keepGo()
-    return reloadFor('go is drawn flat beside the graphics card')
+    void takePictures(g).finally(() => reloadFor('go is drawn without the 3D scene beside the graphics card'))
+    return
   }
   goSetAt = performance.now()
   // on an iPhone or iPad, Maia's memory goes to the go network: Safari ended the page with both there
@@ -674,8 +697,7 @@ function enterGo(g: Go, animate = true) {
   table.playGo(g.size, stones)
   dressGo()
   table.goban.onland = () => clack()
-  // the player's colour sits at the near edge: Black where White sits at chess
-  side = g.settings.online ? (g.settings.online.me === 'b' ? 'w' : 'b') : rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w'
+  side = sideNear(g)
   goPaused = false
   goImproving = false
   goEstimateOn = false
@@ -690,6 +712,58 @@ function enterGo(g: Go, animate = true) {
   goTurnBoard()
   goReply()
 }
+/** What the photographs of the go board show; others are taken when any of it changes. */
+const pictureKey = (g: Go) =>
+  JSON.stringify([g.size, sideNear(g), prefs.goWood, prefs.goStones, prefs.goWear, prefs.goCoordinates, backdrop(), surface(), prefs.shadows, prefs.soft])
+const pageSize = () => [$('scene').clientWidth, $('scene').clientHeight] as const
+/** Sets the board out in the scene and photographs it for the page without one, unless that was done before. */
+async function takePictures(g: Go) {
+  const loading = $('loading')
+  try {
+    side = sideNear(g)
+    const key = pictureKey(g)
+    session('staunton.portrayed', key + pageSize())
+    if (await keptPictures(key, ...pageSize())) return
+    loading.classList.remove('gone')
+    loading.querySelector('span')!.textContent = 'Setting up the go board'
+    document.body.classList.add('go')
+    table.setClock(null, 'w')
+    table.playGo(g.size, stones)
+    dressGo()
+    // at once if they are there already
+    await Promise.all([table.setBackdrop(backdrop()), table.setSurface(surface())])
+    above = false
+    table.stage.view(side, 'seat', 0, false)
+    await portray(table, g.size, key, (f) => loading.style.setProperty('--done', String(f)))
+  } catch (e) {
+    console.warn(`The 3D board could not be photographed, so it is drawn from above: ${e instanceof Error ? e.message : e}`)
+  }
+}
+let wearing = ''
+/** On a page without the scene: puts the photographs on that fit the game, or has them taken. */
+async function wearPictures() {
+  const g = go
+  if (!flat || !g) return
+  const key = pictureKey(g)
+  if (wearing === key + pageSize()) return
+  const wanted = (wearing = key + pageSize())
+  const pictures = await keptPictures(key, ...pageSize())
+  if (wearing !== wanted || go !== g) return pictures?.board.close()
+  ;(table as unknown as FlatTable).dress(pictures, sideNear(g))
+  // once for each board: a browser that keeps no pictures has the board from above
+  if (pictures || session('staunton.portrayed') === wanted) return
+  const again = () => {
+    if (wearing !== wanted || go !== g) return
+    // Settings stays open until the player has chosen everything
+    if (document.querySelector('dialog[open]')) return void setTimeout(again, 500)
+    session(PORTRAY, 'asked')
+    keepGo()
+    reloadFor('the go board is photographed')
+  }
+  setTimeout(again, 600)
+}
+/** the player's colour sits at the near edge: Black where White sits at chess */
+const sideNear = (g: Go): Color => (g.settings.online ? (g.settings.online.me === 'b' ? 'w' : 'b') : rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w')
 /** The go board's wood and the stones' material, as chosen in Settings. */
 function dressGo() {
   table.goban.setWood(isGoWood(prefs.goWood) ? prefs.goWood : 'kaya')
@@ -732,6 +806,7 @@ function showGo(animate: boolean) {
   // a suggestion stands until a move is played or taken back
   const advice = !past && !g.counting && !g.result && goAdvice?.g === g && goAdvice.key === key ? goAdvice.a : null
   table.goban.suggest(advice && advice.point >= 0 ? advice.point : null, advice?.colour)
+  if (flat) void wearPictures()
   table.goban.show(
     past
       ? { size: g.size, board: past.board, last: past.last, dead: new Set(), owner: null, taken: past.taken }
@@ -1803,7 +1878,7 @@ function showGraphics() {
         : appleMobile()
           ? goGpu.checked && graphicsBarred() && go?.settings.online
             ? 'Not used in a game with a friend, which keeps the 3D board.'
-            : 'Ten times faster than the processor. The board is drawn flat while it is on, as the browser ends the page with the 3D board beside it.'
+            : 'Ten times faster than the processor. The board is then shown from photographs of the 3D one, taken on this device when a game begins, and the view cannot be turned: the browser ends a page that has both.'
           : ''
   note.textContent = text
   note.hidden = !text

@@ -776,6 +776,12 @@ export class Goban {
     m.color.set(colour === 'b' ? 0x000000 : 0xffffff)
     m.opacity = colour === 'b' ? 0.5 : 0.65
   }
+  /** each point's stone lies the same way whatever its colour, for the photographs that cut stones out (`portrait.ts`) */
+  steady = false
+  /** a stone's width and height */
+  get stone() {
+    return STONE.b
+  }
   private ghostAt: number | null = null
   private ghostColour: 'b' | 'w' = 'b'
 
@@ -786,8 +792,8 @@ export class Goban {
   show(view: GoView, now: number, animate: boolean, lastMark: boolean) {
     if (view.size !== this.size) this.setSize(view.size)
     const n = this.size
-    const rnd = Math.random
     for (let p = 0; p < n * n; p++) {
+      const rnd = this.steady ? randoms(p * 7919 + 11) : Math.random
       const c = view.board[p] as 0 | 1 | 2
       const was = this.placed.get(p)
       if (c && (!was || was.colour !== c || was.scale < 1)) {

@@ -676,7 +676,8 @@ export class Stage {
 
   /** Fades from the last moving picture to the average of the still ones. */
   private settle(n: number) {
-    const calm = Math.min(1, Math.max(0, (n - HIDDEN) / FADE_IN))
+    // a photograph is the average alone, however few its samples
+    const calm = this.film ? 1 : Math.min(1, Math.max(0, (n - HIDDEN) / FADE_IN))
     const { base, still, calm: share } = this.fade.uniforms
     base.value = this.base!.texture
     still.value = this.history[0].texture
@@ -834,7 +835,43 @@ export class Stage {
 
   /** Takes a photograph of the given shape (width over height) and about `pixels` pixels. */
   async photograph(shape: number, pixels: number, progress: (share: number) => void): Promise<Blob> {
-    const { camera, renderer } = this
+    const canvas = this.renderer.domElement
+    return this.onFilm(shape, pixels, async () => {
+      await this.expose(EXPOSURE, progress)
+      // read before the browser clears the canvas
+      return new Promise<Blob>((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be read'))), 'image/png'))
+    })
+  }
+  /** Several photographs of the screen's own shape, one after each of `set`, as the numbers of their pixels. */
+  async photographs(pixels: number, samples: number, set: (() => void)[], progress: (share: number) => void): Promise<ImageData[]> {
+    const canvas = this.renderer.domElement
+    return this.onFilm(canvas.clientWidth / canvas.clientHeight, pixels, async () => {
+      const copy = document.createElement('canvas')
+      copy.width = canvas.width
+      copy.height = canvas.height
+      const g = copy.getContext('2d', { willReadFrequently: true })!
+      const taken: ImageData[] = []
+      for (const arrange of set) {
+        arrange()
+        this.disturb()
+        await this.expose(samples, (f) => progress((taken.length + f) / set.length))
+        g.drawImage(canvas, 0, 0)
+        taken.push(g.getImageData(0, 0, copy.width, copy.height))
+      }
+      return taken
+    })
+  }
+  private async expose(samples: number, progress: (share: number) => void) {
+    this.shadowsStale = true
+    while (this.samples <= samples) {
+      await new Promise(requestAnimationFrame)
+      for (let i = 0; i < 2; i++) this.shoot(performance.now())
+      progress(Math.min(1, this.samples / samples))
+    }
+  }
+  /** The stage as a camera with film of the given size in it, for as long as `take` lasts. */
+  private async onFilm<T>(shape: number, pixels: number, take: () => Promise<T>): Promise<T> {
+    const { camera } = this
     const { aspect, fov } = camera
     const w = 2 * Math.round(Math.sqrt(pixels * shape) / 2)
     const h = 2 * Math.round(w / shape / 2)
@@ -851,14 +888,7 @@ export class Stage {
     try {
       multisample(0)
       this.resize()
-      this.shadowsStale = true
-      while (this.samples <= EXPOSURE) {
-        await new Promise(requestAnimationFrame)
-        for (let i = 0; i < 2; i++) this.shoot(performance.now())
-        progress(Math.min(1, this.samples / EXPOSURE))
-      }
-      // read before the browser clears the canvas
-      return await new Promise<Blob>((done, fail) => renderer.domElement.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be read'))), 'image/png'))
+      return await take()
     } finally {
       multisample(samples)
       this.film = null

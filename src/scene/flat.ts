@@ -3,10 +3,14 @@
  * the 3D scene in the page Safari and Brave ended it in 13 test runs of 16, and in none of 4 without it
  * (docs/iphone-gpu.md). A page with this board never makes the scene. It answers what `main.ts` asks of `Table`; what
  * belongs to chess or to the scene does nothing here, as chess loads the page again with its own table.
+ *
+ * With photographs of the 3D board (`portrait.ts`) the game is drawn from them, and looks as it does in the scene from
+ * the player's seat. Without them, the board is drawn from above.
  */
 import { gobanSize, GO_STONES, GO_WOODS, MARGIN, STONE_COLOURS, type GoStones, type GoView, type GoWood } from './goban'
 import { LETTERS, starPoints, type GoSize } from '../go'
 import { DESIGNS } from './layout'
+import { DENSITY, type Pictures } from './portrait'
 import type { Stones, Table } from './table'
 
 const css = (c: number[], light = 1) => `rgb(${c.map((v) => Math.round(255 * Math.min(1, v * light) ** (1 / 2.2))).join(',')})`
@@ -28,6 +32,26 @@ export class FlatTable {
   /** the board on the page in CSS pixels: its corner, and pixels to a unit of `gobanSize` */
   private at = { x: 0, y: 0, k: 1, w: 1, d: 1 }
   onframe: (busy: boolean) => void = () => {}
+  private pictures: Pictures | null = null
+  /** The photographs to draw from, or null for the board from above. */
+  dress(pictures: Pictures | null, near: 'w' | 'b') {
+    this.near = near
+    for (const p of [this.pictures?.board, this.pictures?.black, this.pictures?.white]) p?.close()
+    this.pictures = pictures
+    this.draw()
+  }
+  /** the photographs laid over the page, covering it: their corner, and CSS pixels to one of theirs */
+  private laid = { x: 0, y: 0, k: 1 }
+  /** the side the photographs were taken from; seen from the other, the board is the same but for the letters on it */
+  private near: 'w' | 'b' = 'w'
+  private get turned() {
+    return this.side !== this.near
+  }
+  private get pictured() {
+    return this.pictures && this.pictures.size === this.size && !(this.turned && this.labels) ? this.pictures : null
+  }
+  /** the point of the photographs that stands for point `p` */
+  private seen = (p: number) => (this.turned ? this.size ** 2 - 1 - p : p)
 
   constructor(private canvas: HTMLCanvasElement) {
     let press: { x: number; y: number; id: number } | null = null
@@ -47,8 +71,13 @@ export class FlatTable {
   }
 
   /** Where point `p` is on the page, in CSS pixels. */
-  private place(p: number) {
+  place(p: number) {
     const n = this.size
+    const pictures = this.pictured
+    if (pictures) {
+      const q = pictures.points[this.seen(p)]
+      return { x: this.laid.x + q.x * this.laid.k, y: this.laid.y + q.y * this.laid.k }
+    }
     const { x, y, k, w, d } = this.at
     const { w: W } = gobanSize(n)
     const step = { x: (W - 2 * MARGIN) / (n - 1), y: (d / k - 2 * MARGIN) / (n - 1) }
@@ -61,7 +90,7 @@ export class FlatTable {
     const r = this.canvas.getBoundingClientRect()
     let best: number | null = null
     const a = this.place(0)
-    let near = (Math.abs(this.place(1).x - a.x) * 0.62) ** 2
+    let near = (Math.hypot(this.place(1).x - a.x, this.place(1).y - a.y) * 0.72) ** 2
     for (let p = 0; p < this.size ** 2; p++) {
       const s = this.place(p)
       const far = (s.x - cx + r.left) ** 2 + (s.y - cy + r.top) ** 2
@@ -84,12 +113,14 @@ export class FlatTable {
     const c = this.canvas
     const { clientWidth: cw, clientHeight: ch } = c
     if (!cw || !ch) return
-    const dpr = Math.min(devicePixelRatio, 2)
+    // the photographs' own pixels, so that they are not drawn at another size
+    const dpr = this.pictured ? DENSITY : Math.min(devicePixelRatio, 2)
     c.width = Math.round(cw * dpr)
     c.height = Math.round(ch * dpr)
     const g = c.getContext('2d')!
     g.scale(dpr, dpr)
     if (!this.view) return
+    if (this.pictured) return this.paintPictures(g, this.pictured, cw, ch)
     const n = this.size
     const size = gobanSize(n)
     const inset = this.stage.inset()
@@ -147,6 +178,74 @@ export class FlatTable {
       }
     }
     this.paintStones(g, step)
+  }
+  /** The game laid over the photograph of the bare board, stone by stone from the far edge to the near one. */
+  private paintPictures(g: CanvasRenderingContext2D, pictures: Pictures, cw: number, ch: number) {
+    const v = this.view!
+    const { w, h, points, cell, board, black, white, tilt } = pictures
+    const n = this.size
+    const k = Math.max(cw / w, ch / h)
+    this.laid = { x: (cw - w * k) / 2, y: (ch - h * k) / 2, k }
+    g.drawImage(board, this.laid.x, this.laid.y, w * k, h * k)
+    const scale = board.width / w
+    const stone = (p: number, colour: 'b' | 'w', alpha: number) => {
+      const s = this.seen(p)
+      const q = points[s]
+      // the very pixels it was cut from
+      const left = Math.round(q.x * scale) - cell / 2
+      const top = Math.round((q.y - q.up / 2) * scale) - cell / 2
+      const u = k / scale
+      g.globalAlpha = alpha
+      g.drawImage(colour === 'b' ? black : white, (s % n) * cell, Math.floor(s / n) * cell, cell, cell, this.laid.x + left * u, this.laid.y + top * u, cell * u, cell * u)
+      g.globalAlpha = 1
+    }
+    /** on the board's surface at a point, or on top of its stone, in units of a step and as flat as the board looks */
+    const on = (p: number, high: boolean, draw: () => void) => {
+      const q = points[this.seen(p)]
+      g.save()
+      g.translate(this.laid.x + q.x * k, this.laid.y + (q.y - (high ? q.up : 0)) * k)
+      g.scale(q.step * k, q.step * k * tilt)
+      draw()
+      g.restore()
+    }
+    const ring = (r: number, width: number, colour: string) => {
+      g.strokeStyle = colour
+      g.lineWidth = width
+      g.beginPath()
+      g.arc(0, 0, r, 0, Math.PI * 2)
+      g.stroke()
+    }
+    const order = points.map((_, p) => p).sort((a, b) => points[this.seen(a)].y - points[this.seen(b)].y)
+    for (const p of order) {
+      const c = v.board[p]
+      const dead = v.dead.has(p)
+      if (c) stone(p, c === 2 ? 'w' : 'b', dead ? 0.4 : 1)
+      if (this.advice?.p === p) {
+        stone(p, this.advice.colour, 0.55)
+        on(p, true, () => ring(0.45, 0.09, '#3f9d67'))
+      }
+      const owner = v.owner && (!c || dead) ? v.owner[p] : 0
+      if (owner)
+        on(p, false, () => {
+          g.fillStyle = owner === 1 ? '#111' : '#fff'
+          g.strokeStyle = owner === 1 ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.6)'
+          g.lineWidth = 0.03
+          g.fillRect(-0.15, -0.15, 0.3, 0.3)
+          g.strokeRect(-0.15, -0.15, 0.3, 0.3)
+        })
+      const number = c && this.numbers?.[p]
+      if (number)
+        on(p, true, () => {
+          g.fillStyle = c === 2 ? '#111' : '#f4f4f4'
+          g.textAlign = 'center'
+          g.textBaseline = 'middle'
+          // a font has no size below a pixel: written large, and shrunk
+          g.scale(0.01, 0.01)
+          g.font = `600 ${number < 10 ? 58 : number < 100 ? 50 : 38}px Helvetica, Arial, sans-serif`
+          g.fillText(String(number), 0, 3)
+        })
+      else if (c && this.ring && p === v.last) on(p, true, () => ring(0.17, 0.035, c === 2 ? 'rgba(25,25,25,.85)' : 'rgba(240,240,240,.85)'))
+    }
   }
   /** The height left between the plates above and below the board on a phone. */
   private free(ch: number): [number, number] {
@@ -242,7 +341,7 @@ export class FlatTable {
     hover: () => false,
     onPage: (p: number) => {
       const s = this.place(p)
-      const step = Math.abs(this.place(1).x - this.place(0).x)
+      const step = this.pictured ? this.pictured.points[this.seen(p)].step * this.laid.k : Math.abs(this.place(1).x - this.place(0).x)
       return { x: s.x + step * 0.4, y: s.y - step * 0.4 }
     },
     show: (view: GoView, _now: number, animate: boolean, ring: boolean) => {
