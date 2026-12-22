@@ -297,6 +297,19 @@ function watchThreads() {
 /** Each step of starting the network can take seconds on a phone: the page is told, so it does not think it stalled. */
 const step = () => post({ type: 'starting' })
 
+/**
+ * Tells the page when the browser takes the card away. onnxruntime gives the device or a promise of it, whatever its
+ * types say, and a note for the test must never cost the player the card, so nothing here may throw.
+ */
+async function tellLost() {
+  try {
+    const l = (await (await ort.env.webgpu.device).lost) as { reason?: string; message?: string }
+    post({ type: 'lost', reason: l.message || l.reason || 'no reason' })
+  } catch {
+    // the test goes without the note
+  }
+}
+
 async function load(
   buffer: ArrayBuffer,
   allowed: boolean,
@@ -315,7 +328,7 @@ async function load(
         if (capturing) captured = await hold(session)
         step()
         const ms = await trial(session, true)
-        void ort.env.webgpu.device.then((d) => d.lost.then((l: { reason?: string; message?: string }) => post({ type: 'lost', reason: l.message || l.reason || 'no reason' })))
+        void tellLost()
         if (ms > (patient ? 60_000 : SLOW)) throw new Error(`it takes ${Math.round(ms)} ms a look`)
         return { gpu: true, ms, threads: 1, captured: capturing }
       } catch (e) {

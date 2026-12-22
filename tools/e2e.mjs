@@ -336,6 +336,8 @@ await p.waitForFunction(() => staunton.go().moves.length === 3, null, { timeout:
 assert.equal(await p.evaluate(() => staunton.go().moves[1]), free)
 await p.click('#go-back')
 assert.equal(await p.evaluate(() => [staunton.go().moves.length, staunton.go().turn].join()), '1,w')
+// a network quietly moved to the processor plays on, ten times slower: say so here
+if (await p.evaluate(async () => { const a = await navigator.gpu?.requestAdapter(); return !!a && !a.isFallbackAdapter && !a.info?.isFallbackAdapter })) assert.equal(await p.evaluate(() => staunton.goPlayer.gpu), true, 'the go network is not on the graphics card')
 step('go: the computer opens, answers, and take back waits for the player')
 // the computer against itself: it plays on alone, and Pause stops it
 await p.click('#new'); await p.check('input[name=game][value=go]'); await p.check('input[name=go-who][value="computer"]'); await p.check('input[name=go-colour][value="none"]')

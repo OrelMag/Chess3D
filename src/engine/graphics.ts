@@ -53,6 +53,11 @@ const TAB = (() => {
     return 'tab'
   }
 })()
+/**
+ * The worker refused the card, wrong or slow. Named anew on 22 December 2026: for an hour that day a fault of the site's
+ * own marked every card `refused`, and those are tried again.
+ */
+const REFUSED = 'refused-2'
 const TRYING = `trying ${TAB}`
 /** The mark found by a page that comes back: the page before it, in this tab, died while the card ran. */
 const discover = () => !inUse && remembered() === TRYING && remember('crashed')
@@ -74,7 +79,7 @@ export function chooseGraphics(on: boolean) {
 
 /** Whether the network should run on the graphics card on this device. Page only. */
 export async function useGraphics(): Promise<boolean> {
-  if (!graphicsWanted() || remembered() === 'refused') return false
+  if (!graphicsWanted() || remembered() === REFUSED) return false
   return hasGraphics()
 }
 
@@ -101,7 +106,7 @@ export function graphicsStarting() {
 /** It ran there (true), or the worker refused the card, wrong or slow (false), or the start failed for another reason (null). */
 export function graphicsDone(ran: boolean | null) {
   inUse = ran === true && watchful()
-  remember(ran === null ? null : ran ? (inUse ? TRYING : 'ok') : 'refused')
+  remember(ran === null ? null : ran ? (inUse ? TRYING : 'ok') : REFUSED)
 }
 /**
  * The positions read on the card since this page began, kept as it goes on a phone: a page that dies there tells
