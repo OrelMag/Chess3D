@@ -33,6 +33,10 @@ const click = async (sq, y) => p.mouse.click(...(await at(sq, y)))
 const plies = () => p.evaluate(() => staunton.game().ply)
 const until = (n) => p.waitForFunction((n) => staunton.game().ply >= n, n, { timeout: 90000 })
 const quiet = () => p.waitForFunction(() => !staunton.table.pieces.moving && staunton.game().playersTurn, null, { timeout: 30000 })
+// a board let go glides on, for seconds on a slow machine: wait until it stands before noting where it is
+const atRest = () => p.evaluate(async () => { const { controls } = staunton.table.stage; let was = [], calm = 0
+  for (const end = performance.now() + 15000; calm < 6 && performance.now() < end; ) { await new Promise(requestAnimationFrame); const now = [controls.target.x, controls.target.z, controls.getDistance()]; calm = now.every((v, k) => Math.abs(v - was[k]) < 1e-4) ? calm + 1 : 0; was = now }
+  if (calm < 6) throw new Error('the board never came to rest') })
 const standing = () => p.evaluate(() => staunton.table.pieces.all.filter((q) => q.square).map((q) => q.color + q.type + q.square).sort().join())
 /** A game on the table, for a part that is not played after the first one. */
 const sitDown = async () => {
@@ -364,7 +368,7 @@ await p.evaluate(() => document.querySelector('#top').click()); await p.waitForT
 const drag = async (from, to) => { await fingers('touchStart', from); for (let i = 1; i <= 8; i++) await fingers('touchMove', from.map((v, k) => v + ((to[k] - v) * i) / 8)); await fingers('touchEnd'); await p.waitForTimeout(700) }
 await drag(await at('e5'), await at('d4'))
 assert.ok((await seen()).z !== 0 && (await plies()) === 0, 'one finger does not slide the board')
-const rest = await seen()
+await atRest(); const rest = await seen()
 await drag(await at('e2'), await at('e4', 0.32))
 assert.equal(await p.evaluate(() => staunton.game().history.at(-1)?.san), 'e4')
 assert.ok(Math.hypot((await seen()).x - rest.x, (await seen()).z - rest.z) < 0.05, 'the board slid under a man being dragged')
@@ -521,12 +525,13 @@ const stones = () => p.evaluate(() => staunton.go().moves.join(' '))
 /** The board in 2D is slid by a drag, which plays nothing, zoomed with the wheel about the pointer, and brought back whole. */
 const slides = async (from, count) => {
   const before = await count()
+  await p.waitForFunction(() => !staunton.table.stage.glide); await atRest()
   const whole = await eye()
   assert.ok(whole.polar < 0.01, `the 2D board is seen from ${whole.polar}`)
-  await p.mouse.move(...from); await p.mouse.wheel(0, -500); await p.waitForTimeout(700)
+  await p.mouse.move(...from); await p.mouse.wheel(0, -500)
+  await p.waitForFunction((far) => staunton.table.stage.controls.getDistance() < far * 0.95, whole.far, { timeout: 15000 }).catch(() => assert.fail('the wheel does not zoom')); await atRest()
   const near = await eye()
-  assert.ok(near.far < whole.far * 0.95, 'the wheel does not zoom')
-  await p.mouse.down(); await p.mouse.move(from[0] - 60, from[1] - 40, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(700)
+  await p.mouse.down(); await p.mouse.move(from[0] - 60, from[1] - 40, { steps: 6 }); await p.mouse.up(); await atRest()
   const slid = await eye()
   assert.ok(Math.hypot(slid.x - near.x, slid.z - near.z) > 0.3 && slid.polar < 0.01, 'a drag does not slide the board')
   assert.equal(await count(), before, 'sliding the board played a move')
@@ -580,10 +585,10 @@ const chessWhole = await slides(await at('d4'), plies)
 // the right button draws: an arrow, a ring, and the same again takes it away; the drawing slides with the board
 const drag2 = async (from, to, button = 'right') => { await p.mouse.move(...from); await p.mouse.down({ button }); await p.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await p.mouse.move(...to, { steps: 4 }); await p.mouse.up({ button }); await p.waitForTimeout(50) }
 const drawn = () => p.evaluate(() => [document.querySelectorAll('#sketch polygon').length, document.querySelectorAll('#sketch circle').length].join())
-const stood = await eye()
+await atRest(); const stood = await eye()
 await drag2(await at('g1'), await at('f3')); await drag2(await at('e4'), await at('e4')); assert.equal(await drawn(), '1,1')
 await drag2(await at('e4'), await at('e4')); assert.equal(await drawn(), '1,0')
-{ const now = await eye(); assert.ok(Math.hypot(now.x - stood.x, now.z - stood.z) < 0.01 && now.far === stood.far, 'drawing moved the board') }
+{ const now = await eye(); assert.ok(Math.hypot(now.x - stood.x, now.z - stood.z) < 0.01 && Math.abs(now.far - stood.far) < 0.01, 'drawing moved the board') }
 assert.equal(await plies(), 0)
 const over = async (sq) => { const [x, y] = await at(sq); const r = await p.evaluate(() => { const { x, y, right, bottom } = document.querySelector('#sketch polygon').getBoundingClientRect(); return { x, y, right, bottom } }); return x > r.x - 9 && x < r.right + 9 && y > r.y - 9 && y < r.bottom + 9 }
 assert.ok(await over('f3'), 'the arrow is not over its square')
@@ -1173,9 +1178,10 @@ if (await p.waitForSelector('#coach-hint:not([hidden])', { timeout: 30000 }).cat
   step('go: the coach asks before a move that is easily missed')
 }
 await stone('B2'); await p.waitForSelector('#coach:not([hidden])', { timeout: 90000 })
-const said = await p.textContent('#coach-said'); assert.match(said, /B2\. .*with the best move\./); assert.doesNotMatch(said, /G5/)
+const said = await p.textContent('#coach-said'); assert.match(said, /B2\. /)
 // a device too slow to play both choices on has the plain coach instead
 if (await p.isVisible('#coach-line')) {
+assert.match(said, /with the best move\./); assert.doesNotMatch(said, /G5/)
 await p.click('#coach-line'); assert.ok(await p.locator('#go-letters i').count() > 3); await p.screenshot({ path: '.shots/e-why.png' })
 await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-why-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
 await p.click('#coach-back'); await p.waitForFunction(() => staunton.go().moves.length === 13 && !document.querySelector('#go-letters i'))
@@ -1186,6 +1192,27 @@ assert.match(await p.textContent('#coach-said'), /G5\. .*Had you played elsewher
 await p.click('#coach-line'); await p.waitForTimeout(800); await p.screenshot({ path: '.shots/e-why-elsewhere.png' })
 await p.click('#coach-on'); await p.waitForFunction(() => staunton.go().moves.length === 15, null, { timeout: 60000 })
 step('go: the coach gives reasons, for a costly move and for a good one')
+// the game over, the first try is told of though it was taken back, also after a reload, with a lesson that fits
+await p.click('#go-resign'); await p.waitForSelector('#go-ideas:not([hidden])')
+// where the question came too late, it is told by what the move gave away
+assert.match(await p.textContent('#go-ideas'), /(Answering, or playing elsewhere: missed 1\.Before move 14Lesson: Sente|Areas still open: missed 1\.Before move 14Lesson: A base at the side)/)
+await p.waitForTimeout(600); await p.screenshot({ path: '.shots/e-ideas.png' })
+await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-ideas-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
+await p.reload(); await p.waitForFunction(() => window.staunton?.go()?.result); await p.waitForSelector('#go-ideas:not([hidden])')
+await p.click('#go-ideas >> text=Before move 14'); await p.waitForTimeout(300); assert.match(await p.textContent('#go-moves [aria-current]').catch(() => ''), /C2|13/)
+const fits = p.locator('#go-ideas button', { hasText: 'Lesson: ' }).first(), lesson = (await fits.textContent()).slice(8)
+await fits.click(); await p.waitForSelector('#course:not([hidden])'); assert.equal(await p.textContent('#course-title'), lesson)
+step('go: after the game, the ideas missed and the lesson that fits')
+// what was found in three games running is no longer asked, but still noted
+await p.evaluate(() => localStorage.setItem('staunton.goIdeas', JSON.stringify({ answer: 3 }))); await big()
+// worked out all the same, once the network is there again; not where it now runs too slowly for reasons
+if (await p.waitForFunction(() => staunton.asked()?.g === staunton.go(), null, { timeout: 45000 }).catch(() => null)) {
+await p.waitForTimeout(500); assert.equal(await p.isVisible('#coach'), false, 'the coach asks what the player knows')
+await stone('G5'); await p.waitForFunction(() => staunton.go().moves.length === 15, null, { timeout: 60000 })
+assert.deepEqual(await p.evaluate(() => staunton.go().learnt.seen.map((s) => [s.idea, s.how, s.hard])), [['answer', 'alone', true]])
+await p.click('#go-resign'); assert.match(await p.textContent('#go-ideas'), /found 1\..*no longer asks/)
+step('go: help fades where it is no longer needed')
+} else step('go: too slow here to see help fade')
 } else step('go: too slow here for reasons, so the coach only stops at costly moves')
 }
 

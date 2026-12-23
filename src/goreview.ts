@@ -249,18 +249,16 @@ export async function coachLast(settings: GoSettings, moves: readonly string[], 
   return { m, said }
 }
 
-/**
- * Goes over the game: one reading of every position, the first before any move and the last after it.
- * `progress` hears how much is done; it stops, throwing, when `signal` is aborted.
- */
 /** the costliest moves a review reads through, at most, and how costly one must look for that */
 const CLOSELY = { most: 24, lost: 1, chances: 0.03 }
 /** the share of a review's time that the first pass takes, when there is a second */
 const FIRST = 0.35
 /**
- * Goes over a game: one look at every position, and, given `deep`, a second pass that reads through the positions before
- * and after each move that looks costly, since one look may be wrong about a fight. Those two readings judge that move
- * alone: beside a neighbour that had one look, the difference between the two ways of reading would pass for a mistake.
+ * Goes over the game: one look at every position, the first before any move and the last after it. Given `deep`, a second
+ * pass reads through what looks costly, since one look may be wrong about a fight: the position before the move, for the
+ * better one, and then what each of the two leaves. Those readings judge that move alone: beside a neighbour that had one
+ * look, the difference between the two ways of reading would pass for a mistake.
+ * `progress` hears how much is done; it stops, throwing, when `signal` is aborted.
  */
 export async function reviewGo(
   settings: GoSettings,
@@ -272,14 +270,27 @@ export async function reviewGo(
 ): Promise<GoReview> {
   const go = new Go(settings)
   const readings: Reading[] = []
+  // after the better move, where a move seems to be a fault: the two are weighed against each other, as the coach does
+  const rivals: (Reading | undefined)[] = []
+  let before = go
+  const rivalOf = async (i: number) => {
+    const top = readings[i].moves[0]?.move ?? 'pass'
+    const c = cost(readings[i], readings[i + 1])
+    if ((top === 'pass' ? 'pass' : before.name(top)) === moves[i] || !isGoFault(judgeGo(c.lost, c.chancesLost))) return
+    // a second pass would end the game: there is nothing to read after it
+    if (top === 'pass' && moves[i - 1] === 'pass') return
+    return before.play(top) ? think(before) : undefined
+  }
   for (let i = 0; ; i++) {
     signal?.throwIfAborted()
     readings.push(await think(go))
+    if (i) rivals.push(await rivalOf(i - 1))
     progress(((i + 1) / (moves.length + 1)) * (deep ? FIRST : 1))
     if (i === moves.length) break
+    before = copyGame(go)
     step(go, moves[i], i)
   }
-  const closely = new Map<number, [Reading, Reading]>()
+  const closely = new Map<number, [Reading, Reading, undefined, Reading | undefined]>()
   if (deep) {
     const doubted = moves
       .map((_, i) => ({ i, ...cost(readings[i], readings[i + 1]) }))
@@ -297,7 +308,14 @@ export async function reviewGo(
       return last.r
     }
     for (const [k, i] of doubted.entries()) {
-      closely.set(i, [await at(i), await at(i + 1)])
+      const r = await at(i)
+      const top = r.moves[0]?.move ?? 'pass'
+      const other = copyGame(g)
+      const same = (top === 'pass' ? 'pass' : g.name(top)) === moves[i]
+      const played = await at(i + 1)
+      signal?.throwIfAborted()
+      const rival = !same && !(top === 'pass' && moves[i - 1] === 'pass') && other.play(top) ? await deep(other) : undefined
+      closely.set(i, [r, played, undefined, rival])
       progress(FIRST + ((k + 1) / doubted.length) * (1 - FIRST))
     }
     if (!doubted.length) progress(1)
@@ -309,7 +327,7 @@ export async function reviewGo(
   for (let i = 0; i <= moves.length; i++) {
     white.push(g.turn === 'w' ? readings[i].win : 1 - readings[i].win)
     if (i === moves.length) break
-    out.push(judgeMove(g, moves[i], i, ...(closely.get(i) ?? ([readings[i], readings[i + 1]] as const))))
+    out.push(judgeMove(g, moves[i], i, ...(closely.get(i) ?? ([readings[i], readings[i + 1], undefined, rivals[i]] as const))))
   }
   return { white, moves: out }
 }

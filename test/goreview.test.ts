@@ -88,11 +88,12 @@ describe('a review of a whole game', () => {
     const moves = ['E5', 'C3', 'G7', 'pass', 'pass']
     const go = new Go(settings)
     // Black's E5 is the first choice; White's C3 gives away 8 points; the rest keep the balance
-    const script = [reading(0.5, 0, go.parse('E5')!), reading(0.45, -1, go.parse('G3')!), reading(0.9, 9, go.parse('G7')!), reading(0.1, -9), reading(0.9, 9), reading(0.1, -9)]
+    const script = [reading(0.5, 0, go.parse('E5')!), reading(0.45, -1, go.parse('G3')!), reading(0.9, 9, go.parse('G7')!), reading(0.55, 1), reading(0.1, -9), reading(0.9, 9), reading(0.1, -9)]
     const seen: number[] = []
     let i = 0
     const r = await reviewGo(settings, moves, async (g) => (seen.push(g.moves.length), script[i++]), () => {})
-    expect(seen).toEqual([0, 1, 2, 3, 4, 5])
+    // White's second move seems a mistake, so the better one is looked at as well
+    expect(seen).toEqual([0, 1, 2, 2, 3, 4, 5])
     expect(r.white).toHaveLength(6)
     expect(r.white[0]).toBeCloseTo(0.5)
     // after Black's E5, White is to move and has 45%
@@ -103,6 +104,14 @@ describe('a review of a whole game', () => {
     expect(goCounts(r, 'w').blunder).toBe(1)
     expect(pointsLost(r, 'w')).toBeCloseTo(4)
     expect(goMoments(r)).toEqual([1])
+  })
+
+  it('weighs a seeming fault against the better move, as the coach does', async () => {
+    const g3 = new Go(settings).parse('G3')!
+    const script = [reading(0.5, 0, g3), reading(0.6, 3), reading(0.6, 3)]
+    let i = 0
+    const r = await reviewGo(settings, ['E5'], async () => script[i++])
+    expect(r.moves[0]).toMatchObject({ label: 'good', better: 'G3' })
   })
 
   it('calls strong players’ first choice best, whatever the next look makes of it', async () => {
@@ -165,17 +174,22 @@ describe('a move suggested', () => {
 
 describe('a review that reads costly moves through', () => {
   const moves = ['E5', 'C3', 'G7', 'C7']
-  // at a glance the second and the fourth move cost five points; read through, only the fourth does
+  // at a glance the second and the fourth move cost five points against the better one; read through, only the fourth does
   const lead = [0, 0, 5, -5, 10]
-  const glance = async (g: Go) => reading(0.5, lead[g.moves.length], g.parse('A1')!)
+  const best = (g: Go) => ['A1', 'B2'].includes(g.moves.at(-1)!)
+  const glance = async (g: Go) => reading(0.5, best(g) ? (g.moves.length === 4 ? 5 : 0) : lead[g.moves.length], g.parse('A1')!)
   it('believes the longer reading of those moves, and leaves the others as they were', async () => {
-    const asked: number[] = []
+    const asked: string[] = []
     const shares: number[] = []
-    const deep = async (g: Go) => (asked.push(g.moves.length), g.moves.length < 3 ? reading(0.5, 0, g.parse('A1')!) : reading(0.5, g.moves.length === 3 ? 0 : 5, g.parse('B2')!))
+    const deep = async (g: Go) => {
+      asked.push(g.moves.join(' '))
+      return g.moves.length < 3 ? reading(0.5, 0, g.parse('A1')!) : reading(0.5, g.moves.length === 3 ? -5 : best(g) ? 5 : 10, g.parse('B2')!)
+    }
     const plain = await reviewGo(settings, moves, glance)
     expect(plain.moves.map((m) => m.label)).toEqual(['good', 'mistake', 'good', 'mistake'])
     const r = await reviewGo(settings, moves, glance, (s) => shares.push(s), undefined, deep)
-    expect(asked).toEqual([1, 2, 3, 4])
+    // before the move, after it, and after the better one
+    expect(asked).toEqual(['E5', 'E5 C3', 'E5 A1', 'E5 C3 G7', 'E5 C3 G7 C7', 'E5 C3 G7 B2'])
     expect(r.moves.map((m) => m.label)).toEqual(['good', 'good', 'good', 'mistake'])
     expect(r.moves[3].better).toBe('B2')
     expect(r.moves[2]).toEqual(plain.moves[2])

@@ -34,6 +34,7 @@ import { drawGoReport, goMoveName } from './ui/goanalysis'
 import { copyGame, follow, isThinking, lookAhead, plant, readSoFar, readThrough, search, THINKING, type Tree } from './gosearch'
 import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endgame, type EndgameStage, type Goal } from './endgames'
 import { progressOf } from './progress'
+import { asksAbout, ENOUGH, IDEAS, note, settle as settleIdeas, told, type Mastery } from './goideas'
 import { coachLast, COACHING, explainLast, isCoaching, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { testFlags } from './testbatch'
@@ -531,7 +532,7 @@ people.capture = katago.capture = appleMobile() ? goOnly : true
  */
 const readsThrough = () => prefs.effort && !appleMobile() && graphics === true && ![people, katago].some((p) => p.state === 'ready' && !p.gpu)
 /** positions read for each position a review looks at closely */
-const CLOSE_LOOKS = 60
+const CLOSE_LOOKS = 40
 /**
  * The live board is set up and drawn before the network is started beside it, and then left a moment: the two at once,
  * just after chess, had the browser end the page on an iPhone (docs/iphone-gpu.md). Twelve seconds at most.
@@ -926,7 +927,7 @@ function whyReader(g: Go): WhyReader {
   return whys.reader
 }
 /** the question before the player's move, and whether the hint was asked for */
-let goAsked: { g: Go; key: string; q: GoQuestion; hinted: boolean } | null = null
+let goAsked: { g: Go; key: string; q: GoQuestion; hinted: boolean; /** not put to the player, who finds such moves by now */ silent: boolean } | null = null
 /** Looks for a question while the player thinks, then at what else the move will be measured against. */
 async function whyLooks(g: Go) {
   const key = movesKey(g)
@@ -934,14 +935,14 @@ async function whyLooks(g: Go) {
   const q = await reader.ask(g.moves, (position) => thinkAs(position, levelOf(g, position.turn) ?? REVIEW_RANK))
   if (go === g && movesKey(g) === key && reasoned(g)) {
     if (q && !(goAsked?.g === g && goAsked.key === key)) {
-      goAsked = { g, key, q, hinted: false }
+      goAsked = { g, key, q, hinted: false, silent: !asksAbout(mastery(), q.idea) }
       showGo(false)
     }
     await reader.prepare(g.moves)
   }
 }
 /** The question on the position as it stands. A remark on the last move goes first, and a move shown needs no question. */
-const askedNow = (g: Go) => (goAsked?.g === g && goAsked.key === movesKey(g) && reasoned(g) && !g.result && !g.counting && !goLooking(g) && !coachNow(g) && !(goAdvice?.g === g && goAdvice.key === goAsked.key) ? goAsked : null)
+const askedNow = (g: Go) => (goAsked?.g === g && !goAsked.silent && goAsked.key === movesKey(g) && reasoned(g) && !g.result && !g.counting && !goLooking(g) && !coachNow(g) && !(goAdvice?.g === g && goAdvice.key === goAsked.key) ? goAsked : null)
 /** Says why the player's last move was good or costly, where that is sure; true when the game should stop for it. */
 async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
   const key = movesKey(g)
@@ -949,20 +950,28 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
   try {
     const w = await whyReader(g).why(g.moves)
     if (!still()) return false
+    const move = g.moves.at(-1)!
+    const before = g.moves.slice(0, -1).join(' ')
+    const asked = goAsked?.g === g && goAsked.key === before ? goAsked : null
+    const idea = asked?.q.idea ?? w?.kind
+    // a move neither found nor costly says nothing of what the player saw
+    if (idea && (w ? !w.good || !asked || asked.q.best === move : asked?.q.best === move)) {
+      const how = w && !w.good ? 'missed' : goAdvice?.g === g && goAdvice.key === before ? 'shown' : asked?.hinted ? 'hint' : asked && !asked.silent ? 'asked' : 'alone'
+      note((g.learnt ??= { seen: [] }), { before, idea, how, hard: !!asked })
+    }
     if (!w) {
       // the answer to a question is not met with silence
-      const move = g.moves.at(-1)!
-      if (goAsked?.g === g && goAsked.key === g.moves.slice(0, -1).join(' ') && goAsked.q.best === move)
-        goCoached = { g, key, m: { colour: goAsked.q.colour, move, label: 'best', better: null }, said: 'That is where strong players would play too.', passing: true }
+      if (asked && !asked.silent && asked.q.best === move)
+        goCoached = { g, key, m: { colour: asked.q.colour, move, label: 'best', better: null }, said: 'That is where strong players would play too.', passing: true }
       return false
     }
     // a good move that few of the level would find is worth a stop
     let stop = !w.good
-    if (w.good) {
-      const before = Go.restore({ settings: g.settings, moves: g.moves.slice(0, -1), dead: [], counting: false, result: null })
-      const r = await thinkAs(before, levelOf(g, w.colour) ?? REVIEW_RANK)
+    if (w.good && idea && asksAbout(mastery(), idea)) {
+      const earlier = Go.restore({ settings: g.settings, moves: g.moves.slice(0, -1), dead: [], counting: false, result: null })
+      const r = await thinkAs(earlier, levelOf(g, w.colour) ?? REVIEW_RANK)
       if (!still()) return false
-      stop = (r.moves.find((m) => m.move === before.parse(w.move))?.p ?? 0) < RARE
+      stop = (r.moves.find((m) => m.move === earlier.parse(w.move))?.p ?? 0) < RARE
     }
     goCoached = { g, key, m: w, said: w.said, why: w, passing: !stop }
     coachLine = false
@@ -974,6 +983,42 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
       showGo(false)
     }
   }
+}
+/** what the player finds without being asked, from earlier guided games */
+const mastery = () => read<Mastery>('staunton.goIdeas') ?? {}
+/** After a guided game: the ideas it turned on, which of them were seen, and a lesson for those that were not. */
+let goIdeasDrawn = ''
+function showGoIdeas(g: Go) {
+  const l = g.learnt
+  const all = l && g.result ? told(l, g.moves) : []
+  $('go-ideas').hidden = !all.length
+  if (!l || !g.result) return
+  if (!l.settled) {
+    l.settled = true
+    write('staunton.goIdeas', settleIdeas(mastery(), l, g.moves))
+  }
+  const known = mastery()
+  // drawn once, so that a button pressed keeps the focus
+  const drawing = JSON.stringify([all, known])
+  if (drawing === goIdeasDrawn) return
+  goIdeasDrawn = drawing
+  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, textContent: string, onclick?: () => void) => Object.assign(document.createElement(tag), { textContent }, onclick ? { onclick, type: 'button' } : {})
+  $('go-ideas-list').replaceChildren(
+    ...all.map(({ idea, found, helped, missed }) => {
+      const { name, book, lesson } = IDEAS[idea]
+      const li = document.createElement('li')
+      const counts = [found && `found ${found}`, helped && `${helped} with help`, missed.length && `missed ${missed.length}`].filter(Boolean).join(', ')
+      li.append(make('strong', `${name}:`), ` ${counts}.`)
+      if (!asksAbout(known, idea)) li.append(` You found this in ${ENOUGH} games running, so the coach no longer asks. It will again once you miss one.`)
+      if (missed.length) {
+        const links = document.createElement('span')
+        // the position before the move, so that the player can look for it again
+        links.append(...missed.slice(0, 3).map((n) => make('button', `Before move ${n + 1}`, () => goLook(n))), make('button', `Lesson: ${lesson}`, () => startCourse(book, GO_BOOKS[book].steps().findIndex((s) => s.title === lesson))))
+        li.append(links)
+      }
+      return li
+    }),
+  )
 }
 /** the move the coach stopped the game at, and those the player stood by */
 let goCoached: { g: Go; key: string; m: Pick<GoMoveReview, 'colour' | 'move' | 'label' | 'better'>; said: string; why?: GoWhy; /** said in passing: the game goes on */ passing?: boolean } | null = null
@@ -1577,6 +1622,7 @@ function showGo(animate: boolean) {
   $('go-estimated').hidden = !estimate
   if (estimate) $('go-estimated').textContent = aheadSentence(estimate)
   $('go-reviewing').hidden = !r
+  showGoIdeas(g)
   // the network judges ground, which capture go is not about
   button('go-review-start').hidden = !!review || g.moves.length < 2 || !!g.settings.capture
   button('go-review-start').disabled = !!goReviewing
@@ -5937,7 +5983,7 @@ async function open() {
   if (!go) await showPlan()
   lookFrom(false, false)
   sync()
-  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, katago, goTree: () => goTree && readSoFar(goTree.tree), goReview } })
+  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, katago, goReview, asked: () => goAsked, goTree: () => goTree && readSoFar(goTree.tree) } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
   if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   // the test's link opened in a tab that already shows the site only changes the address's end, and the test needs a fresh page
