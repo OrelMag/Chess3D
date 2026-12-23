@@ -90,6 +90,11 @@ Nothing is in progress. Suggested order:
 - [x] Odds at chess, of material or time, as handicap stones are at go (`853f5d9`)
 - [x] Capture go for beginners (`48603da`)
 - [ ] Famous games and Chess960
+- [ ] Daily training (S to M): one short session a day from what exists, a puzzle, a mistake of yours that is due and an endgame, and the same at go
+- [ ] Blindfold and spoken moves (S to M): the men hidden, and the moves read aloud
+- [ ] Moves and results told to screen readers (M): nothing on the page announces them yet
+- [ ] Your own openings to practise (M): lines from your own PGN, beside the ones the site brings
+- [ ] Puzzle rush (S): as many puzzles as you can in three minutes
 - [x] Stockfish sees draws by repetition coming, and scores of a search cut short are read whole
 - [x] Reviews several times faster on a computer: several engines share the positions, with the same names
 - [x] The Max level on several cores, from the second visit
