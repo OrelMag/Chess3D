@@ -866,6 +866,14 @@ a {
   #menu nav {
     grid-template-columns: repeat(3, 1fr);
   }
+  #menu > div,
+  #menu nav {
+    gap: 8px;
+  }
+  #menu-board canvas {
+    width: 56px;
+    height: 56px;
+  }
   #menu button {
     padding: 10px 12px;
   }

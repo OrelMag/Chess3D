@@ -4869,6 +4869,8 @@ button('settings-open').onclick = () => {
 /** Settings show the choices for the game on the table; over the main menu, where there is none yet, for either. */
 function openSettings() {
   $('settings-games').hidden = !!table
+  // there is no game on show to copy or save
+  $('settings-files').hidden = !table
   if (!table) {
     document.querySelector<HTMLInputElement>(`input[name="settings-game"][value="${prefs.game === 'go' ? 'go' : 'chess'}"]`)!.checked = true
     settingsFor()
@@ -6252,11 +6254,11 @@ const exporting = (id: string, make: (name: string) => Promise<[Uint8Array | Arr
   }
 }
 exporting('export-stl', async (set) => {
-  const [{ printable, solids }, model] = await Promise.all([import('./scene/export'), table.model(design())])
+  const [{ printable, solids }, model] = await Promise.all([import('./scene/export'), Table.model(design())])
   return [printable(solids(model), DESIGNS[design()], location.href.split('#')[0]), `${set.toLowerCase()}-pieces-stl.zip`, 'application/zip']
 })
 exporting('export-gltf', async (set) => {
-  const [{ blender, solids }, model] = await Promise.all([import('./scene/export'), table.model(design())])
+  const [{ blender, solids }, model] = await Promise.all([import('./scene/export'), Table.model(design())])
   return [await blender(solids(model), DESIGNS[design()], timbers()), `${set.toLowerCase()}-pieces.glb`, 'model/gltf-binary']
 })
 for (const id of ['settings', 'promotion', 'library']) dialog(id).addEventListener('click', (e) => e.target === e.currentTarget && dialog(id).close(''))
