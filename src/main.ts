@@ -953,22 +953,31 @@ function coachThinks(of: Go, position: Go): Promise<Reading> {
  * Whether the coach looks over the player's moves here: in an untimed game against the computer. Not on the card of an
  * iPhone or iPad, where every look brings the page nearer its end, nor where a look takes seconds.
  */
-const coached = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(appleMobile() && goPlayer.gpu) && goPlayer.lookAt(g.size) < 4000
-/** the games in which the player was told that there are no reasons here */
-const plainCoach = new WeakSet<Go>()
+const coached = (g: Go) => coachable(g) && goPlayer.lookAt(g.size) < SLOWEST
+const coachable = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(appleMobile() && goPlayer.gpu)
+const SLOWEST = 4000
+/** the turns of each game that found the device too slow for what the coach was asked for */
+const slowTurns = new WeakMap<Go, number>()
+/**
+ * Says once a game that the coach does less here, over the board too, where the menu is closed: silence would pass for
+ * having nothing to say. At the second such turn, as a graphics card is slow at first.
+ */
+function tooSlow(g: Go, text: string) {
+  const turns = (slowTurns.get(g) ?? 0) + 1
+  slowTurns.set(g, turns)
+  if (turns === 2) rule(text)
+}
 /** While the player thinks, the coach looks at the position already. */
 function coachLooks(g: Go) {
-  if (!coached(g) || g.counting || g.result) return
+  if (g.counting || g.result) return
+  if (coachable(g) && goPlayer.state === 'ready' && !coached(g)) return tooSlow(g, `This device is too slow for the coach on ${g.size}×${g.size}, so it stays silent.`)
+  if (!coached(g)) return
   const key = movesKey(g)
   void paced(g)
     .then((): Promise<unknown> | void => {
       if (go !== g || movesKey(g) !== key || g.counting || g.result || !coached(g)) return
       if (reasoned(g)) return whyLooks(g)
-      // said once a game, before the first move it would have spoken of: silence would pass for having nothing to say
-      if (prefs.goCoach === 'why' && !plainCoach.has(g)) {
-        plainCoach.add(g)
-        say(`This device is too slow for the coach’s reasons and questions on ${g.size}×${g.size}. It still stops at costly moves.`)
-      }
+      if (prefs.goCoach === 'why') tooSlow(g, `This device is too slow for the coach’s reasons and questions on ${g.size}×${g.size}. It still stops at costly moves.`)
       return coachThinks(g, copyGame(g))
     })
     .catch(() => undefined)

@@ -1343,6 +1343,34 @@ if (await p.waitForFunction(() => /L5\. .*7 stones around L8 likely to be taken\
   step('go: too slow here for reasons on 19×19')
 }
 } else step('go: too slow here for reasons, so the coach only stops at costly moves')
+// by a network of rules, the same on every machine: after a good move at K10 the coach remarks on it, and has a question too
+const ruled = async (ms) => {
+  await p.evaluate((ms) => {
+    const n = staunton.goPlayer
+    n.load = () => Promise.resolve(); n.state = 'ready'; n.gpu = true; n.lookAt = () => ms
+    n.think = async (go, rank) => {
+      const m = go.moves, s = go.turn === 'b' ? 1 : -1, own = new Float32Array(169)
+      const lead = (m[0] && m[0] !== 'K10') || (m.length > 2 && !['D10', 'D11'].includes(m[2])) ? -5 : 5
+      for (const q of ['L12', 'M12', 'L11', 'M11']) own[go.parse(q)] = m[0] && m[0] !== 'K10' ? -0.9 * s : 0.9 * s
+      const want = ['K10', 'C3', rank === '9d' ? 'D10' : 'G2'][m.length], q = want && go.legal(go.parse(want)) ? go.parse(want) : [...own.keys()].find((i) => go.legal(i))
+      return { moves: [{ move: q, p: 0.9 }], win: 0.5 + s * lead * 0.05, lead: s * lead, ownership: own }
+    }
+    staunton.enterGo(new staunton.Go({ size: 13, scoring: 'area', komi: 7.5, computer: { w: '15k' } }))
+  }, ms)
+  await p.waitForTimeout(500); await stone('K10'); await p.waitForFunction(() => staunton.go().moves.length === 2, null, { timeout: 20000 })
+}
+await p.goto('about:blank'); await p.goto(url); await p.waitForFunction(() => window.staunton && document.querySelector('#loading').classList.contains('gone')); await p.waitForTimeout(1000)
+if (await p.isVisible('#new-game')) { await p.check('input[name=game][value=go]'); await p.check('input[name=go-who][value=computer]'); await p.check('input[name=go-coach][value=why]'); await p.click('#new-start') }
+await ruled(20); await p.waitForSelector('#coach-asked:not([hidden])', { timeout: 20000 })
+assert.match(await p.textContent('#coach-said'), /K10\. It makes the area/); assert.match(await p.textContent('#coach-asked'), /^Low stones gain little/); assert.equal(await p.isVisible('#coach-hint'), true)
+await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-ask-remark-phone.png' })
+await p.evaluate(() => (document.querySelector('#go-typed-move').closest('details').open = true)); await p.setViewportSize({ width: 1280, height: 800 })
+await stone('D11'); await p.waitForFunction(() => /D11\. Not where strong players look first, but as good/.test(document.querySelector('#coach-said').textContent), null, { timeout: 20000 })
+step('go: a question joins the remark on the last move, and an answer as good as the first choice is told so')
+// too slow for reasons: said over the board on a phone, where the menu is closed
+await ruled(400); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForSelector('#told:not([hidden])', { timeout: 20000 })
+assert.match(await p.textContent('#told'), /too slow for the coach’s reasons and questions on 13×13/); await p.screenshot({ path: '.shots/e-slow-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
+step('go: where there are no reasons, the page says so')
 }
 
 if (plays('dialogs')) {
