@@ -953,7 +953,7 @@ if (plays('endgames')) {
 const ends = await fresh({ viewport: { width: 1200, height: 860 } })
 p = await ends.newPage(); watch(p)
 await p.goto(url); await p.waitForSelector('#new-game[open]')
-await p.check('input[value=endgame]'); await p.selectOption('#endgame-choice', 'sixth')
+await p.check('input[name=mode][value=endgame]'); await p.selectOption('#endgame-choice', 'sixth')
 assert.equal(await p.textContent('#endgame-goal'), 'White to play and win.')
 await p.click('#new-start'); await p.waitForFunction(() => staunton.game().settings.endgame?.id === 'sixth')
 const say = async (san) => { await p.fill('#typed-move', san); await p.press('#typed-move', 'Enter') }
