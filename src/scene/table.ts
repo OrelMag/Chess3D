@@ -391,7 +391,7 @@ export class Table {
 
   private listen() {
     const c = this.canvas
-    const { controls } = this.stage
+    const { stage } = this
     c.addEventListener(
       'pointerdown',
       (e) => {
@@ -409,7 +409,7 @@ export class Table {
         const piece = this.target(e) ? null : (own(under?.square) ?? own(this.squareUnder(e)) ?? null)
         this.press = { x: e.clientX, y: e.clientY, id: e.pointerId, piece, wasSelected: !!piece && piece.square === this.selected }
         if (piece) {
-          controls.enabled = false
+          stage.yieldTo(e.pointerType)
           c.setPointerCapture(e.pointerId)
           if (!this.press.wasSelected) this.select(piece.square)
         }
@@ -441,7 +441,7 @@ export class Table {
       const p = this.press
       if (!p || e.pointerId !== p.id) return
       this.press = null
-      controls.enabled = true
+      stage.yieldTo(null)
       c.style.cursor = ''
       const dragged = this.drag
       this.drag = null
@@ -488,7 +488,7 @@ export class Table {
     if (this.drag) this.pieces.release(this.drag, performance.now())
     this.drag = null
     this.press = null
-    this.stage.controls.enabled = true
+    this.stage.yieldTo(null)
     if (this.selected) this.select(null)
   }
 }

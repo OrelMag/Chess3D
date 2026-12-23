@@ -33,6 +33,14 @@ export abstract class View {
   protected get nearest() {
     return this.field || this.plan ? 3 : 7
   }
+  /**
+   * Leaves the board where it is while a man is held, by the mouse or a finger, and takes it back with null. A finger is
+   * still followed, though it moves nothing: a second one beside it then zooms, as from anywhere on the board.
+   */
+  yieldTo(pointer: string | null) {
+    this.controls.enabled = pointer === null || pointer === 'touch'
+    this.controls.touches.ONE = pointer === 'touch' ? null : this.plan ? TOUCH.PAN : TOUCH.ROTATE
+  }
   /** the board in 2D: see `setPlan` */
   protected plan = false
   /**
@@ -47,7 +55,7 @@ export abstract class View {
     controls.zoomToCursor = on
     controls.minPolarAngle = on ? LEVEL : 0.02
     controls.mouseButtons.LEFT = on ? MOUSE.PAN : MOUSE.ROTATE
-    controls.touches.ONE = on ? TOUCH.PAN : TOUCH.ROTATE
+    this.yieldTo(null)
     if (!this.posing) controls.minDistance = this.nearest
   }
 
