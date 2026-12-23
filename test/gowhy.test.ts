@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { Go, KOMI, type GoSettings } from '../src/go'
+import type { Reading } from '../src/engine/kata'
+import { numbered, pliesFor, WhyReader } from '../src/gowhy'
+
+const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
+const empty = new Go(settings)
+const at = (names: string) => names.split(' ').map((n) => empty.parse(n)!)
+const side = at('G4 H4 H3 J4')
+
+/**
+ * A network of rules for White's move 4 after E5 C3 G7: G5 makes the right side White's, anything else leaves it to
+ * Black. `holds` false: the end of every line says otherwise than the first look.
+ */
+function network(holds = true) {
+  const looks: string[] = []
+  const think = async (go: Go): Promise<Reading> => {
+    looks.push(go.moves.join(' '))
+    const white = go.moves[3] === 'G5'
+    const early = go.moves.length <= 4
+    // Black's view
+    const owner = (white ? -0.9 : 0.9) * (early || holds ? 1 : -1)
+    const lead = (white ? -3 : 3) * (early || holds ? 1 : -1)
+    const s = go.turn === 'b' ? 1 : -1
+    const own = new Float32Array(81)
+    for (const p of side) own[p] = s * owner
+    const free = Array.from({ length: 81 }, (_, p) => p).find((p) => go.legal(p))!
+    const move = go.moves.length === 3 ? go.parse('G5')! : free
+    return { moves: [{ move, p: 0.9 }], win: 0.5 + s * lead * 0.1, lead: s * lead, ownership: own }
+  }
+  return { looks, think }
+}
+const start = ['E5', 'C3', 'G7']
+
+describe('why a move of go is good or costly', () => {
+  it('says what a good move wins, against playing elsewhere', async () => {
+    const w = (await new WhyReader(settings, network().think, () => 12).why([...start, 'G5']))!
+    expect(w).toMatchObject({ good: true, label: 'best', kind: 'area', colour: 'w', owner: 'w', begins: 'b', better: null })
+    expect(w.points.sort()).toEqual([...side].sort())
+    expect(w.said).toMatch(/^It makes the area around H4 likely yours\. Had you played elsewhere, it would likely be Black’s\./)
+  })
+
+  it('says what a costly move gives away, weighed against the better one, without naming that', async () => {
+    const w = (await new WhyReader(settings, network().think, () => 12).why([...start, 'B2']))!
+    expect(w).toMatchObject({ good: false, label: 'blunder', kind: 'area', owner: 'b', better: 'G5' })
+    expect(w.said).toMatch(/^This cost about 6 points: your chances are 20%, and 80% with the best move\. It lets Black have the area around H4\./)
+    expect(w.said).not.toContain('G5')
+    expect(w.line).toHaveLength(12)
+  })
+
+  it('says nothing of a reason that is gone once both lines are played on', async () => {
+    const reader = new WhyReader(settings, network(false).think, () => 12)
+    expect(await reader.why([...start, 'G5'])).toBeNull()
+    expect(await reader.why([...start, 'B2'])).toBeNull()
+  })
+
+  it('works out ahead what a move is measured against, and looks at nothing twice', async () => {
+    const { looks, think } = network()
+    const reader = new WhyReader(settings, think, () => 12)
+    await reader.prepare(start)
+    const before = looks.length
+    await reader.why([...start, 'G5'])
+    expect(looks.length).toBe(before)
+    await reader.why([...start, 'B2'])
+    expect(looks.length).toBe(before + 13)
+  })
+
+  it('leaves passes alone, and stops when the game is left', async () => {
+    const reader = new WhyReader(settings, network().think, () => 12)
+    expect(await reader.why([...start, 'pass'])).toBeNull()
+    reader.stop()
+    await expect(reader.why([...start, 'G5'])).rejects.toThrow()
+  })
+
+  it('numbers a line only where each number has a point of its own', () => {
+    const w = { line: ['A1', 'B1', 'A1', 'C1'], begins: 'b' as const }
+    expect(numbered(empty, w as never)).toEqual([{ text: '1', p: empty.parse('A1'), as: 'b' }, { text: '2', p: empty.parse('B1'), as: 'w' }])
+  })
+
+  it('plays shorter lines on a slow device, and none on one too slow', () => {
+    expect(pliesFor(35)).toBe(20)
+    expect(pliesFor(330)).toBe(15)
+    expect(pliesFor(2000)).toBe(0)
+  })
+})

@@ -1355,6 +1355,13 @@ body:not(.go) .go-only {
   margin: 0;
   line-height: 1.4;
 }
+/* a word in passing: the game goes on, and there is nothing to press but the end of it */
+#coach.passing .tools {
+  display: none;
+}
+#coach .tools {
+  flex-wrap: wrap;
+}
 #coach .link {
   justify-self: start;
   padding: 0;

@@ -117,8 +117,9 @@ describe('what the rules say at go', () => {
 it('the coach says what went wrong without the answer', async () => {
   const look = (win: number, lead: number, move: number, own: number): Reading => ({ win, lead, moves: [{ move, p: 0.9 }], ownership: new Float32Array(81).fill(own) }) as unknown as Reading
   const g = board(['E5'], ['D5', 'F5', 'E6'])
-  let n = 0
-  const { m, said } = await coachLast(g.settings, ['A1'], async () => (n++ ? look(0.9, 12, 0, 0) : look(0.6, 2, g.parse('E4')!, 0)))
+  // before the move, after it, and after the better one
+  const looks = [look(0.6, 2, g.parse('E4')!, 0), look(0.9, 12, 0, 0), look(0.4, -2, 0, 0)]
+  const { m, said } = await coachLast(g.settings, ['A1'], async () => looks.shift()!)
   expect(m).toMatchObject({ label: 'blunder', better: 'E4' })
   expect(said).toMatch(/cost about 14 points.*Black's 1 stone at E5 is in atari/)
   expect(said).not.toContain('E4')

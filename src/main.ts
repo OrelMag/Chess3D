@@ -49,6 +49,7 @@ import { drawLibrary } from './ui/library'
 import { drawProgress } from './ui/progress'
 import { captureMove, CROSSCUT, isCaptureLevel } from './capturego'
 import { readGroup, type GroupRead } from './goread'
+import { numbered, pliesFor, WhyReader, type GoWhy } from './gowhy'
 import { goFacts, stillOpen } from './gorules'
 import { factsOf, inDanger, MOVES, whyNot, whyNotTyped, whyStuck, type Fact } from './rules'
 import { BOOKS, chessStage, GO_BOOKS, goFollow, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type Shown } from './course'
@@ -861,16 +862,59 @@ function coachThinks(of: Go, position: Go): Promise<Reading> {
 const coached = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(appleMobile() && goPlayer.gpu) && goPlayer.lookAt(g.size) < 4000
 /** While the player thinks, the coach looks at the position already. */
 function coachLooks(g: Go) {
-  if (coached(g) && !g.counting && !g.result) void coachThinks(g, copyGame(g)).catch(() => undefined)
+  if (!coached(g) || g.counting || g.result) return
+  if (reasoned(g)) void whyReader(g).prepare(g.moves).catch(() => undefined)
+  else void coachThinks(g, copyGame(g)).catch(() => undefined)
+}
+/** Whether the coach gives reasons here: on 9×9, where they were checked, and where a line can be played on in time. */
+const reasoned = (g: Go) => coached(g) && prefs.goCoach === 'why' && g.size === 9 && pliesFor(goPlayer.lookAt(g.size)) > 0
+let whys: { g: Go; reader: WhyReader } | null = null
+function whyReader(g: Go): WhyReader {
+  if (whys?.g !== g) {
+    whys?.reader.stop()
+    whys = { g, reader: new WhyReader(g.settings, (position) => goPlayer.think(position, REVIEW_RANK), () => pliesFor(goPlayer.lookAt(g.size))) }
+  }
+  return whys.reader
+}
+/** a good move that fewer players of the level than this would find is worth a stop */
+const RARE = 0.25
+/** Says why the player's last move was good or costly, where that is sure; true when the game should stop for it. */
+async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
+  const key = movesKey(g)
+  const late = setTimeout(() => still() && say('Looking at your move…'), 700)
+  try {
+    const w = await whyReader(g).why(g.moves)
+    if (!w || !still()) return false
+    let stop = !w.good
+    if (w.good) {
+      const before = Go.restore({ settings: g.settings, moves: g.moves.slice(0, -1), dead: [], counting: false, result: null })
+      const r = await goPlayer.think(before, levelOf(g, w.colour) ?? REVIEW_RANK)
+      if (!still()) return false
+      stop = (r.moves.find((m) => m.move === before.parse(w.move))?.p ?? 0) < RARE
+    }
+    goCoached = { g, key, m: w, said: w.said, why: w, passing: !stop }
+    coachLine = false
+    return stop
+  } finally {
+    clearTimeout(late)
+    if (still()) {
+      say(null)
+      showGo(false)
+    }
+  }
 }
 /** the move the coach stopped the game at, and those the player stood by */
-let goCoached: { g: Go; key: string; m: GoMoveReview; said: string } | null = null
+let goCoached: { g: Go; key: string; m: Pick<GoMoveReview, 'colour' | 'move' | 'label' | 'better'>; said: string; why?: GoWhy; /** said in passing: the game goes on */ passing?: boolean } | null = null
+/** whether the board shows what follows the move, or what would have followed elsewhere */
+let coachLine = false
+let coachLettered = false
 const stoodBy = new WeakMap<Go, Set<string>>()
 /** Looks at the player's last move before the computer answers it; true when it was bad enough to stop at. */
 async function coachHolds(g: Go, still: () => boolean): Promise<boolean> {
   const key = movesKey(g)
   if (!coached(g) || !g.moves.length || stoodBy.get(g)?.has(key)) return false
   try {
+    if (reasoned(g)) return await whyHolds(g, still)
     const { m, said } = goCoached?.g === g && goCoached.key === key ? goCoached : await coachLast(g.settings, g.moves, (position) => coachThinks(g, position))
     if (!still() || !(COACHING[prefs.goCoach as keyof typeof COACHING] as readonly string[]).includes(m.label)) return false
     goCoached = { g, key, m, said }
@@ -883,13 +927,35 @@ async function coachHolds(g: Go, still: () => boolean): Promise<boolean> {
     return false
   }
 }
+/** What the coach has to say of the game as it stands; a word in passing stays until the player's next move. */
+function coachNow(g: Go) {
+  const c = goCoached
+  if (c?.g !== g || g.result || g.counting || goLooking(g)) return null
+  if (c.passing) return movesKey(g) === c.key || g.moves.slice(0, -1).join(' ') === c.key ? c : null
+  return c.key === movesKey(g) && !stoodBy.get(g)?.has(c.key) ? c : null
+}
 /** The coach's card, while the game stands at the move it speaks of. */
 function showCoach(g: Go) {
-  const c = goCoached?.g === g && goCoached.key === movesKey(g) && !stoodBy.get(g)?.has(goCoached.key) && !g.result && !g.counting && !goLooking(g) ? goCoached : null
+  const c = coachNow(g)
   $('coach').hidden = !c
+  const line = c?.why && coachLine && !c.passing ? numbered(g, c.why) : []
+  if (line.length || coachLettered) showLetters(line)
+  coachLettered = !!line.length
   if (!c) return
+  const good = !!c.why?.good
+  $('coach').classList.toggle('passing', !!c.passing)
+  button('coach-back').hidden = good
+  button('coach-line').hidden = !c.why?.line.length
+  button('coach-line').textContent = good ? 'If you play elsewhere' : 'Show what happens'
+  button('coach-line').setAttribute('aria-pressed', String(coachLine))
+  button('coach-on').textContent = good ? 'Go on' : 'Play on'
+  button('coach-on').classList.toggle('primary', good)
   $('coach-said').replaceChildren(icon(c.m.label), Object.assign(document.createElement('strong'), { textContent: ` ${c.m.move === 'pass' ? 'Passing' : c.m.move}.` }), ` ${c.said}`)
   button('coach-show').hidden = !c.m.better || c.m.better === 'pass'
+}
+button('coach-line').onclick = () => {
+  coachLine = !coachLine
+  showGo(false)
 }
 button('coach-back').onclick = () => {
   if (!go) return chessCoach.back()
@@ -913,6 +979,10 @@ button('coach-show').onclick = () => {
 button('coach-on').onclick = () => {
   if (!go) return chessCoach.on()
   if (!goCoached || go !== goCoached.g) return
+  if (goCoached.passing) {
+    goCoached = null
+    return showGo(false)
+  }
   stoodBy.set(go, (stoodBy.get(go) ?? new Set()).add(goCoached.key))
   showGo(false)
   void goReply()
@@ -1182,6 +1252,8 @@ function leaveGo() {
   if (!go) return
   shelveGo(go, true)
   goReviewing?.abort()
+  whys?.reader.stop()
+  whys = null
   goViewed = null
   go = null
   prefs.game = 'chess'
@@ -1239,13 +1311,21 @@ function showGo(animate: boolean) {
   if (lesson && !read?.line.length) showLetters(lessonNumbers(g))
   if (read?.line.length) showLetters(read.line.map((p, i) => ({ text: String(i + 1), p, as: i % 2 ? otherStone(read.first) : read.first })))
   showCoach(g)
+  // the points the coach speaks of are marked as whose they end up; "elsewhere" is shown without the player's stone
+  const told = coachNow(g)
+  const why = told && !told.passing ? told.why : null
+  const without = why?.good && coachLine ? g.positionAt(g.moves.length - 1) : null
+  const whose = why && (without ? otherStone(why.owner) : why.owner)
+  const marked = why?.points.length ? Int8Array.from(g.board, (_, p) => (why.points.includes(p) ? (whose === 'b' ? 1 : 2) : 0)) : null
   if (flat) void wearPictures()
   table.goban.brisk = goHurried && watching(g)
   table.goban.setWash((planned() && guess?.leaning) || null)
   table.goban.show(
     past
       ? { size: g.size, board: past.board, last: past.last, dead: new Set(), owner: null, taken: past.taken, ...help }
-      : { size: g.size, board: g.board, last: g.last, dead: guess?.dead ?? g.dead, owner: score?.owner ?? (planned() ? null : guess?.owner) ?? null, taken: g.taken, liberties: read?.liberties.filter((p) => !read.line.includes(p)) ?? (goHinted?.g === g && goHinted.key === key ? goHinted.points : undefined), ...help },
+      : without
+      ? { size: g.size, board: without.board, last: without.last, dead: new Set(), owner: marked, taken: without.taken }
+      : { size: g.size, board: g.board, last: g.last, dead: guess?.dead ?? g.dead, owner: score?.owner ?? (planned() ? null : guess?.owner) ?? marked, taken: g.taken, liberties: read?.liberties.filter((p) => !read.line.includes(p)) ?? (goHinted?.g === g && goHinted.key === key ? goHinted.points : undefined), ...help },
     performance.now(),
     animate,
     // in a lesson the last stone bears its number
@@ -2875,6 +2955,12 @@ const chessCoach = {
       ` ${fault!.why?.told ?? 'There was something better.'} Your winning chances go from ${odds[0]}% to ${odds[1]}%.`,
     )
     button('coach-show').hidden = false
+    // the card is shared with go, where a good move has other buttons
+    $('coach').classList.remove('passing')
+    button('coach-back').hidden = false
+    button('coach-line').hidden = true
+    button('coach-on').textContent = 'Play on'
+    button('coach-on').classList.remove('primary')
   },
   back() {
     if (!this.now()) return

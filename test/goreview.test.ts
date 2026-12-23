@@ -117,12 +117,17 @@ describe('a review of a whole game', () => {
   it('explains the last move of a game in progress from the positions before and after it', async () => {
     const seen: string[] = []
     const g3 = new Go(settings).parse('G3')!
-    const script = [reading(0.45, -1, g3), reading(0.9, 9)]
+    // before the move, after it, and after the better one, where Black trails by 2
+    const script = [reading(0.45, -1, g3), reading(0.9, 9), reading(0.4, -2)]
     let i = 0
     const m = await explainLast(settings, ['E5', 'C3'], async (g) => (seen.push(g.moves.join(' ')), script[i++]))
-    expect(seen).toEqual(['E5', 'E5 C3'])
+    expect(seen).toEqual(['E5', 'E5 C3', 'E5 G3'])
     expect(m).toMatchObject({ colour: 'w', move: 'C3', label: 'blunder', better: 'G3' })
-    expect(m.lost).toBeCloseTo(8)
+    expect(m.lost).toBeCloseTo(11)
+    // no better than the better move: not a mistake, though the position before it was read as better
+    const even = [reading(0.45, 3, g3), reading(0.6, 1), reading(0.6, 1)]
+    i = 0
+    expect((await explainLast(settings, ['E5', 'C3'], async () => even[i++])).label).toBe('good')
     await expect(explainLast(settings, [], async () => reading(0.5, 0))).rejects.toThrow()
   })
 
