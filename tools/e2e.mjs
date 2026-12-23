@@ -1293,6 +1293,17 @@ await p.click('#chess-ideas >> text=Lesson: The royal fork'); await p.waitForSel
 await p.evaluate(() => localStorage.setItem('staunton.chessIdeas', JSON.stringify({ fork: 3 }))); await fork()
 await p.waitForFunction(() => staunton.asked()?.game === staunton.game(), null, { timeout: 60000 }); await p.waitForTimeout(300); assert.equal(await p.isVisible('#coach'), false, 'the coach asks what the player knows')
 await say('Qd4'); await until(2); await p.click('#resign'); assert.match(await p.textContent('#chess-ideas'), /found\s1\..*no longer asks/)
+// a mate given ends the game, and is noted all the same
+await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }, { start: '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', moves: [], result: null, turn: 'w', games: 1 }))
+await say('Ra8'); await p.waitForSelector('#chess-ideas:not([hidden])'); assert.match(await p.textContent('#chess-ideas'), /Mates to be found: found\s1\./)
+// Stop coaching takes a question off the table too
+await p.evaluate(() => localStorage.removeItem('staunton.chessIdeas')); await fork(); await halted(); await p.click('#coach-off'); assert.equal(await p.isVisible('#coach'), false)
+// a pawn that can be taken in passing: the coach says so, and the game can be gone over
+await p.click('#new'); await p.check('input[name=coach][value=all]'); await p.click('#new-start'); await p.waitForFunction(() => !document.querySelector('#new-game').open && !staunton.game().ply)
+await p.waitForTimeout(1000)
+await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }, { start: '4k3/8/8/8/3p4/8/4P1PP/K7 w - - 0 1', moves: [], result: null, turn: 'w', games: 1 }))
+await say('e4'); await halted(); assert.match(await card(), /can be taken in passing/); await p.click('#coach-on'); await until(2)
+await p.click('#resign'); await p.click('#review'); await p.waitForFunction(() => /accuracy/.test(document.querySelector('#advice').textContent), null, { timeout: 60000 })
 step('chess: after the game, the ideas missed and the lesson that fits; help fades')
 }
 if (plays('goendgames')) {

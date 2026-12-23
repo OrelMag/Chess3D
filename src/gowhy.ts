@@ -247,8 +247,10 @@ export class WhyReader {
   async why(moves: readonly string[]): Promise<GoWhy | null> {
     const move = moves.at(-1)
     // without a line to check them with, no reason is sure
-    if (!move || move === 'pass' || !this.plies()) return null
+    if (!move || !this.plies()) return null
     const earlier = moves.slice(0, -1)
+    // a second pass ends the game: nothing is played on after it
+    if (move === 'pass' && earlier.at(-1) === 'pass') return null
     const go = this.at(earlier)
     const colour = go.turn
     const s = colour === 'b' ? 1 : -1
@@ -271,8 +273,8 @@ export class WhyReader {
         return { ...w, said }
       }
     }
-    // after a pass, playing elsewhere would end the game
-    if (earlier.at(-1) === 'pass') return null
+    // a pass is playing elsewhere itself; after one, playing elsewhere would end the game
+    if (move === 'pass' || earlier.at(-1) === 'pass') return null
     const away = await this.line([...earlier, 'pass'])
     const found = between(go, colour, played, away)
     if (!found) return null

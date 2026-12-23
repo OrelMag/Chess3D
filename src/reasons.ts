@@ -213,6 +213,8 @@ function costOf(m: Move, before: Seen, best: Move[], after: Seen, answer: Move[]
   if (reply && lost && lost.net >= 1) {
     const board = new Chess(m.after)
     if (reply.captured && winsOn(board, reply.to) > 0) {
+      // the pawn just moved, though nothing stands where the other one goes
+      if (reply.isEnPassant()) return `The pawn can be taken in passing: ${reply.san}.`
       const there = theMan(board, reply.to)
       if (reply.to === m.to) return `The ${MAN[m.promotion ?? m.piece]} can be taken there: ${reply.san}.`
       const was = new Chess(m.before)

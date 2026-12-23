@@ -65,6 +65,10 @@ describe('what was wrong with a move', () => {
     const fen = '4k3/pp6/8/8/3n4/8/PP6/3RK3 b - - 0 20'
     expect(fault(fen, 'a7a6', ['d4c6'], ['d1d4', 'e8e7', 'e1e2', 'e7e6']).told).toBe('It leaves the knight on d4 to be taken: Rxd4.')
   })
+  it('a pawn that can be taken in passing, where nothing stands', () => {
+    const fen = '4k3/8/8/8/3p4/8/4P1PP/K7 w - - 0 1'
+    expect(fault(fen, 'e2e4', ['e2e3'], ['d4e3', 'h2h4', 'e3e2', 'g2g4']).told).toBe('The pawn can be taken in passing: dxe3.')
+  })
   it('mate allowed, and mate let go', () => {
     const fen = after('f3', 'e5')
     expect(fault(fen, 'g2g4', ['e2e4'], ['d8h4'], [-50, -99999]).told).toBe('It allows mate at once: Qh4#.')

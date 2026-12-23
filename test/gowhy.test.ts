@@ -48,6 +48,12 @@ describe('why a move of go is good or costly', () => {
     expect(w.line).toHaveLength(12)
   })
 
+  it('weighs a pass as any other move, but not one that ends the game', async () => {
+    const reader = new WhyReader(settings, network().think, () => 12)
+    expect(await reader.why([...start, 'pass'])).toMatchObject({ good: false, label: 'blunder', move: 'pass', better: 'G5', kind: 'area' })
+    expect(await reader.why([...start, 'pass', 'pass'])).toBeNull()
+  })
+
   it('says nothing of a reason that is gone once both lines are played on', async () => {
     const reader = new WhyReader(settings, network(false).think, () => 12)
     expect(await reader.why([...start, 'G5'])).toBeNull()
@@ -65,9 +71,8 @@ describe('why a move of go is good or costly', () => {
     expect(looks.length).toBe(before + 13)
   })
 
-  it('leaves passes alone, and stops when the game is left', async () => {
+  it('stops when the game is left', async () => {
     const reader = new WhyReader(settings, network().think, () => 12)
-    expect(await reader.why([...start, 'pass'])).toBeNull()
     reader.stop()
     await expect(reader.why([...start, 'G5'])).rejects.toThrow()
   })

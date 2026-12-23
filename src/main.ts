@@ -47,7 +47,7 @@ import { describeTime, GO_TIMES } from './goclock'
 import { chessEntry, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
 import { shelf } from './shelf'
 import { accepts, ASK_AGAIN, isCalm, mayOffer, offers, expectation, withClocks } from './draws'
-import { gamesToAdd, LISTS, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, SEEN, STEPS, type Learning } from './backup'
+import { gamesToAdd, LISTS, mergeIdeas, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, SEEN, STEPS, type Learning } from './backup'
 import { answered as afterAnswer, chessLesson, dueLessons, goLesson, lessonsOf, trimmed, type Progress } from './lessons'
 import { drawLibrary } from './ui/library'
 import { drawProgress } from './ui/progress'
@@ -2975,6 +2975,7 @@ function perform(uci: string, animate = true) {
   }
   const mover = game.turn
   const move = game.play(uci)
+  if (mover === game.settings.player) chessCoach.mated(game)
   // a draw offered stands until the side it was offered to plays on
   if ((mover === game.settings.player) === (drawOffered === 'theirs')) drawOffered = null
   if (game.settings.online) {
@@ -3184,6 +3185,14 @@ const chessCoach = {
     if (a && !a.silent && found && how !== 'shown')
       this.passed = { game: g, key: playedKey(g.ply), label: named.label, san: m.san, said: (m.lan === top.uci && goodOf(m, movesOf(m.before, top.pv), top.score, earlier.at(-1))) || 'That is a good answer.' }
   },
+  /** Notes a mate the player has just given: the game is over with it, so no look at the move follows. */
+  mated(g: Game) {
+    if (g.result?.reason !== 'checkmate' || prefs.coach !== 'why' || !this.here(g)) return
+    const before = playedKey(g.ply - 1)
+    const a = this.asked?.game === g && this.asked.key === before ? this.asked : null
+    const how = this.shown(before, g.ply - 1) ? 'shown' : a?.hinted ? 'hint' : a && !a.silent ? 'asked' : 'alone'
+    note((g.learnt ??= { seen: [] }), { before, idea: 'mate', how, hard: !!a })
+  },
   /** Looks at the player's last move before the computer answers it; true when it was bad enough to stop at. */
   async holds(g: Game, signal: AbortSignal): Promise<boolean> {
     const key = playedKey(g.ply)
@@ -3209,7 +3218,7 @@ const chessCoach = {
   /** the word on an answer, until the player's next move */
   passing() {
     const p = this.passed
-    return p && !go && p.game === game && !game.result && viewed === null && (p.key === playedKey(game.ply) || p.key === playedKey(game.ply - 1)) ? p : null
+    return p && !go && prefs.coach === 'why' && p.game === game && !game.result && viewed === null && (p.key === playedKey(game.ply) || p.key === playedKey(game.ply - 1)) ? p : null
   },
   draw() {
     this.looks()
@@ -3272,7 +3281,8 @@ const chessCoach = {
   },
   on() {
     const h = this.now()
-    if (!h) return
+    // Stop coaching comes this way too, while there is only a question or a word in passing
+    if (!h) return this.draw()
     this.stood.set(game, (this.stood.get(game) ?? new Set()).add(h.key))
     this.draw()
     void reply()
@@ -5960,7 +5970,7 @@ button('library-backup').onclick = async () => {
   } catch {
     return void ($('library-note').textContent = 'The library could not be read, so there is no backup.')
   }
-  const text = packBackup({ games: library, lessons: lessonProgress(), openings: read<Trained>('staunton.openings') ?? {}, endgames: read<Trained>('staunton.endgames') ?? {}, learning: learning() })
+  const text = packBackup({ games: library, lessons: lessonProgress(), openings: read<Trained>('staunton.openings') ?? {}, endgames: read<Trained>('staunton.endgames') ?? {}, ideas: { chess: chessMastery(), go: mastery() }, learning: learning() })
   const now = new Date()
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
   saveFile(`grand-strategy-backup-${day}.json`, text, 'application/json')
@@ -5988,6 +5998,8 @@ $<HTMLInputElement>('library-file').onchange = async (e) => {
     write('staunton.lessons', mergeLessons(lessonProgress(), b.lessons))
     write('staunton.openings', mergeTrained(read<Trained>('staunton.openings') ?? {}, b.openings))
     write('staunton.endgames', mergeTrained(read<Trained>('staunton.endgames') ?? {}, b.endgames))
+    write('staunton.chessIdeas', mergeIdeas(chessMastery(), b.ideas.chess))
+    write('staunton.goIdeas', mergeIdeas(mastery(), b.ideas.go))
     Object.assign(prefs, mergeLearning(learning(), b.learning))
     savePrefs()
     library = await shelf.all()

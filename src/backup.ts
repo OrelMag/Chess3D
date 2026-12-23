@@ -5,6 +5,7 @@
 import { Game, type SavedGame } from './game'
 import { Go, type SavedGo } from './go'
 import type { GoReview } from './goreview'
+import type { Mastery } from './ideas'
 import type { Progress } from './lessons'
 import type { Entry } from './library'
 import type { Review } from './review'
@@ -25,6 +26,8 @@ export interface Backup {
   lessons: Progress
   openings: Trained
   endgames: Trained
+  /** how often in a row the coach saw each idea found, which says when it stops asking */
+  ideas: Record<'chess' | 'go', Mastery<string>>
   learning: Learning
 }
 export interface ReadBackup extends Backup {
@@ -34,7 +37,7 @@ export interface ReadBackup extends Backup {
 
 export function packBackup(b: Backup, when = Date.now()): string {
   const learning = Object.fromEntries([...LISTS, ...STEPS].map((k) => [k, b.learning[k]]))
-  return JSON.stringify({ app: APP, version: VERSION, when, games: b.games, lessons: b.lessons, openings: b.openings, endgames: b.endgames, learning })
+  return JSON.stringify({ app: APP, version: VERSION, when, games: b.games, lessons: b.lessons, openings: b.openings, endgames: b.endgames, ideas: b.ideas, learning })
 }
 
 // ---- reading one -----------------------------------------------------------------
@@ -106,11 +109,13 @@ export function readBackup(text: string): ReadBackup {
   if (!isCount(all.version) || all.version > VERSION) throw new Error('This backup was made by a newer version of the site. Reload the page and try again.')
   const games = all.games.map(entryOf).filter((e) => e !== null)
   const l = isObject(all.learning) ? all.learning : {}
+  // none in a backup made before they were kept
+  const ideas = isObject(all.ideas) ? all.ideas : {}
   const learning = Object.fromEntries([
     ...LISTS.map((k) => [k, Array.isArray(l[k]) ? l[k].filter(isText) : []]),
     ...STEPS.map((k) => [k, isCount(l[k]) ? l[k] : 0]),
   ]) as Learning
-  return { games, unread: all.games.length - games.length, lessons: sift(all.lessons, isKnown), openings: sift(all.openings, isTrained), endgames: sift(all.endgames, isTrained), learning }
+  return { games, unread: all.games.length - games.length, lessons: sift(all.lessons, isKnown), openings: sift(all.openings, isTrained), endgames: sift(all.endgames, isTrained), ideas: { chess: sift(ideas.chess, isCount), go: sift(ideas.go, isCount) }, learning }
 }
 
 // ---- putting it back ---------------------------------------------------------------
@@ -150,6 +155,8 @@ export const mergeTrained = (here: Trained, file: Trained): Trained => ({
 })
 /** What is known here of a lesson stands: on the device the backup was made on, it is the newer. */
 export const mergeLessons = (here: Progress, file: Progress): Progress => ({ ...file, ...here })
+/** As with lessons, what is known here of an idea stands: a miss since the backup has set it back. */
+export const mergeIdeas = (here: Mastery<string>, file: Mastery<string>): Mastery<string> => ({ ...file, ...here })
 export function mergeLearning(here: Learning, file: Learning): Learning {
   const both = (k: (typeof LISTS)[number]) => [...new Set([...file[k], ...here[k]])]
   return {

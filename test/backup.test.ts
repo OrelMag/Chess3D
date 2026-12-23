@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gamesToAdd, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, type Backup, type Learning } from '../src/backup'
+import { gamesToAdd, mergeIdeas, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, type Backup, type Learning } from '../src/backup'
 import { Game, type Settings } from '../src/game'
 import { Go } from '../src/go'
 import { chessEntry, goEntry, type ChessEntry } from '../src/library'
@@ -19,7 +19,7 @@ const go = (moves: string, entry = 'g') => {
 const MATE = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7'
 const OPEN = 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6'
 const learning: Learning = { seen: ['p1'], learnt: ['first/x'], goSolved: ['easy-1'], chessCourse: 3, tacticsCourse: 0, strategyCourse: 0, goCourse: 1, goTacticsCourse: 0, goStrategyCourse: 0 }
-const backup = (games: Backup['games']): Backup => ({ games, lessons: { 'a/6': { runs: 1, due: 5 }, 'a/8': { runs: 5, due: null } }, openings: { italian: { times: 2, clean: 1 } }, endgames: {}, learning })
+const backup = (games: Backup['games']): Backup => ({ games, lessons: { 'a/6': { runs: 1, due: 5 }, 'a/8': { runs: 5, due: null } }, openings: { italian: { times: 2, clean: 1 } }, endgames: {}, ideas: { chess: { fork: 3 }, go: { answer: 0 } }, learning })
 const reviewed = (e: ChessEntry): ChessEntry => ({
   ...e,
   review: { scores: Array(e.moves + 1).fill(0), labels: Array(e.moves).fill('best'), faults: [{ ply: 6, by: 'b', san: 'Nf6', uci: 'g8f6', fen: '', verdict: 'blunder', better: { uci: 'g7g6', san: 'g6' } }] },
@@ -36,6 +36,12 @@ describe('a backup', () => {
     const b = backup([reviewed(chess(MATE)), timed, go('E5 C3 G7 C7 pass pass'), go('E5 C3 G7', 'h')])
     const back = readBackup(packBackup(b))
     expect(back).toEqual({ ...JSON.parse(JSON.stringify(b)), unread: 0 })
+  })
+  it('holds what the coach has seen found; what is known here stands, and older backups have none', () => {
+    const e = chess(MATE)
+    expect(changed(e, (all) => ((all.ideas.chess.pin = 'often'), (all.ideas.go = 7))).ideas).toEqual({ chess: { fork: 3 }, go: {} })
+    expect(changed(e, (all) => delete all.ideas).ideas).toEqual({ chess: {}, go: {} })
+    expect(mergeIdeas({ fork: 0 }, { fork: 3, pin: 2 })).toEqual({ fork: 0, pin: 2 })
   })
   it('refuses what is not one, with a reason', () => {
     for (const text of ['', '[]', '{}', '1. e4 e5', '{"app":"grand-strategy"}']) expect(() => readBackup(text), text).toThrow(/not a backup/)
