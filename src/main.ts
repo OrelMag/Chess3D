@@ -1159,7 +1159,8 @@ function showCoach(g: Go) {
     $(c ? 'coach-asked' : 'coach-said').textContent = `${asked.q.text}${asked.hinted ? ` ${asked.q.hint}` : ''}`
   }
   if (!c) return
-  if (asked) return tellCoach(c)
+  // what to ask oneself each turn is left out beside a question: on a phone the card covers the board's near lines
+  if (asked) return tellCoach({ ...c, said: c.said.replace(/ Ask each turn:.*$/, '') })
   const good = !!c.why?.good
   $('coach').classList.toggle('passing', !!c.passing)
   button('coach-back').hidden = good
