@@ -1169,8 +1169,9 @@ async function readDeep(g: Go, r: Reading, until: number, still: () => boolean, 
   // what it read of this position while thinking of its last move, and on the player's time, is read further; a look
   // still under way for that is the last, and is waited for, since both would grow the same tree
   await goReadingOn
-  const tree = (goTree?.g === g && goTree.rank === rank && follow(goTree.tree, g)) || plant(g, r)
-  goTree = { g, rank, tree }
+  const kept = treeOf(g, rank)
+  const tree = (kept && follow(kept, g)) || plant(g, r)
+  keepTree(g, rank, tree)
   const player = askedOf(rank)
   const before = readSoFar(tree) - 1
   let said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}…`
@@ -1184,8 +1185,16 @@ async function readDeep(g: Go, r: Reading, until: number, still: () => boolean, 
   if ($('advice').textContent === said) say(null)
   return move
 }
-/** what the professional has read of the game on the table so far, to go on from at its next move */
-let goTree: { g: Go; rank: string; tree: Tree } | null = null
+/**
+ * What each of those that read deep has read of the game on the table so far, to go on from at its next move: the
+ * professional and KataGo may play each other, and each sees the game with its own network.
+ */
+let goTrees: { g: Go; of: Map<string, Tree> } | null = null
+const treeOf = (g: Go, rank: string) => (goTrees?.g === g ? goTrees.of.get(rank) : undefined)
+function keepTree(g: Go, rank: string, tree: Tree) {
+  if (goTrees?.g !== g) goTrees = { g, of: new Map() }
+  goTrees.of.set(rank, tree)
+}
 /** settled when the professional is not reading on the player's time */
 let goReadingOn: Promise<void> = Promise.resolve()
 /**
@@ -1198,18 +1207,18 @@ function readOn(g: Go) {
   const seconds = think && isThinking(think) ? THINKING[think].seconds : 0
   if (!prefs.effort || !seconds || problem || g.result || g.counting || goPlayer.state !== 'ready' || !goPlayer.gpu || appleMobile()) return
   const rank = Object.values(computer ?? {}).find(readsDeep)
-  if (!rank || goTree?.g !== g) return
+  if (!rank || !treeOf(g, rank)) return
   const at = movesKey(g)
   const until = performance.now() + seconds * 3000
   const still = () => go === g && movesKey(g) === at && !g.result && !g.counting && !document.hidden && prefs.effort && goPlayer.gpu && performance.now() < until
   const think1 = (position: Go) => thinkAs(position, rank)
   goReadingOn = goReadingOn.then(async () => {
     try {
-      const was = goTree?.g === g && goTree.rank === rank ? goTree.tree : null
+      const was = treeOf(g, rank)
       if (!was || !still()) return
       const tree = follow(was, g) ?? plant(g, await think1(g))
       if (!still()) return
-      goTree = { g, rank, tree }
+      keepTree(g, rank, tree)
       // the move it finds is the player's to make: only the tree is wanted
       await search(g, null, think1, still, Math.random, tree)
     } catch {
@@ -6109,7 +6118,7 @@ async function open() {
   if (!go) await showPlan()
   lookFrom(false, false)
   sync()
-  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, katago, goReview, asked: () => (go ? goAsked : chessCoach.asked), goTree: () => goTree && readSoFar(goTree.tree) } })
+  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, katago, goReview, asked: () => (go ? goAsked : chessCoach.asked), goTree: (rank?: string) => goTrees && readSoFar((rank ? goTrees.of.get(rank) : [...goTrees.of.values()].at(-1))!) } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
   if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   // the test's link opened in a tab that already shows the site only changes the address's end, and the test needs a fresh page
