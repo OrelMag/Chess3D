@@ -130,6 +130,10 @@ body {
   translate: 0 -50%;
   width: 236px;
   max-height: calc(100% - 32px);
+  /* with More open it can be taller than a laptop's screen, and New game stands last */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
   display: flex;
   flex-direction: column;
   gap: 10px;
