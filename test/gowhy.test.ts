@@ -72,6 +72,24 @@ describe('why a move of go is good or costly', () => {
     await expect(reader.why([...start, 'G5'])).rejects.toThrow()
   })
 
+  it('gives no reason where a device turns out too slow to check it', async () => {
+    const { looks, think } = network()
+    const reader = new WhyReader(settings, think, () => 0)
+    await reader.prepare(start)
+    expect(await reader.why([...start, 'B2'])).toBeNull()
+    expect(looks).toEqual([])
+  })
+
+  it('says what can be seen on the board where only the cost is sure', async () => {
+    const { think } = network()
+    // the points change hands by too little to speak of
+    const faint = async (go: Go) => ({ ...(await think(go)), ownership: new Float32Array(81) })
+    const w = (await new WhyReader(settings, faint, () => 12).why([...start, 'A1']))!
+    expect(w).toMatchObject({ good: false, kind: null, points: [] })
+    expect(w.said).toMatch(/^This cost about 6 points.*edge gains next to nothing/)
+    expect(w.said).not.toContain('G5')
+  })
+
   it('numbers a line only where each number has a point of its own', () => {
     const w = { line: ['A1', 'B1', 'A1', 'C1'], begins: 'b' as const }
     expect(numbered(empty, w as never)).toEqual([{ text: '1', p: empty.parse('A1'), as: 'b' }, { text: '2', p: empty.parse('B1'), as: 'w' }])
@@ -79,7 +97,7 @@ describe('why a move of go is good or costly', () => {
 
   it('plays shorter lines on a slow device, and none on one too slow', () => {
     expect(pliesFor(35)).toBe(20)
-    expect(pliesFor(330)).toBe(15)
-    expect(pliesFor(2000)).toBe(0)
+    expect(pliesFor(130)).toBe(15)
+    expect(pliesFor(500)).toBe(0)
   })
 })

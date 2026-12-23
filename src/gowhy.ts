@@ -6,15 +6,16 @@
  */
 import { Go, otherStone, type GoSettings, type Stone } from './go'
 import type { Reading } from './engine/kata'
-import { judgeGo, NAME, type GoLabel } from './goreview'
+import { explain, explainLast, judgeGo, NAME, type GoLabel } from './goreview'
 
 /** How far a line is played on. Twenty moves was what the reasons were checked with; under a dozen settles little. */
 export const PLIES = { most: 20, least: 12 }
-/** How long the player may be kept waiting for a line, in milliseconds. */
-const PATIENCE = 5000
+/** How long a player who moves at once may be kept waiting, in milliseconds: for three lines, none of them ready. */
+const PATIENCE = 6000
+const LINES = 3
 /** How many moves a line may have where a look takes `ms`, or 0 where that is too few to say anything. */
 export const pliesFor = (ms: number) => {
-  const n = Math.min(PLIES.most, Math.floor(PATIENCE / Math.max(1, ms)))
+  const n = Math.min(PLIES.most, Math.floor(PATIENCE / LINES / Math.max(1, ms)))
   return n < PLIES.least ? 0 : n
 }
 
@@ -176,6 +177,7 @@ export class WhyReader {
 
   /** Works out ahead, while the player thinks, what the next move will be measured against. */
   async prepare(moves: readonly string[]): Promise<void> {
+    if (!this.plies()) return
     const best = await this.best(this.at(moves))
     if (best === 'pass') return
     await this.line([...moves, best])
@@ -185,7 +187,8 @@ export class WhyReader {
   /** What there is to say of the last of `moves`: its cost, and the reason where one holds. Null where nothing is sure. */
   async why(moves: readonly string[]): Promise<GoWhy | null> {
     const move = moves.at(-1)
-    if (!move || move === 'pass') return null
+    // without a line to check them with, no reason is sure
+    if (!move || move === 'pass' || !this.plies()) return null
     const earlier = moves.slice(0, -1)
     const go = this.at(earlier)
     const colour = go.turn
@@ -203,7 +206,10 @@ export class WhyReader {
         if (label === 'inaccuracy' || s * (rival.last.lead - played.last.lead) < 1) return null
         const found = between(go, colour, rival, played) ?? { kind: null, points: [] }
         const w = { ...found, colour, move, label, good: false, owner: otherStone(colour), line: played.moves, begins: otherStone(colour), better: best }
-        return { ...w, said: tell(go, w, cost) }
+        let said = tell(go, w, cost)
+        // no part of the board to speak of: what can be seen on it, such as stones in atari, but not what a glance expects
+        if (!w.kind) await explainLast(this.settings, moves, this.think, (f) => (said = explain({ ...f, label, lost: cost.lost, before: cost.before, after: cost.after, swing: null }, false)))
+        return { ...w, said }
       }
     }
     // after a pass, playing elsewhere would end the game
