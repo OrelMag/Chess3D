@@ -1,7 +1,7 @@
 /** Goes over a finished game, names every move and finds the ones that gave something away. No DOM, no pixels. */
 import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'chess.js'
 import { winChance } from './engine/opponent.ts'
-import type { Line, SearchOptions } from './engine/stockfish'
+import { pastOf, type Line, type Past, type SearchOptions } from './engine/stockfish.ts'
 import type { Result } from './game'
 import { whyFault, type Why } from './reasons.ts'
 
@@ -99,10 +99,10 @@ interface Looked {
   line: string[]
 }
 /** Searches one position as the review does, or takes the known end of the game; null when called off. */
-async function look(fen: string, known: number | null, search: Search, signal: AbortSignal): Promise<Looked | null> {
+async function look(fen: string, known: number | null, search: Search, signal: AbortSignal, past?: Past): Promise<Looked | null> {
   if (known !== null) return { score: known, best: null, second: null, line: [] }
   // a fixed depth from a clean slate: the same game always gets the same names
-  const [line, next] = await search(fen, { depth: DEPTH, movetime: CEILING, lines: 2, fresh: true, signal })
+  const [line, next] = await search(fen, { depth: DEPTH, movetime: CEILING, lines: 2, fresh: true, signal, past })
   if (signal.aborted) return null
   if (!line) throw new Error('the engine gave no answer')
   return { score: fen.split(' ')[1] === 'w' ? line.score : -line.score, best: line.uci, second: next ? next.score : null, line: line.pv }
@@ -116,7 +116,10 @@ function faultOf(m: Move, ply: number, verdict: Label, before: Looked, after: Lo
   return { ply, by: m.color, san: m.san, uci: m.lan, fen: m.before, verdict, better: { uci, san: better.san }, why: whyFault(m, { line: before.line, score: before.score * sign }, { line: after.line, score: after.score * sign }, last) }
 }
 
-/** Null when it was called off.  `inBook` says whether a position is a known opening. */
+/**
+ * Null when it was called off.  `inBook` says whether a position is a known opening.  `hands` is how many positions
+ * `search` may be given at once.
+ */
 export async function reviewGame(
   moves: readonly Move[],
   result: Result | null,
@@ -124,15 +127,31 @@ export async function reviewGame(
   progress: (share: number) => void,
   signal: AbortSignal,
   inBook: (fen: string) => boolean = () => false,
+  hands = 1,
 ): Promise<Review | null> {
   const seen: Looked[] = []
   const fens = moves.length ? [moves[0].before, ...moves.map((m) => m.after)] : []
-  for (const [i, fen] of fens.entries()) {
-    const found = await look(fen, i === moves.length ? ended(result) : null, search, signal)
-    if (!found) return null
-    seen.push(found)
-    progress((i + 1) / fens.length)
+  let next = 0
+  let done = 0
+  let off = false
+  const work = async () => {
+    while (!off && next < fens.length) {
+      const i = next++
+      try {
+        const found = await look(fens[i], i === moves.length ? ended(result) : null, search, signal, pastOf(moves.slice(0, i)))
+        if (!found) off = true
+        if (off) return
+        seen[i] = found!
+      } catch (e) {
+        // the others stop too
+        off = true
+        throw e
+      }
+      progress(++done / fens.length)
+    }
   }
+  await Promise.all(Array.from({ length: hands }, work))
+  if (off) return null
   const scores = seen.map((f) => f.score)
   const labels = name(moves, scores, seen.map((f) => f.best), seen.map((f) => f.second), inBook)
   const faults = moves.flatMap((m, i) => faultOf(m, i + 1, labels[i], seen[i], seen[i + 1], moves[i - 1]) ?? [])
@@ -167,7 +186,7 @@ export async function nameMove(
   const fens = [around[0].before, ...around.map((m) => m.after)]
   const found: Looked[] = []
   for (const [k, fen] of fens.entries()) {
-    const f = await look(fen, from + k === moves.length ? ended(result) : null, search, signal)
+    const f = await look(fen, from + k === moves.length ? ended(result) : null, search, signal, pastOf(moves.slice(0, from + k)))
     if (!f) return null
     found.push(f)
   }

@@ -4,9 +4,10 @@
  */
 import { calculation, winChance, type Minds } from './engine/opponent'
 import { ENGINE_LEVEL } from './engine/levels'
+import type { Past } from './engine/stockfish'
 
 /** What `side` may hope for in a position, whoever is to move. */
-export async function expectation(minds: Minds, fen: string, side: 'w' | 'b', elo: number, otherElo: number, signal?: AbortSignal): Promise<number> {
+export async function expectation(minds: Minds, fen: string, side: 'w' | 'b', elo: number, otherElo: number, signal?: AbortSignal, past?: Past): Promise<number> {
   const toMove = fen.split(' ')[1] === side
   const mine = (hope: number) => (toMove ? hope : 1 - hope)
   const seen = elo < ENGINE_LEVEL ? await minds.predict(fen, ...((toMove ? [elo, otherElo] : [otherElo, elo]) as [number, number])).catch(() => null) : null
@@ -14,7 +15,7 @@ export async function expectation(minds: Minds, fen: string, side: 'w' | 'b', el
   // strong players also calculate, as they do for a move
   const weight = felt === null ? 1 : calculation(elo)
   if (!weight) return felt!
-  const lines = await minds.search(fen, { depth: 14, movetime: 1500, signal }).catch(() => [])
+  const lines = await minds.search(fen, { depth: 14, movetime: 1500, signal, past }).catch(() => [])
   if (!lines.length) {
     if (felt === null) throw new Error('nothing judged the position')
     return felt

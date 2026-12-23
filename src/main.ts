@@ -1,7 +1,7 @@
 import { Maia } from './engine/maia'
 import { describeLevel, ELO_STEP, ENGINE_LEVEL, MAX_HUMAN_ELO, MIN_ELO } from './engine/levels'
 import { choose, thinkingTime, type Minds } from './engine/opponent'
-import { browserStockfish, isMate, mateIn, type Line } from './engine/stockfish'
+import { browserStockfish, isMate, mateIn, pastOf, Reviewers, Strongest, type Line, type SearchOptions } from './engine/stockfish'
 import { Chess, type Move, type Square } from 'chess.js'
 import { Game, ONLINE_GRACE, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
@@ -30,7 +30,7 @@ import { isPawnLevel, pawnMove, PAWNS_START } from './pawns'
 import { accuracy, chance, COACH_LOOK, COACHING as CHESS_COACHING, isFault, judge, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review, type Verdict } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
-import { copyGame, isThinking, lookAhead, search, THINKING } from './gosearch'
+import { copyGame, follow, isThinking, lookAhead, plant, readSoFar, search, THINKING, type Tree } from './gosearch'
 import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endgame, type EndgameStage, type Goal } from './endgames'
 import { progressOf } from './progress'
 import { coachLast, COACHING, explainLast, isCoaching, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
@@ -239,7 +239,9 @@ const boardLook = (): BoardLook => ({
 const maia = new Maia()
 const rivalFish = browserStockfish()
 const adviser = browserStockfish()
-const minds: Minds = { predict: (f, e, o) => maia.predict(f, e, o), search: (f, o) => rivalFish.search(f, o) }
+/** the engine of the Max level: the rival on several cores, where the browser allows it */
+const strongest = new Strongest((f, o) => rivalFish.search(f, o))
+const minds: Minds = { predict: (f, e, o) => maia.predict(f, e, o), search: (f, o) => (o.strongest ? strongest : rivalFish).search(f, o) }
 
 interface Kept extends SavedGame {
   review?: Review | null
@@ -748,7 +750,10 @@ const computerName = (rank: string) => `Computer, ${rankName(rank)}`
 async function goReply() {
   const g = go
   if (g?.settings.problem) return void goProblemTurn(g)
-  if (g && !computerToPlay(g)) coachLooks(g)
+  if (g && !computerToPlay(g)) {
+    coachLooks(g)
+    void readOn(g)
+  }
   if (!g || !computerToPlay(g) || (goPaused && watching(g))) return
   const colour = g.turn
   const rank = rankFor(g, colour)!
@@ -942,15 +947,54 @@ async function readAhead(g: Go, r: Reading, until: number, still: () => boolean)
  * move gets a hundred or more of them; on the processor ten times fewer. The note says where it reads and how far.
  */
 async function readDeep(g: Go, r: Reading, until: number, still: () => boolean): Promise<number | 'pass'> {
+  // what it read of this position while thinking of its last move, and on the player's time, is read further; a look
+  // still under way for that is the last, and is waited for, since both would grow the same tree
+  await goReadingOn
+  const tree = (goTree?.g === g && follow(goTree.tree, g)) || plant(g, r)
+  goTree = { g, tree }
+  const before = readSoFar(tree) - 1
   let said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}…`
   say(said)
-  const { move } = await search(g, r, (position) => goPlayer.think(position, PRO), (looks) => {
+  const { move } = await search(g, r, (position) => goPlayer.think(position, PRO), (fresh) => {
+    const looks = before + fresh
     if (still() && (looks % 10 === 0 || !goPlayer.gpu)) say((said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}: ${looks} position${looks === 1 ? '' : 's'}…`))
     // the last look is begun only if it should end in time, at this device's speed
     return still() && performance.now() < until - goPlayer.lookAt(g.size) * 1.2
-  })
+  }, Math.random, tree)
   if ($('advice').textContent === said) say(null)
   return move
+}
+/** what the professional has read of the game on the table so far, to go on from at its next move */
+let goTree: { g: Go; tree: Tree } | null = null
+/** settled when the professional is not reading on the player's time */
+let goReadingOn: Promise<void> = Promise.resolve()
+/**
+ * The professional goes on reading while the player thinks, for up to three times as long as it may take over a move.
+ * Only on a computer's graphics card: on the processor it would find little and slow the page, and on an iPhone or
+ * iPad every look brings the page nearer its end.
+ */
+function readOn(g: Go) {
+  const { think, computer, problem } = g.settings
+  const seconds = think && isThinking(think) ? THINKING[think].seconds : 0
+  if (!seconds || problem || g.result || g.counting || goPlayer.state !== 'ready' || !goPlayer.gpu || appleMobile()) return
+  if (Object.values(computer ?? {}).indexOf(PRO) < 0 || goTree?.g !== g) return
+  const at = movesKey(g)
+  const until = performance.now() + seconds * 3000
+  const still = () => go === g && movesKey(g) === at && !g.result && !g.counting && !document.hidden && goPlayer.gpu && performance.now() < until
+  const think1 = (position: Go) => goPlayer.think(position, PRO)
+  goReadingOn = goReadingOn.then(async () => {
+    try {
+      const was = goTree?.g === g ? goTree.tree : null
+      if (!was || !still()) return
+      const tree = follow(was, g) ?? plant(g, await think1(g))
+      if (!still()) return
+      goTree = { g, tree }
+      // the move it finds is the player's to make: only the tree is wanted
+      await search(g, null, think1, still, Math.random, tree)
+    } catch {
+      // the next move is read afresh; the tree may hold a line that broke off, but nothing wrong
+    }
+  })
 }
 /** When play stops in a game with the computer, it marks the stones it thinks dead, for the player to look over. */
 async function markDead(g: Go) {
@@ -1943,6 +1987,11 @@ async function puzzleTurn() {
   table.arrange(game.chess, !game.ply, true, wrong.to)
   sync()
 }
+/** How the positions before and after a move came about, when it is one of the game's; nothing for any other. */
+const pastsAround = (m: Move) => {
+  const i = game.history.lastIndexOf(m)
+  return i < 0 ? [] : [pastOf(game.history.slice(0, i)), pastOf(game.history.slice(0, i + 1))]
+}
 /** Whether a move gives away no more than the review lets pass without a word. */
 const asGood = async (m: Move, signal: AbortSignal) => (await faultOf(m, signal)) === null
 /** What the review would call a move, when it is worse than one lets pass. */
@@ -1950,8 +1999,10 @@ async function faultOf(m: Move, signal: AbortSignal): Promise<Verdict | null> {
   const after = new Chess(m.after)
   if (after.isCheckmate()) return null
   const how = { depth: 15, movetime: 3000, fresh: true, signal }
-  const [before] = await adviser.search(m.before, how)
-  const [reply] = after.isGameOver() ? [{ score: 0 }] : await adviser.search(m.after, how)
+  // the player's last move, so the game tells how both positions came about
+  const [was, is] = pastsAround(m)
+  const [before] = await adviser.search(m.before, { ...how, past: was })
+  const [reply] = after.isGameOver() ? [{ score: 0 }] : await adviser.search(m.after, { ...how, past: is })
   if (!before || !reply) throw new Error('no answer from the engine')
   return judge(before.score, -reply.score)
 }
@@ -2047,7 +2098,7 @@ async function trainingTurn() {
     }
     const asked = performance.now()
     const book = line[game.ply]
-    const uci = book ?? (await choose(minds, game.chess.fen(), game.settings.elo, game.settings.playerElo, Math.random, signal)).uci
+    const uci = book ?? (await choose(minds, game.chess.fen(), game.settings.elo, game.settings.playerElo, Math.random, signal, pastOf(game.history))).uci
     await sleep(Math.max(0, (game.ply ? 500 : 900) - (performance.now() - asked)), signal)
     if (signal.aborted || game !== mine) return
     // what was said of the player's move is still to be read
@@ -2086,7 +2137,7 @@ async function trainingMove(): Promise<string | null> {
   const own = lineOf(openingBy(game.settings.training!.id))[ply]
   if (own) return own
   say('Looking for a good move…')
-  const [best] = await adviser.search(game.chess.fen(), { depth: 15, movetime: 3000 })
+  const [best] = await adviser.search(game.chess.fen(), { depth: 15, movetime: 3000, past: pastOf(game.history) })
   return best && game === mine && game.ply === ply ? best.uci : null
 }
 /** Points at the piece to move, or makes the move for whoever asks. */
@@ -2128,8 +2179,9 @@ const LET_SLIP = { mate: 'lets the win slip', promote: 'lets the win slip', draw
 async function keepsGoal(m: Move, goal: Goal, signal: AbortSignal): Promise<boolean> {
   if (game.result) return reached(endgameBy(game.settings.endgame!.id), game.result.winner)
   const how = { depth: 20, movetime: 1200, fresh: true, signal }
-  const [before] = await adviser.search(m.before, how)
-  const [reply] = await adviser.search(m.after, how)
+  const [was, is] = pastsAround(m)
+  const [before] = await adviser.search(m.before, { ...how, past: was })
+  const [reply] = await adviser.search(m.after, { ...how, past: is })
   if (!before || !reply) throw new Error('no answer from the engine')
   return !slipped(goal, before.score, -reply.score)
 }
@@ -2168,7 +2220,7 @@ async function endgameTurn() {
       return void endgameTurn()
     }
     const asked = performance.now()
-    const [best] = await rivalFish.search(game.chess.fen(), { movetime: 600, signal })
+    const [best] = await strongest.search(game.chess.fen(), { movetime: 600, signal, past: pastOf(game.history) })
     if (!best) throw new Error('no answer from the engine')
     await sleep(Math.max(0, 700 - (performance.now() - asked)), signal)
     if (signal.aborted || game !== mine) return
@@ -2424,15 +2476,17 @@ async function startReview() {
   // a loaded game names its players' ratings, so Maia can say who else plays the mistakes
   if (game.settings.local && (game.ratingOf('w') || game.ratingOf('b'))) void maia.load().catch(() => undefined)
   const control = (reviewing = new AbortController())
+  const reviewers = new Reviewers((fen, o) => adviser.search(fen, o))
   showReview()
   try {
     const done = await reviewGame(
       mine.history,
       mine.result,
-      (fen, o) => adviser.search(fen, o),
+      reviewers.search,
       (share) => !control.signal.aborted && (button('review').textContent = `Reviewing… ${Math.round(share * 100)}%`),
       control.signal,
       book ? (fen) => book!.has(positionKey(fen)) : undefined,
+      reviewers.size,
     )
     if (control.signal.aborted || !done) return
     review = done
@@ -2442,6 +2496,7 @@ async function startReview() {
     say('The game could not be reviewed. Check the connection, then try again.')
     return
   } finally {
+    reviewers.close()
     if (reviewing === control) reviewing = null
     showReview()
   }
@@ -2722,7 +2777,7 @@ const againstComputer = ({ settings: s }: Game) => !s.local && !s.online && !s.w
 /** half-moves since the game's first, also where it was set up from a later position */
 const gamePly = (g: Game) => 2 * (g.chess.moveNumber() - 1) + (g.turn === 'b' ? 1 : 0)
 async function drawHope(g: Game, side: Color, signal: AbortSignal) {
-  const hope = await expectation(minds, g.chess.fen(), side, g.eloOf(side), Math.min(g.eloOf(other(side)), MAX_HUMAN_ELO), signal)
+  const hope = await expectation(minds, g.chess.fen(), side, g.eloOf(side), Math.min(g.eloOf(other(side)), MAX_HUMAN_ELO), signal, pastOf(g.history))
   return withClocks(hope, g.clock && { mine: g.clock[side] / 1000, theirs: g.clock[other(side)] / 1000 })
 }
 function agreeDraw() {
@@ -2767,11 +2822,13 @@ async function offerDraw() {
 // ---- the coach at chess --------------------------------------------------------------
 /** The coach's last looks, so that the position before a move has been seen when the move is made. */
 const chessLooks = new Map<string, Promise<Line[]>>()
-const chessLook = (fen: string): Promise<Line[]> => {
-  let l = chessLooks.get(fen)
+const chessLook = (fen: string, { past }: Pick<SearchOptions, 'past'>): Promise<Line[]> => {
+  // a position that comes back is worth something else the second time
+  const key = [fen, past?.from, ...(past?.moves ?? [])].join(' ')
+  let l = chessLooks.get(key)
   if (!l) {
-    chessLooks.set(fen, (l = adviser.search(fen, COACH_LOOK)))
-    l.catch(() => chessLooks.delete(fen))
+    chessLooks.set(key, (l = adviser.search(fen, { ...COACH_LOOK, past })))
+    l.catch(() => chessLooks.delete(key))
     if (chessLooks.size > 6) chessLooks.delete(chessLooks.keys().next().value!)
   }
   return l
@@ -2783,7 +2840,7 @@ const chessCoach = {
   here: (g: Game) => isCoaching(prefs.coach) && prefs.coach !== 'off' && againstComputer(g) && !g.clock,
   /** While the player thinks, the coach looks at the position already. */
   looks() {
-    if (started && this.here(game) && game.playersTurn) void chessLook(game.chess.fen()).catch(() => undefined)
+    if (started && this.here(game) && game.playersTurn) void chessLook(game.chess.fen(), { past: pastOf(game.history) }).catch(() => undefined)
   },
   /** Looks at the player's last move before the computer answers it; true when it was bad enough to stop at. */
   async holds(g: Game, signal: AbortSignal): Promise<boolean> {
@@ -2867,6 +2924,9 @@ async function reply() {
   if (game.settings.pawns) return pawnsReply()
   // a friend plays the other side, from their own page
   if (game.settings.online) return
+  const s = game.settings
+  // started ahead of its first move
+  if (started && !game.result && !s.local && !s.pawns && !s.course && !s.puzzle && !s.training && Math.max(s.elo, s.watch ? s.playerElo : 0) >= ENGINE_LEVEL) void strongest.ready()
   if (!started || game.result || game.playersTurn || thinking || paused) return
   stuck = false
   const mine = game
@@ -2881,7 +2941,7 @@ async function reply() {
   try {
     if (await chessCoach.holds(mine, signal)) return
     if (signal.aborted || game !== mine) return
-    const choice = await choose(minds, mine.chess.fen(), elo, Math.min(mine.eloOf(other(me)), MAX_HUMAN_ELO), Math.random, signal)
+    const choice = await choose(minds, mine.chess.fen(), elo, Math.min(mine.eloOf(other(me)), MAX_HUMAN_ELO), Math.random, signal, pastOf(mine.history))
     if (signal.aborted || game !== mine) return
     const clock = mine.clock && { left: mine.clock[me] / 1000, increment: mine.settings.time!.increment }
     const think = watch && hurried ? 0.45 : thinkingTime(choice.doubt, mine.settings.start ? 24 : mine.ply, clock) // no book moves from a position of one's own
@@ -2985,12 +3045,13 @@ function evaluate() {
   const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (drillStage() ?? 'over') !== 'over' || !!game.settings.course || !!game.settings.pawns || (!!game.settings.online && !game.result)
   $('evaluation').hidden = hidden
   if (hidden || !started) return
-  const past = viewed !== null
-  const known = !improving && past ? review?.scores[viewed!] : undefined
+  const back = viewed !== null
+  const known = !improving && back ? review?.scores[viewed!] : undefined
   if (known !== undefined) return showScore(known, scoreLabel(known))
-  if (game.result && !past) return showScore(game.result.winner === null ? 0 : game.result.winner === 'w' ? 1e5 : -1e5, outcomeScore(game.result))
+  if (game.result && !back) return showScore(game.result.winner === null ? 0 : game.result.winner === 'w' ? 1e5 : -1e5, outcomeScore(game.result))
   const control = (evaluating = new AbortController())
-  const { chess } = position()
+  const { chess, last } = position()
+  const past = pastOf(last ? [...game.history.slice(0, shown() - 1), last] : [])
   if (chess.isGameOver()) return showScore(chess.isCheckmate() ? (chess.turn() === 'w' ? -1e5 : 1e5) : 0, chess.isCheckmate() ? '#' : '0.0')
   const sign = chess.turn() === 'w' ? 1 : -1
   const show = (score: number) => {
@@ -2999,7 +3060,7 @@ function evaluate() {
     showScore(s, scoreLabel(s))
   }
   adviser
-    .search(chess.fen(), { movetime: 700, signal: control.signal, onUpdate: ([l]) => l.depth > 7 && show(l.score) })
+    .search(chess.fen(), { movetime: 700, past, signal: control.signal, onUpdate: ([l]) => l.depth > 7 && show(l.score) })
     .then(([l]) => l && show(l.score))
     .catch(() => undefined)
 }
@@ -3027,7 +3088,7 @@ async function hint() {
   button('hint').disabled = true
   say('Looking for a good move…')
   try {
-    const [best] = await adviser.search(game.chess.fen(), { movetime: 900 })
+    const [best] = await adviser.search(game.chess.fen(), { movetime: 900, past: pastOf(game.history) })
     if (game !== mine || game.ply !== ply || !best) return
     const m = game.movesFrom(best.uci.slice(0, 2)).find((x) => x.lan === best.uci)
     if (!m) return
@@ -5332,6 +5393,7 @@ async function goOverGames() {
   if (goingOver) return goingOver.abort()
   const control = (goingOver = new AbortController())
   const todo = unseen(library)
+  const reviewers = new Reviewers((fen, o) => adviser.search(fen, o))
   const note = $('library-note')
   let done = 0
   let failed = false
@@ -5345,7 +5407,7 @@ async function goOverGames() {
     try {
       if (e.game === 'chess') {
         const g = Game.restore(e.saved)
-        e.review = await reviewGame(g.history, g.result, (fen, o) => adviser.search(fen, o), tell, control.signal, book ? (fen) => book!.has(positionKey(fen)) : undefined)
+        e.review = await reviewGame(g.history, g.result, reviewers.search, tell, control.signal, book ? (fen) => book!.has(positionKey(fen)) : undefined, reviewers.size)
       } else e.review = await reviewGo(e.saved.settings, e.saved.moves, (position) => goPlayer.think(position, REVIEW_RANK), tell, control.signal)
       if (!e.review) break
       // or deleted meanwhile: Undo brings it back with its review
@@ -5359,6 +5421,7 @@ async function goOverGames() {
       break
     }
   }
+  reviewers.close()
   if (goingOver === control) goingOver = null
   if (done && !failed) note.textContent = `Gone over ${done} game${done === 1 ? '' : 's'}.`
   else if (!failed) note.textContent = ''
@@ -5666,7 +5729,7 @@ async function open() {
   if (!go) await showPlan()
   lookFrom(false, false)
   sync()
-  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf } })
+  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, goTree: () => goTree && readSoFar(goTree.tree) } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
   if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   // the test's link opened in a tab that already shows the site only changes the address's end, and the test needs a fresh page

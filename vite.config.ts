@@ -9,11 +9,11 @@ if (process.platform === 'win32') process.chdir(process.cwd().replace(/^[a-z]:/,
 
 /**
  * Files that are not kept at install, so that a first visit downloads only what the first picture needs.
- * Maia's network and the go network, which their workers keep themselves, and the runtime they need; the sets, room and table surfaces
+ * Stockfish for several cores, which only a second visit can use; Maia's network and the go network, which their workers keep themselves, and the runtime they need; the sets, room and table surfaces
  * other than the ones a new visitor sees (Staunton in the day room, on no table); the picture shown beside a link to the site; and the puzzles and go problems.
  * Each is kept the first time it is asked for, and so is there offline once it has been used.
  */
-const LATER = [/^maia\//, /^kata\/.*\.onnx$/, /^assets\/ort-.*\.wasm$/, /^models\/(?!staunton\.glb$)/, /^textures\/surface_/, /^textures\/fireplace_/, /^preview\.jpg$/, /^puzzles\.tsv$/, /^goproblems\.json$/]
+const LATER = [/^maia\//, /^engine\/stockfish-19-lite\./, /^kata\/.*\.onnx$/, /^assets\/ort-.*\.wasm$/, /^models\/(?!staunton\.glb$)/, /^textures\/surface_/, /^textures\/fireplace_/, /^preview\.jpg$/, /^puzzles\.tsv$/, /^goproblems\.json$/]
 
 /**
  * Writes `sw.js` into the build, with the build's files and a version made from their contents:

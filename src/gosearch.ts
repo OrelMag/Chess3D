@@ -92,6 +92,8 @@ interface Node {
   edges: { move: number | 'pass'; p: number; node?: Node }[]
   /** the game ends here, both sides having passed: this worth, every time */
   end?: number
+  /** the lead this position was read with, for ending a game by passing in it */
+  lead?: number
 }
 
 /** how much a little more exploring is worth against what has been found; KataGo uses about the same */
@@ -129,6 +131,33 @@ function descend(node: Node): Node['edges'][number] {
   return pick
 }
 
+/** A tree of positions read, and the game it begins from, as its moves. A search grows it, so it can be read further. */
+export interface Tree {
+  moves: readonly string[]
+  top: Node
+}
+/** A new tree, from the reading of the position `g` stands at. */
+export const plant = (g: Go, root: Reading): Tree => ({
+  moves: [...g.moves],
+  top: { visits: 1, worth: -value(root.win, root.lead), edges: edgesOf(root), lead: root.lead },
+})
+/**
+ * The part of a tree that begins where the game now stands: what was read below the moves played since. Null when the
+ * game went where nothing was read, or back.
+ */
+export function follow(tree: Tree, g: Go): Tree | null {
+  if (g.moves.length < tree.moves.length || tree.moves.some((m, i) => g.moves[i] !== m)) return null
+  let node: Node | undefined = tree.top
+  for (const name of g.moves.slice(tree.moves.length)) {
+    const move = name === 'pass' ? 'pass' : g.parse(name)
+    node = node.edges.find((e) => e.move === move)?.node
+    if (!node) return null
+  }
+  return node.edges.length && node.visits ? { moves: [...g.moves], top: node } : null
+}
+/** How many looks a tree holds already. */
+export const readSoFar = (tree: Tree) => tree.top.visits
+
 /** What came of a reading: the move, how many positions were looked at, and the visits of each move tried. */
 export interface Searched {
   move: number | 'pass'
@@ -139,21 +168,21 @@ export interface Searched {
 }
 
 /**
- * Reads ahead from `g`, whose reading is `root`, a look at a time while `more(looks)` allows, and returns the move
+ * Reads ahead from `g`, whose reading is `root` (not needed when there is a `tree`), a look at a time while `more(looks)` allows, and returns the move
  * the reading went down most. In the first moves of a game a move read nearly as much may be played instead, so that
- * two games do not open the same way. The game given is not touched.
+ * two games do not open the same way. The game given is not touched. `tree` is what was read of this position before,
+ * which is read further, and holds what this reading finds.
  */
 export async function search(
   g: Go,
-  root: Reading,
+  root: Reading | null,
   think: (g: Go) => Promise<Reading>,
   more: (looks: number) => boolean,
   random = Math.random,
+  tree = plant(g, root!),
 ): Promise<Searched> {
   const go = copyGame(g)
-  const top: Node = { visits: 1, worth: -value(root.win, root.lead), edges: edgesOf(root) }
-  // the lead each position was read with, for ending a game by passing in it
-  const leads = new WeakMap<Node, number>([[top, root.lead]])
+  const { top } = tree
   let looks = 0
   // lines that end in two passes cost no look; once nothing else is left to read, the reading is over
   let idle = 0
@@ -166,7 +195,7 @@ export async function search(
       const e = descend(node)
       // a pass after a pass ends the game, counted as the network sees the board
       if (e.move === 'pass' && go.moves.at(-1) === 'pass') {
-        const lead = leads.get(node) ?? 0
+        const lead = node.lead ?? 0
         e.node ??= { visits: 0, worth: 0, edges: [], end: Math.sign(lead) + 0.15 * (2 / Math.PI) * Math.atan(lead / 10) }
         line.push(e.node)
         worth = e.node.end!
@@ -186,8 +215,7 @@ export async function search(
         const r = await think(go)
         looks++
         idle = 0
-        e.node = { visits: 0, worth: 0, edges: edgesOf(r) }
-        leads.set(e.node, r.lead)
+        e.node = { visits: 0, worth: 0, edges: edgesOf(r), lead: r.lead }
         line.push(e.node)
         // the new position's worth to the side that moved into it
         worth = -value(r.win, r.lead)
@@ -213,7 +241,7 @@ export async function search(
     // a tie goes to the move the network likes better, which the edges are in order of: with only a few looks,
     // as on a phone's processor, one look's worth is too noisy to overrule it
     .sort((a, b) => b.visits - a.visits)
-  if (!tried.length) return { move: root.moves[0]?.move ?? 'pass', looks, win: root.win, moves: [] }
+  if (!tried.length) return { move: top.edges[0]?.move ?? 'pass', looks, win: (1 - top.worth / top.visits) / 2, moves: [] }
   let best = tried[0]
   if (g.moves.length < g.size) {
     const close = tried.filter((t) => t.move !== 'pass' && t.visits >= best.visits * 0.7)

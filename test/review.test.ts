@@ -132,3 +132,27 @@ describe('naming one move', () => {
     expect(last.label).toBe(whole.labels[3])
   })
 })
+
+describe('a review by several engines at once', () => {
+  it('comes to the same as one engine, and stops when one fails', async () => {
+    const g = new Game({ elo: 1500, playerElo: 1500, player: 'w', time: null })
+    for (const m of ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6']) g.play(m)
+    const { signal } = new AbortController()
+    let running = 0
+    let most = 0
+    const engine = async (fen: string) => {
+      most = Math.max(most, ++running)
+      await new Promise((r) => setTimeout(r, (fen.length * 7) % 5))
+      running--
+      const uci = new Chess(fen).moves({ verbose: true })[0].lan
+      return [{ uci, pv: [uci], depth: 1, score: (fen.length * 37) % 200 }]
+    }
+    const one = await reviewGame(g.history, null, engine, () => {}, signal)
+    expect(most).toBe(1)
+    const shares: number[] = []
+    expect(await reviewGame(g.history, null, engine, (s) => shares.push(s), signal, undefined, 3)).toEqual(one)
+    expect(most).toBe(3)
+    expect(shares.at(-1)).toBe(1)
+    await expect(reviewGame(g.history, null, async () => { throw new Error('dead') }, () => {}, signal, undefined, 3)).rejects.toThrow('dead')
+  })
+})

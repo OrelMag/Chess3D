@@ -10,7 +10,7 @@
 import type { Candidate } from './encoding'
 import { ENGINE_LEVEL } from './levels.ts'
 import type { Prediction } from './maia'
-import type { Line } from './stockfish'
+import type { Line, Past, SearchOptions } from './stockfish'
 
 export interface Choice {
   uci: string
@@ -23,7 +23,7 @@ export interface Choice {
 
 export interface Minds {
   predict(fen: string, elo: number, opponentElo: number): Promise<Prediction>
-  search(fen: string, o: { depth?: number; movetime?: number; lines?: number; only?: string[]; elo?: number; signal?: AbortSignal }): Promise<Line[]>
+  search(fen: string, o: SearchOptions): Promise<Line[]>
 }
 
 /** Drops the implausible tail: moves a player of this strength all but never makes. */
@@ -62,6 +62,7 @@ export function pick(moves: Candidate[], random: () => number): string {
 
 const entropy = (moves: Candidate[]) => -moves.reduce((s, m) => s + (m.p > 0 ? m.p * Math.log(m.p) : 0), 0)
 
+/** `past` is how the position came about (`pastOf`), without which Stockfish sees no repetition coming. */
 export async function choose(
   minds: Minds,
   fen: string,
@@ -69,13 +70,14 @@ export async function choose(
   playerElo: number,
   random: () => number = Math.random,
   signal?: AbortSignal,
+  past?: Past,
 ): Promise<Choice> {
   if (elo < ENGINE_LEVEL) {
     const prediction = await minds.predict(fen, elo, playerElo).catch(() => null)
     if (prediction) {
       let moves = plausible(prediction.policy)
       if (calculation(elo) > 0 && moves.length > 1) {
-        const lines = await minds.search(fen, { depth: 10, lines: moves.length, only: moves.map((m) => m.uci), signal }).catch(() => [])
+        const lines = await minds.search(fen, { depth: 10, lines: moves.length, only: moves.map((m) => m.uci), signal, past }).catch(() => [])
         if (lines.length) moves = reweigh(moves, lines, elo)
       }
       const [, draw, win] = prediction.value
@@ -84,7 +86,7 @@ export async function choose(
   }
   // The engine level, or Maia could not be loaded.
   const full = elo >= ENGINE_LEVEL
-  const lines = await minds.search(fen, full ? { movetime: 1200, signal } : { movetime: 300, elo, signal })
+  const lines = await minds.search(fen, full ? { movetime: 1200, strongest: true, signal, past } : { movetime: 300, elo, signal, past })
   if (!lines.length) throw new Error('no move found')
   return { uci: lines[0].uci, doubt: 0.4, hope: winChance(lines[0].score), source: 'stockfish' }
 }

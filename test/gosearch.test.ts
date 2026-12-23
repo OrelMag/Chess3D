@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Go, KOMI, type GoSettings } from '../src/go'
 import type { Reading } from '../src/engine/kata'
-import { candidates, copyGame, lookAhead, search } from '../src/gosearch'
+import { candidates, copyGame, follow, lookAhead, plant, readSoFar, search } from '../src/gosearch'
 
 const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
 const reading = (moves: [number | 'pass', number][], win = 0.5, lead = 0): Reading => ({
@@ -112,5 +112,54 @@ describe('reading deep, when the network gives a move the rules refuse', () => {
     const r = await search(g, reading([[taken, 0.9], [free, 0.1]]), async () => reading([['pass', 1]], 0.5), (looks) => looks < 3)
     expect(r.move).toBe(free)
     expect(g.moves).toEqual(['E5'])
+  })
+})
+
+describe('reading on from what was read before', () => {
+  const start = () => {
+    const g = new Go(settings)
+    g.play('A1')
+    return g
+  }
+  const think = async (g: Go) => {
+    const free = [...g.board.keys()].filter((p) => g.legal(p)).slice(0, 3)
+    return reading([[free[0], 0.5], [free[1], 0.3], [free[2], 0.2]], 0.5, 1)
+  }
+  it('keeps what lies below the moves played, and adds to it', async () => {
+    const g = start()
+    const root = await think(g)
+    const tree = plant(g, root)
+    const first = await search(g, root, think, (n) => n < 60, () => 0, tree)
+    expect(readSoFar(tree)).toBe(61)
+    const looked = first.moves[0].visits
+    g.play(first.move)
+    const mine = follow(tree, g)!
+    expect(readSoFar(mine)).toBe(looked)
+    const second = await search(g, null, think, (n) => n < 20, () => 0, mine)
+    expect(second.looks).toBe(20)
+    expect(readSoFar(mine)).toBe(looked + 20)
+    expect(g.moves).toHaveLength(2)
+    // and the reply after it
+    g.play(second.move)
+    expect(readSoFar(follow(tree, g)!)).toBe(second.moves[0].visits)
+  })
+  it('starts anew when the game went elsewhere or back', async () => {
+    const g = start()
+    const root = await think(g)
+    const tree = plant(g, root)
+    await search(g, root, think, (n) => n < 10, () => 0, tree)
+    const other = start()
+    other.play('J9')
+    expect(follow(tree, other)).toBeNull()
+    expect(follow(tree, new Go(settings))).toBeNull()
+    expect(follow(tree, g)).not.toBeNull()
+  })
+  it('comes to what one reading of the same length comes to', async () => {
+    const g = start()
+    const root = await think(g)
+    const whole = await search(g, root, think, (n) => n < 50, () => 0)
+    const tree = plant(g, root)
+    await search(g, root, think, (n) => n < 30, () => 0, tree)
+    expect((await search(g, null, think, (n) => n < 20, () => 0, tree)).moves).toEqual(whole.moves)
   })
 })
