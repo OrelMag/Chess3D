@@ -107,7 +107,7 @@ Nothing is in progress. Suggested order:
 - [x] Go problems at three levels, 420 from Go Game Guru, with answers to wrong moves (`d44d597`)
 - [x] Handicap stones (`1b45cbc`)
 - [x] Small things chess had and go had not: hints and a count in a row for problems, typing a point at once, and its own text about the opponent (`8565d7a`)
-- [ ] Endgames of go to practise, as at chess (L)
+- [x] Endgames of go to practise, as at chess, read out to the last point
 - [x] The computer playing itself at go, each side at its own rank, with Pause (`84a9b86`)
 - [x] Stones in the bowls and lids that rest on one another, as real ones do (`84a9b86`)
 - [x] Bowls that hold a set for the board (181 and 180 stones for 19×19, fewer for the small boards) and empty as the stones are played (`d047722`)

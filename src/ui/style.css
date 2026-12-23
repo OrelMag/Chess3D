@@ -1369,6 +1369,16 @@ body:not(.go) .go-only {
   margin-top: 12px;
 }
 /* ---- corner sequences ---- */
+#go-who label {
+  flex-basis: 30%;
+}
+#go-section:not(.endgame) #go-endgame-choice,
+#go-section.endgame > :not(#go-who, #go-endgame-choice, #go-guide-note) {
+  display: none;
+}
+#go-endgame-choice {
+  margin-top: 12px;
+}
 #go-section:not(.corner) #go-corner-choice,
 #go-section.corner > :not(#go-who, #go-corner-choice, #go-guide-note) {
   display: none;

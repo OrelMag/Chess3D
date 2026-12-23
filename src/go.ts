@@ -55,6 +55,8 @@ export interface GoProblemSettings {
   course?: { step: number; book?: string }
   /** a corner sequence (`corners.ts`) instead of one of the collection: the side played, and the way the corner lies */
   corner?: { side: 'hold' | 'visit'; way: number }
+  /** an endgame to practise (`goendgames.ts`), under its own number */
+  endgame?: boolean
   /** not from the collection but from a game of the player's own (`lessons.ts`) */
   lesson?: {
     /** moves on the board before the one to be found, and who is to find it */

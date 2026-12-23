@@ -24,6 +24,7 @@ import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, 
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { goodOf, movesOf } from './reasons'
+import { endgameKey, endgameKomi, endgameProblem, givenUp, GO_ENDGAMES, goEndgameBy, komiSaid, pickGoEndgame } from './goendgames'
 import { isManOdds, oddsOf, oddsStart } from './odds'
 import { isPawnLevel, pawnMove, PAWNS_START } from './pawns'
 import { accuracy, chance, COACH_LOOK, COACHING as CHESS_COACHING, isFault, judge, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review, type Verdict } from './review'
@@ -1439,6 +1440,11 @@ const corners = new Map<string, GoProblem>()
 function problemOf(g: Go): GoProblem | null {
   const s = g.settings.problem
   if (!s || s.lesson || s.course) return null
+  if (s.endgame) {
+    const e = goEndgameBy(s.id)
+    if (e && !corners.has(endgameKey(e.id))) corners.set(endgameKey(e.id), endgameProblem(e))
+    return corners.get(endgameKey(s.id)) ?? null
+  }
   if (!s.corner) return goCollection?.get(s.id) ?? null
   const key = `${s.id} ${s.corner.side} ${s.corner.way}`
   const p = corners.get(key) ?? cornerProblem(s.id, s.corner.side, s.corner.way)
@@ -1470,6 +1476,7 @@ function goProblemTitle(g: Go): string {
   if (l) return `Your game against ${l.against}, ${lessonDay(l.when)}. ${STONE_NAME[l.me]} to play: move ${l.at + 1} was a mistake. Find a better one.`
   const p = problemOf(g)
   if (!p) return 'Fetching the problem…'
+  if (g.settings.problem!.endgame) return `Endgame ${g.settings.problem!.id} of ${GO_ENDGAMES.length}. Black to play and win by half a point: ${komiSaid(g.settings.komi)}.`
   const { corner } = g.settings.problem!
   // Black is the player, whichever side of the sequence that is
   if (corner) {
@@ -1494,12 +1501,21 @@ async function startGoProblem(id?: string) {
   if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
   // one given up ends the run of those solved in a row
   const left = from?.settings.problem
-  if (left && !left.corner && !left.lesson && !left.course && left.done !== 'solved') {
+  if (left && !left.corner && !left.endgame && !left.lesson && !left.course && left.done !== 'solved') {
     prefs.goStreak = 0
     savePrefs()
   }
   const p = (id && all.get(id)) || pickGoProblem([...all.values()], goLevel(), new Set(prefs.goSolved), from?.settings.problem?.id)
   enterGo(new Go({ size: 19, scoring: 'territory', komi: 0, setup: { b: p.b, w: p.w }, first: 'b', problem: { id: p.id } }), !!from)
+}
+/** Sets an endgame: the one chosen, or the next not solved. */
+function startGoEndgame(id = 'any') {
+  const from = go
+  if (from) shelveGo(from, true)
+  if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
+  const last = from?.settings.problem?.endgame ? from.settings.problem.id : undefined
+  const e = pickGoEndgame(id, new Set(prefs.goSolved), last)
+  enterGo(new Go({ size: 9, scoring: 'area', komi: endgameKomi(e), setup: { b: e.b, w: e.w }, first: 'b', problem: { id: e.id, endgame: true } }), !!from)
 }
 /** Sets a corner sequence: of those chosen, from the side chosen, in any corner. */
 function startCorner() {
@@ -1513,7 +1529,8 @@ function startCorner() {
 }
 /** The camera goes close to the corner a problem is about, and back for a game. */
 function focusGo(g: Go) {
-  const p = problemOf(g)
+  // an endgame goes on along every border
+  const p = g.settings.problem?.endgame ? null : problemOf(g)
   if (!p) return table.stage.focus(null)
   const { x, y, span } = region(p, (name) => {
     const q = g.parse(name)
@@ -1531,8 +1548,8 @@ let answering: Go | null = null
 async function goProblemTurn(g: Go) {
   if (g.settings.problem!.course) return courseGoTurn(g)
   if (g.settings.problem!.lesson) return goLessonTurn(g)
-  const { corner } = g.settings.problem!
-  if (!goCollection && !corner) {
+  const { corner, endgame } = g.settings.problem!
+  if (!goCollection && !corner && !endgame) {
     try {
       await loadGoProblems()
     } catch {
@@ -1549,9 +1566,9 @@ async function goProblemTurn(g: Go) {
   if (!s.winning && !g.settings.problem!.missed) markProblem(g, { missed: true })
   if (s.stage === 'solved' && !g.settings.problem!.done) {
     markProblem(g, { done: 'solved' })
-    const id = corner ? cornerKey(g.settings.problem!.id, corner.side) : g.settings.problem!.id
+    const id = corner ? cornerKey(g.settings.problem!.id, corner.side) : endgame ? endgameKey(g.settings.problem!.id) : g.settings.problem!.id
     if (!prefs.goSolved.includes(id)) prefs.goSolved = [...prefs.goSolved, id]
-    if (!corner) prefs.goStreak = g.settings.problem!.missed ? 0 : prefs.goStreak + 1
+    if (!corner && !endgame) prefs.goStreak = g.settings.problem!.missed ? 0 : prefs.goStreak + 1
     savePrefs()
   }
   if (s.stage !== 'reply' && s.stage !== 'unknown') {
@@ -1566,8 +1583,10 @@ async function goProblemTurn(g: Go) {
   if (answering === g) answering = null
   if (go !== g || g.moves.length !== at) return
   if (s.stage === 'unknown') {
+    const after = g.board
     g.undo()
-    say(corner ? 'That is not the move of this sequence, so it is taken back. Try another.' : 'That move is in none of this problem’s lines, so it is taken back. Try another.')
+    const lost = endgame ? givenUp(goEndgameBy(g.settings.problem!.id)!, g.board, after) : 0
+    say(endgame ? `That gives up ${points(lost)}, so it is taken back. Look for something bigger, or for a move White has to answer.` : corner ? 'That is not the move of this sequence, so it is taken back. Try another.' : 'That move is in none of this problem’s lines, so it is taken back. Try another.')
   } else {
     // to a wrong move, the answer that refutes it; to a right one, the main line's
     // in a corner any of the ways it goes on may come
@@ -1614,8 +1633,8 @@ function showGoProblem(g: Go, looking: boolean) {
   if (!on) return
   if (g.settings.problem!.course) return
   if (g.settings.problem!.lesson) return showGoLesson(g, looking)
-  const { corner } = g.settings.problem!
-  button('go-problem-next').textContent = corner ? 'Next sequence' : 'Next problem'
+  const { corner, endgame } = g.settings.problem!
+  button('go-problem-next').textContent = endgame ? 'Next endgame' : corner ? 'Next sequence' : 'Next problem'
   const p = problemOf(g)
   const s = p && standing(p, goViewed === null ? g.moves : g.moves.slice(0, goViewed))
   const over = s?.stage === 'solved' || s?.stage === 'failed'
@@ -1634,7 +1653,7 @@ function showGoProblem(g: Go, looking: boolean) {
   const of = goCollection ? [...goCollection.values()].filter((q) => q.level === p?.level) : []
   const solved = new Set(prefs.goSolved)
   const sides = CORNERS.flatMap((c) => [cornerKey(c.id, 'hold'), cornerKey(c.id, 'visit')])
-  $('go-problem-count').textContent = corner ? `${sides.filter((k) => solved.has(k)).length} of ${sides.length} found: ${CORNERS.length} sequences from both sides.` : p ? `${of.filter((q) => solved.has(q.id)).length} of ${of.length} ${GO_LEVELS[p.level].toLowerCase()} problems solved.${s?.stage === 'solved' && !g.settings.problem!.missed && prefs.goStreak > 1 ? ` ${prefs.goStreak} in a row.` : ''}` : ''
+  $('go-problem-count').textContent = endgame ? `${GO_ENDGAMES.filter((e) => solved.has(endgameKey(e.id))).length} of ${GO_ENDGAMES.length} endgames solved.` : corner ? `${sides.filter((k) => solved.has(k)).length} of ${sides.length} found: ${CORNERS.length} sequences from both sides.` : p ? `${of.filter((q) => solved.has(q.id)).length} of ${of.length} ${GO_LEVELS[p.level].toLowerCase()} problems solved.${s?.stage === 'solved' && !g.settings.problem!.missed && prefs.goStreak > 1 ? ` ${prefs.goStreak} in a row.` : ''}` : ''
   button('go-problem-hint').disabled = s?.stage !== 'yours' || looking || answering === g
   button('go-problem-again').disabled = !g.moves.length
   button('go-problem-again').classList.toggle('primary', s?.stage === 'failed')
@@ -1681,7 +1700,7 @@ button('go-problem-again').onclick = () => {
   showGo(false)
 }
 button('go-problem-answer').onclick = () => void answerGoProblem()
-button('go-problem-next').onclick = () => void (go?.settings.problem?.lesson ? startLesson() : go?.settings.problem?.corner ? startCorner() : startGoProblem())
+button('go-problem-next').onclick = () => void (go?.settings.problem?.lesson ? startLesson() : go?.settings.problem?.corner ? startCorner() : go?.settings.problem?.endgame ? startGoEndgame() : startGoProblem())
 button('go-problem-leave').onclick = () => {
   const aside = read<SavedGo>('staunton.goAside')
   write('staunton.goAside', null)
@@ -3463,6 +3482,7 @@ function showGame() {
   $('go-section').classList.toggle('online', online)
   $('go-section').classList.toggle('problem', chosen('go-who') === 'problem')
   $('go-section').classList.toggle('corner', chosen('go-who') === 'corner')
+  $('go-section').classList.toggle('endgame', chosen('go-who') === 'endgame')
   $('go-section').classList.toggle('lesson', chosen('go-who') === 'lesson')
   if (chosen('go-who') === 'lesson') showGoLessons()
   $('go-section').classList.toggle('capture', chosen('go-who') === 'capture')
@@ -3485,6 +3505,7 @@ function showGame() {
 }
 for (const [value, { name }] of Object.entries(GO_TIMES)) $('go-time').append(Object.assign(document.createElement('option'), { value, textContent: name }))
 $('go-time').onchange = showGame
+$('go-endgame').append(...GO_ENDGAMES.map((e) => Object.assign(document.createElement('option'), { value: e.id })))
 $('go-corner').append(...CORNERS.map((c) => Object.assign(document.createElement('option'), { value: c.id, textContent: c.name })))
 document.querySelectorAll<HTMLInputElement>('input[name="game"], input[name="go-rules"], input[name="go-size"], input[name="go-who"], input[name="go-capture-who"], input[name="go-colour"], input[name="go-think"]').forEach((i) => (i.onchange = showGame))
 /** whether the network should run on the graphics card here, before it is loaded; null until the browser has said */
@@ -3654,7 +3675,7 @@ function showSetup() {
   // a finished game is opened to look at, so there is nobody to choose
   dialog('new-game').classList.toggle('finished', !!setup?.result)
   const online = chosen('game') === 'go' ? chosen('go-who') === 'online' : chosen('mode') === 'online'
-  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? (chosen('go-who') === 'problem' ? 'Start problem' : chosen('go-who') === 'corner' ? 'Practise' : chosen('go-who') === 'lesson' ? 'Start lesson' : 'Start game') : chosen('mode') === 'puzzle' ? 'Start puzzle' : chosen('mode') === 'lesson' ? 'Start lesson' : chosen('mode') === 'opening' ? 'Practise it' : setup?.result ? 'Open game' : 'Start game'
+  button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? (chosen('go-who') === 'problem' ? 'Start problem' : ['corner', 'endgame'].includes(chosen('go-who')) ? 'Practise' : chosen('go-who') === 'lesson' ? 'Start lesson' : 'Start game') : chosen('mode') === 'puzzle' ? 'Start puzzle' : chosen('mode') === 'lesson' ? 'Start lesson' : chosen('mode') === 'opening' ? 'Practise it' : setup?.result ? 'Open game' : 'Start game'
 }
 setupText.oninput = () => (showSetup(), showOdds())
 document.querySelectorAll<HTMLElement>('input[name="time"], #odds').forEach((i) => i.addEventListener('change', showOdds))
@@ -3703,6 +3724,11 @@ function openNewGame() {
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   $<HTMLInputElement>('go-turning').checked = prefs.turning
   $<HTMLSelectElement>('go-corner').value = CORNERS.some((c) => c.id === prefs.goCorner) ? prefs.goCorner : 'any'
+  // it goes on with the next, whatever was chosen last
+  $<HTMLSelectElement>('go-endgame').value = 'any'
+  const done = new Set(prefs.goSolved)
+  for (const o of $<HTMLSelectElement>('go-endgame').options) if (o.value !== 'any') o.textContent = `Endgame ${o.value}${done.has(endgameKey(o.value)) ? ' ✓' : ''}`
+  $('go-endgame-done').textContent = `${GO_ENDGAMES.filter((e) => done.has(endgameKey(e.id))).length} of ${GO_ENDGAMES.length} solved.`
   $<HTMLSelectElement>('go-time').value = Object.hasOwn(GO_TIMES, prefs.goTime) ? prefs.goTime : 'none'
   goRank.rank = prefs.goRank
   goRankW.rank = prefs.goRankW
@@ -3736,6 +3762,11 @@ dialog('new-game').addEventListener('close', () => {
       const them = otherStone(you)
       const computer = who === 'people' ? {} : { computer: { [them]: who }, names: { [them]: computerName(who) } }
       return enterGo(new Go({ size: 9, scoring: 'area', komi: 0, setup: CROSSCUT, capture: Number(stonesToTake), ...computer }))
+    }
+    if (chosen('go-who') === 'endgame') {
+      prefs.goWho = 'endgame'
+      savePrefs()
+      return startGoEndgame($<HTMLSelectElement>('go-endgame').value)
     }
     if (chosen('go-who') === 'corner') {
       Object.assign(prefs, { goWho: 'corner', goCorner: $<HTMLSelectElement>('go-corner').value, goCornerSide: chosen('go-corner-side') })
@@ -5635,7 +5666,7 @@ async function open() {
   if (!go) await showPlan()
   lookFrom(false, false)
   sync()
-  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones } })
+  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
   if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   // the test's link opened in a tab that already shows the site only changes the address's end, and the test needs a fresh page

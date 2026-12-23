@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, pawns, rules, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, pawns, goendgames, rules, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'pawns', 'rules', 'offline']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'pawns', 'goendgames', 'rules', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -1218,6 +1218,34 @@ assert.match(await p.textContent('#advice'), /was better/)
 await say('Qxh7'); await halted(); await p.click('#coach-on'); await until(2)
 assert.equal(await p.isVisible('#coach'), false)
 step('chess: the coach stops at a costly move, shows a better one, and lets one play on')
+}
+if (plays('goendgames')) {
+// an endgame of go: a costly move is taken back with its price, a hint and the right moves lead to the count, and the next one comes
+const desk = await fresh({ viewport: { width: 1280, height: 800 } })
+p = await desk.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+await p.check('input[name=game][value=go]'); await p.check('input[name=go-who][value=endgame]')
+await p.screenshot({ path: '.shots/e-goend-new.png' }); await p.click('#new-start')
+await p.waitForFunction(() => staunton.go()?.settings.problem?.endgame && !document.querySelector('#go-problem-hint').disabled)
+await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-goend.png' })
+const stone = async (at) => { await p.fill('#go-typed-move', at); await p.press('#go-typed-move', 'Enter') }
+const lines = () => p.evaluate(() => { const at = staunton.problemOf(staunton.go()); let k = at.k; for (const m of staunton.go().moves) k = k.find((b) => b.m === m).k ?? []; return k.map((b) => b.m) })
+const right = await lines()
+const wrong = await p.evaluate((right) => { const g = staunton.go(); return [...g.board.keys()].map((q) => g.name(q)).find((m) => g.legal(g.parse(m)) && !right.includes(m)) }, right)
+await stone(wrong); await p.waitForFunction(() => /^That gives up \d+ points?, so it is taken back/.test(document.querySelector('#advice').textContent) && !staunton.go().moves.length)
+await p.click('#go-problem-hint'); await p.waitForFunction(() => staunton.table.goban.view.liberties?.length === 3)
+for (;;) {
+  const next = await lines()
+  await stone(next[0]); const n = await p.evaluate(() => staunton.go().moves.length)
+  await p.waitForFunction((n) => /^Solved/.test(document.querySelector('#go-problem-note').textContent) || staunton.go().moves.length > n, n, { timeout: 10000 })
+  if (await p.evaluate(() => /^Solved/.test(document.querySelector('#go-problem-note').textContent))) break
+}
+assert.match(await p.textContent('#go-problem-note'), /Black wins by half a point/)
+await p.screenshot({ path: '.shots/e-goend-over.png' })
+await p.click('#go-problem-next'); await p.waitForFunction(() => staunton.go().settings.problem.id === '2')
+await p.click('#go-problem-answer'); await p.waitForFunction(() => /^The answer/.test(document.querySelector('#go-problem-note').textContent), null, { timeout: 40000 })
+step('go: an endgame, a costly move taken back, solved, and the next one shown')
 }
 if (plays('pawns')) {
 // the game of pawns, against the computer and a friend here, and games at odds

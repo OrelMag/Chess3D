@@ -294,6 +294,7 @@
             <label><input type="radio" name="go-who" value="lesson" /><span>Lessons</span></label>
             <label><input type="radio" name="go-who" value="problem" /><span>Problems</span></label>
             <label><input type="radio" name="go-who" value="corner" /><span>Corners</span></label>
+            <label><input type="radio" name="go-who" value="endgame" /><span>Endgames</span></label>
           </fieldset>
           <div id="go-capture-section">
             <p>The game to begin with, on 9×9: whoever takes a stone first has won. No counting, no passing. Four stones already stand crossed in the middle.</p>
@@ -326,6 +327,13 @@
               <select id="go-lesson-choice"></select>
             </label>
             <p class="note">You play Black and find the moves, White answers. <span id="go-lesson-done"></span></p>
+          </div>
+          <div id="go-endgame-choice">
+            <label class="pick" for="go-endgame">Endgame
+              <select id="go-endgame"><option value="any">The next one</option></select>
+            </label>
+            <p>The last points along the borders, on 9×9, from easy to hard. You play Black and win by half a point if you take them in the right order, and not otherwise: a move that gives a point away is taken back. Every order of the moves left is counted out to the end.</p>
+            <p id="go-endgame-done"></p>
           </div>
           <div id="go-corner-choice">
             <label class="pick" for="go-corner">Sequence
