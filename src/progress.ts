@@ -89,7 +89,7 @@ type Estimate = { rating: number; spread: number }
 /**
  * The rating that explains the results best after each game, and how far off it may well be (one standard deviation).
  * Every game counts a fixed part less with each one after it, so what the games so far say is carried on from one to the
- * next: beginning again for each froze the page for seconds in a library of some hundreds.
+ * next: beginning again for each held the page up for half a minute at 3000.
  */
 export function estimates(games: readonly Played[], { low, high, step, doubt }: Scale = RATINGS): Estimate[] {
   const scale: number[] = []

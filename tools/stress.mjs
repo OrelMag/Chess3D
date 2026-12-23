@@ -3,7 +3,7 @@
 // node tools/stress.mjs <url> monkey [seed] [steps]      a page pressed at random
 // node tools/stress.mjs <url> soak [rounds]              the same round over and over, with the memory after each
 // node tools/stress.mjs <url> long                       a very long game of chess, and one of go on 19×19
-// node tools/stress.mjs <url> race [rounds]              everything done while the computer thinks, at chess and go
+// node tools/stress.mjs <url> race [seconds] [first]     everything done while the computer thinks, at chess and go
 // node tools/stress.mjs <url> storage                    damaged and full storage, a big library, two tabs
 import { chromium } from 'playwright-core'
 const [, , base, kind = 'monkey', ...rest] = process.argv
@@ -123,6 +123,7 @@ if (kind === 'soak') {
   const cdp = await c.newCDPSession(p)
   await p.goto(url); await ready(p)
   const pick = (name, v) => p.evaluate(([name, v]) => { const all = [...document.querySelectorAll(`input[name="${name}"]`)]; all.length && all[v % all.length].click() }, [name, v])
+  const all = []
   for (let i = 0; i < rounds; i++) {
     trail.push('round ' + i)
     await p.evaluate(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); staunton.begin({ elo: 600, playerElo: 600, player: 'w', local: true, time: { minutes: 3, increment: 2 } }); for (const m of 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 f6e4'.split(' ')) staunton.perform(m) })
@@ -135,18 +136,30 @@ if (kind === 'soak') {
     await p.waitForTimeout(800)
     await p.click('#library-open'); await p.waitForTimeout(300); await p.keyboard.press('Escape')
     await p.evaluate(() => document.querySelector('#view').click()); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector('#view').click()); await p.waitForTimeout(400)
+    // the library's own rows grow with its games, up to forty: they are no leak
+    await p.evaluate(() => document.querySelector('#library-list').replaceChildren())
     for (let k = 0; k < 2; k++) await cdp.send('HeapProfiler.collectGarbage')
     const { nodes, documents, jsEventListeners } = await cdp.send('Memory.getDOMCounters')
-    const m = await p.evaluate(() => { const i = staunton.table.stage.renderer.info; return { heap: (performance.memory.usedJSHeapSize / 1e6).toFixed(1), geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs.length } })
-    console.log(JSON.stringify({ round: i, ...m, nodes, jsEventListeners }))
+    const m = await p.evaluate(() => { const i = staunton.table.stage.renderer.info; return { heap: Math.round(performance.memory.usedJSHeapSize / 1e6), geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs.length } })
+    all.push({ ...m, nodes, jsEventListeners })
+    console.log(JSON.stringify({ round: i, ...all.at(-1) }))
+  }
+  // the first rounds fill what is kept for later; from the middle on nothing may reach higher than before
+  const third = Math.floor(rounds / 3)
+  const highest = (from, to, k) => Math.max(...all.slice(from, to).map((m) => m[k]))
+  if (third > 2) for (const [k, spare] of [['heap', 8], ['geometries', 2], ['textures', 4], ['programs', 3], ['nodes', 25], ['jsEventListeners', 4]]) {
+    const [was, now] = [highest(third, 2 * third, k), highest(2 * third, rounds, k)]
+    if (now > was + spare) wrong(`${k} keeps growing: at most ${was} in the middle rounds, ${now} in the last`)
   }
 }
 
 if (kind === 'race') {
+  // without a clock a move at the start takes at most some three and a half seconds (`thinkingTime`)
+  const WAIT = 5000
   const trail = []
   const { p } = await open({}, {}, trail)
   await p.goto(url); await ready(p)
-  const chess = (elo) => p.evaluate((elo) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); staunton.begin({ elo, playerElo: 1200, player: 'w', time: { minutes: 5, increment: 0 } }) }, elo)
+  const chess = (elo) => p.evaluate((elo) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); staunton.begin({ elo, playerElo: 1200, player: 'w', time: null }) }, elo)
   const go = () => p.evaluate(() => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); staunton.enterGo(new staunton.Go({ size: 9, scoring: 'area', komi: 7.5, computer: { w: '5k' } })) })
   // typed, as a player would: `perform` moves a man without asking the opponent for an answer
   const type = (id, name) => p.evaluate(([id, name]) => { const box = document.getElementById(id); box.value = name; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); box.closest('form')?.requestSubmit() }, [id, name])
@@ -155,7 +168,10 @@ if (kind === 'race') {
   await chess(1500); await man('e4'); await p.waitForFunction(() => staunton.game().ply === 2, null, { timeout: 60000 })
   await go(); await stone('E5'); await p.waitForFunction(() => staunton.go().moves.length === 2, null, { timeout: 60000 })
   const press = (id) => p.evaluate((id) => { const e = document.getElementById(id); if (!e.disabled && e.checkVisibility()) e.click() }, id)
+  // a game in the library to open meanwhile
+  await p.evaluate(() => { staunton.begin({ elo: 600, playerElo: 600, player: 'w', local: true, time: null }); for (const m of ['f2f3', 'e7e5', 'g2g4', 'd8h4']) staunton.perform(m) })
   const deeds = {
+    'a game of the library': async () => (await press('library-open'), await p.locator('#library-list .game', { hasText: 'checkmate' }).first().click(), [4, 4]),
     'take back': async (g) => (await press(g ? 'go-back' : 'back'), [0, 2]),
     'resign': async (g) => (await press(g ? 'go-resign' : 'resign'), [1, 2]),
     'new game': async () => (await press('new'), await p.waitForTimeout(30), await press('new-start'), [0, 1]),
@@ -168,20 +184,23 @@ if (kind === 'race') {
     'load again': async () => (await p.reload(), await ready(p, false), [1, 2]),
   }
   const until = Date.now() + Number(rest[0] ?? 55) * 1000
-  let n = 0
+  const first = Number(rest[1] ?? 0)
+  let n = first, thinking = 0
   for (; Date.now() < until; n++) {
     const g = n % 2 === 1, [name, deed] = Object.entries(deeds)[Math.floor(n / 2) % Object.keys(deeds).length]
     g ? await go() : await chess([1500, 2300, 3200][n % 3])
     trail.push(`${g ? 'go' : 'chess'}: ${name}`)
     g ? await stone('E5') : await man('e4')
     await p.waitForTimeout([0, 20, 120, 400][n % 4])
+    if ((await p.evaluate(() => staunton.go()?.moves.length ?? staunton.game().ply)) === 1) thinking++
     const [least, most] = await deed(g)
-    await p.waitForTimeout(1300)
+    // longer than the computer takes over a move, so that an answer to the game before would have come
+    await p.waitForTimeout(least === most || name === 'new game' ? WAIT : 1300)
     const [made, said] = await p.evaluate((compare) => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); const g = staunton.go(); let said; try { said = eval('(' + compare + ')')() } catch (e) { said = e.message } return [g ? g.moves.length : staunton.game().ply, said] }, compare.toString())
     if (made < least || made > most) wrong(`${trail.at(-1)}: ${made} moves, not ${least} to ${most}`)
     if (said) { await p.waitForTimeout(1500); const again = await p.evaluate(compare); if (again) wrong(trail.at(-1), again) }
   }
-  console.log(n, 'races')
+  console.log(`${n - first} races, in ${thinking} the computer was still thinking`)
 }
 
 if (kind === 'long') {
