@@ -57,6 +57,7 @@ Nothing is in progress. Suggested order:
 - [x] Play on from any move while looking back, or from the better move a review found (`fc19168`)
 - [x] Opening names while you play (`ad8f7b8`)
 - [x] Puzzles from the free Lichess collection, with a rating to choose, hints and a count of clean solves (`73bda3e`)
+- [x] Chess and go in 2D, from straight above, slid by dragging and zoomed: flat figures for chess, the bowls and stones as they lie for go
 - [x] Two players on one device, with the board turning (`653be4d`)
 - [x] Mechanical chess clock beside the board in timed games, with hands, buttons and flags (`c0cc427`)
 - [x] Install as an app and play offline (`ede43b5`)

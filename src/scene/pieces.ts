@@ -6,6 +6,8 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  MeshBasicMaterial,
+  PlaneGeometry,
   Quaternion,
   Vector3,
   type BufferGeometry,
@@ -17,6 +19,7 @@ import {
 import type { Chess, Color, PieceSymbol } from 'chess.js'
 import { centre, DESIGNS, MM, thickness, traySpot, type Design } from './layout'
 import { occluders } from './occlusion'
+import type { Figures } from './figures'
 import { ivoryMaterial } from './ivory'
 import { setTimber, woodMaterial, type TimberName } from './wood'
 
@@ -54,6 +57,12 @@ interface Motion {
   arc: number
   hard: boolean
 }
+
+/** a figure's share of its square, and its height over the board, clear of the lacquer */
+const FIGURE = 0.94
+const OVER = 0.012
+/** the figures are not lit by the room, and the picture's tones would grey White's: so much brighter they come out white; Black's are deeper than drawn, to stand out from walnut */
+const BRIGHT: Record<string, number> = { w: 2.1, b: 0.5 }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
@@ -117,6 +126,36 @@ export class Pieces {
         mesh.geometry = g
       }
     }
+    this.dirty = true
+  }
+
+  // ---- the men in 2D ---------------------------------------------------------
+  private figures = new Map<string, InstancedMesh>()
+  /** the men lie on the board as flat figures */
+  flat = false
+  /** the way that is up on the page, about the vertical: the figures stand upright for the reader from either side */
+  private up = 0
+  /** Lays flat figures in place of the men, or stands the men up again with null. */
+  setFlat(figures: Figures | null) {
+    if (figures && !this.figures.size) {
+      const square = new PlaneGeometry(FIGURE, FIGURE).rotateX(-Math.PI / 2)
+      for (const [name, map] of figures) {
+        const mesh = new InstancedMesh(square, new MeshBasicMaterial({ map, transparent: true, alphaTest: 0.02 }), CAPACITY)
+        mesh.material.color.setScalar(BRIGHT[name[0]])
+        mesh.frustumCulled = false
+        this.figures.set(name, mesh)
+        this.group.add(mesh)
+      }
+    }
+    this.flat = !!figures
+    for (const mesh of this.meshes.values()) mesh.visible = !this.flat
+    for (const mesh of this.figures.values()) mesh.visible = this.flat
+    this.dirty = true
+  }
+  /** Turns the figures with the view, which looks from `azimuth`. */
+  face(azimuth: number) {
+    if (!this.flat || Math.abs(azimuth - this.up) < 1e-3) return
+    this.up = azimuth
     this.dirty = true
   }
 
@@ -349,6 +388,26 @@ export class Pieces {
     const one = new Vector3(1, 1, 1)
     const at = new Vector3()
     let n = 0
+    if (this.flat) {
+      for (const p of this.all) {
+        // a king who lost is laid on his side
+        q.setFromEuler(new Euler(0, this.up - (p.fallen * Math.PI) / 2, 0))
+        at.copy(p.position).y += OVER
+        if (p.square) {
+          // a man stands a little off the middle, as set down by hand; a drawn one is in it
+          const [x, z] = centre(p.square)
+          if (Math.hypot(at.x - x, at.z - z) < 0.04) at.set(x, at.y, z)
+        }
+        this.figures.get(p.color + p.type)!.setMatrixAt(p.slot, m.compose(at, q, one))
+      }
+      for (const [name, mesh] of this.figures) {
+        mesh.count = this.meshes.get(name)!.count
+        mesh.instanceMatrix.needsUpdate = true
+      }
+      // they lie on the board, and shade nothing
+      occluders.count.value = 0
+      return
+    }
     for (const p of this.all) {
       q.setFromEuler(new Euler(0, p.yaw, 0))
       at.copy(p.position)

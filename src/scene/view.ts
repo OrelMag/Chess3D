@@ -3,8 +3,11 @@
  * the page leaves free. Shared by the stage in 3D (`stage.ts`) and by the go board drawn by hand (`flat.ts`), whose
  * drawing so falls exactly on its photographs.
  */
-import { PerspectiveCamera, Vector2, Vector3 } from 'three'
+import { MOUSE, PerspectiveCamera, TOUCH, Vector2, Vector3 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+
+/** how far from straight above the board in 2D is seen, in radians: just enough to say which way is up */
+const LEVEL = 0.001
 
 export abstract class View {
   readonly camera = new PerspectiveCamera(30, 1, 0.5, 120)
@@ -28,7 +31,24 @@ export abstract class View {
     return !this.field && this.camera.aspect < 0.8
   }
   protected get nearest() {
-    return this.field ? 3 : 7
+    return this.field || this.plan ? 3 : 7
+  }
+  /** the board in 2D: see `setPlan` */
+  protected plan = false
+  /**
+   * The board in 2D: seen from straight above and never tilted. Dragging slides it, with one finger too, and it is
+   * zoomed about the pointer. The next view goes there, or back.
+   */
+  setPlan(on: boolean) {
+    if (on === this.plan) return
+    this.plan = on
+    const { controls } = this
+    controls.enableRotate = !on
+    controls.zoomToCursor = on
+    controls.minPolarAngle = on ? LEVEL : 0.02
+    controls.mouseButtons.LEFT = on ? MOUSE.PAN : MOUSE.ROTATE
+    controls.touches.ONE = on ? TOUCH.PAN : TOUCH.ROTATE
+    if (!this.posing) controls.minDistance = this.nearest
   }
 
   /** what else on the table must stay in the picture, such as the chess clock */
@@ -96,7 +116,7 @@ export abstract class View {
 
   view(side: 'w' | 'b', kind: 'seat' | 'top', now: number, animate = true) {
     // the chess board is seen from higher up on an upright screen, where it then fills more of the height
-    const polar = kind === 'top' ? 0.03 : this.camera.aspect >= 0.8 ? 0.9 : this.upright ? 0.4 : 0.6
+    const polar = this.plan ? LEVEL : kind === 'top' ? 0.03 : this.camera.aspect >= 0.8 ? 0.9 : this.upright ? 0.4 : 0.6
     const azimuth = side === 'w' ? 0 : Math.PI
     const whole = this.fit(polar, azimuth)
     // a part of the board stands in the middle, and nothing beside it needs room

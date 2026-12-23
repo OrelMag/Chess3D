@@ -179,6 +179,7 @@
         <div class="tools">
           <button id="flip">Flip</button>
           <button id="top">Top view</button>
+          <button id="view">2D</button>
         </div>
         <div class="tools">
           <button id="library-open">Games</button>
@@ -635,6 +636,11 @@
           </div>
         </section>
         <section role="tabpanel" id="set-board" aria-labelledby="tab-board">
+          <fieldset id="chess-view" class="chess">
+            <legend>View of the chess board</legend>
+            <label><input type="radio" name="chess-view" value="3d" /><span>3D</span></label>
+            <label><input type="radio" name="chess-view" value="2d" /><span>2D, from above</span></label>
+          </fieldset>
           <fieldset id="boards" class="chess">
             <legend>Board</legend>
           </fieldset>
@@ -653,7 +659,6 @@
             <label><input type="radio" name="go-view" value="3d" /><span>3D</span></label>
             <label><input type="radio" name="go-view" value="2d" /><span>2D, from above</span></label>
           </fieldset>
-          <p class="note go-only" id="go-view-note" hidden>Used from the next game: loading the page again now would break the connection to your friend.</p>
           <fieldset id="go-stands" class="go-only">
             <legend>Kind of go board</legend>
           </fieldset>

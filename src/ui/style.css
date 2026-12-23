@@ -37,7 +37,6 @@ body {
 .flat #scene {
   background: radial-gradient(circle at 50% 45%, #6b4a33, #2a1a11 85%);
 }
-.plan #top,
 .flat #photo-open,
 .live #photo-open {
   display: none;

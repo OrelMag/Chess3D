@@ -63,12 +63,8 @@ export class HandGoban extends Arrangement {
       lie(taker, 'lid', inLid(c, this.size, Math.max(0, Math.min(TAKEN_SHOWN, this.taken[taker] - this.awaited('lid', taker)))))
     }
   }
-  /** on the board from above stones are there at once, with their sound */
-  plan = false
   show(view: GoView, now: number, animate: boolean, ring: boolean) {
-    const fresh = animate && view.last >= 0 && this.shown && !this.shown.board[view.last] && view.board[view.last]
-    super.show(view, now, animate && !this.plan, ring)
-    if (this.plan && fresh) this.onland(1)
+    super.show(view, now, animate, ring)
     this.shown = { ...view, board: Array.from(view.board), dead: new Set(view.dead) }
     this.ringed = ring
   }
@@ -186,14 +182,19 @@ export class Eye {
   private e: number[]
   private zoom: number
   readonly at: Vector3
-  /** how far from the camera a place is: what is nearer hides what is behind it */
+  /** 1 when White's side is at the bottom of the page, and -1 when Black's is */
   readonly behind: number
+  /** from above the page's own bottom, level with the table, where each thing's way to the camera would tell nothing */
+  private down: Vector3 | null
   constructor(camera: PerspectiveCamera, private w: number, private h: number) {
     camera.updateMatrixWorld()
     this.e = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse).elements
     this.zoom = (camera.projectionMatrix.elements[5] * h) / 2
     this.at = camera.position
-    this.behind = camera.position.z >= 0 ? 1 : -1
+    // not by the camera's place, which from above may be past the middle of the board
+    const m = camera.matrixWorld.elements
+    this.behind = m[0] >= 0 ? 1 : -1
+    this.down = m[9] > 0.97 ? new Vector3(-m[4], 0, -m[6]).normalize() : null
   }
   see(x: number, y: number, z: number): { x: number; y: number; k: number; deep: number } {
     const { e } = this
@@ -210,6 +211,14 @@ export class Eye {
   way(x: number, y: number, z: number) {
     return new Vector3(this.at.x - x, this.at.y - y, this.at.z - z).normalize()
   }
+  /** seen from above, or nearly */
+  get above() {
+    return this.down !== null
+  }
+  /** The level way from a place towards the reader. */
+  toward(x: number, z: number) {
+    return this.down ?? new Vector3(this.at.x - x, 0, this.at.z - z).normalize()
+  }
   /** A level piece of the scene at a place, `unit` wide and deep, facing the reader. */
   plane(x: number, y: number, z: number, unit: number): Plane {
     const o = this.see(x, y, z)
@@ -220,14 +229,15 @@ export class Eye {
   }
 }
 
-/** the side of a stone's picture, in pixels */
+/** the side of a stone's picture, in pixels, and of the one for a stone seen from close by */
 const STAMP = 160
+const LARGE = 640
 /** A stone lit from the window, drawn once and laid down many times. */
-function stamp(colour: readonly number[], white: boolean) {
+function stamp(colour: readonly number[], white: boolean, size: number) {
   const c = document.createElement('canvas')
-  c.width = c.height = STAMP
+  c.width = c.height = size
   const g = c.getContext('2d')!
-  const r = STAMP / 2
+  const r = size / 2
   const lit = colour.map((v) => 255 * v ** (1 / 2.2))
   // a lens is nearly flat: evenly lit but for a broad soft light, and turning away only at its edge
   const shine = g.createRadialGradient(r * 0.8, r * 0.7, r * 0.05, r, r, r)
@@ -253,9 +263,12 @@ export class Hand {
   private stamps: Record<string, [HTMLCanvasElement, HTMLCanvasElement]> = {}
   constructor(private g: CanvasRenderingContext2D, private goban: HandGoban) {}
 
-  private stampOf(white: boolean) {
+  /** `r` is the stone's radius on the page, in CSS pixels. */
+  private stampOf(white: boolean, r: number) {
     const { look } = this.goban
-    const pair = (this.stamps[look] ??= [stamp(STONE_COLOURS[look in GO_STONES ? look : 'shell'][0], false), stamp(STONE_COLOURS[look in GO_STONES ? look : 'shell'][1], true)])
+    const size = 2 * r * this.g.getTransform().a > STAMP * 1.2 ? LARGE : STAMP
+    const colours = STONE_COLOURS[look in GO_STONES ? look : 'shell']
+    const pair = (this.stamps[look + size] ??= [stamp(colours[0], false, size), stamp(colours[1], true, size)])
     return pair[white ? 1 : 0]
   }
   private face(points: { x: number; y: number }[], colour: string | CanvasGradient) {
@@ -281,14 +294,15 @@ export class Hand {
     const r = (d / 2) * s.k
     // a lens: as broad as it is seen from above, and never thinner than its edge
     const high = Math.hypot(r * c, (h / 2) * s.k * Math.sqrt(1 - c * c))
+    const picture = this.stampOf(white, r)
     g.globalAlpha = alpha
-    if (up.y > 0.999) g.drawImage(this.stampOf(white), s.x - r, s.y - high, 2 * r, 2 * high)
+    if (up.y > 0.999) g.drawImage(picture, s.x - r, s.y - high, 2 * r, 2 * high)
     else {
       const t = eye.see(at.x + up.x * 0.1, at.y + up.y * 0.1, at.z + up.z * 0.1)
       g.save()
       g.translate(s.x, s.y)
       g.rotate(Math.atan2(t.x - s.x, s.y - t.y))
-      g.drawImage(this.stampOf(white), -r, -high, 2 * r, 2 * high)
+      g.drawImage(picture, -r, -high, 2 * r, 2 * high)
       g.restore()
     }
     g.globalAlpha = 1
@@ -443,11 +457,12 @@ export class Hand {
   /** A turned thing from its outline in millimetres: rings laid one on another from the table up. */
   private turned(eye: Eye, x: number, y: number, z: number, side: Vector2[], k: number, colour: RGB, light: Vector3) {
     const { g } = this
-    const right = new Vector3(eye.at.z - z, 0, x - eye.at.x).normalize()
+    const near = eye.toward(x, z)
+    const right = new Vector3(near.z, 0, -near.x)
     // from which side of the page the light comes
     const from = Math.sign(right.dot(light)) || -1
     // seen against the light, a turned thing shows its shaded side
-    const front = (new Vector3(eye.at.x - x, 0, eye.at.z - z).normalize().dot(light) / Math.hypot(light.x, light.z) + 1) / 2
+    const front = (near.dot(light) / Math.hypot(light.x, light.z) + 1) / 2
     const lit = by(colour, facing(1).map((v, i) => (0.3 + 0.7 * Math.min(1, front * 1.5)) * v + 0.7 * (1 - Math.min(1, front * 1.5)) * facing(-0.5)[i] * 1.25))
     side.forEach((p, i) => {
       const [r, up] = [p.x * k * MM, y + p.y * k * MM]
@@ -536,9 +551,10 @@ export class Hand {
     const s = eye.see(at.x, up, at.z)
     this.oval(s.x, s.y, r * s.k, r * s.k * eye.way(at.x, up, at.z).y, css(vessel === 'bowl' ? palette.bowl : palette.lid, vessel === 'bowl' ? 1.25 : 1.08))
     g.globalAlpha = 1
-    if (vessel === 'bowl') {
-      // the window in the lacquer, on the side it is seen from
-      const [dx, dz] = [light.x / 11 + (eye.at.x - at.x) / Math.hypot(eye.at.x - at.x, eye.at.z - at.z), light.z / 11 + (eye.at.z - at.z) / Math.hypot(eye.at.x - at.x, eye.at.z - at.z)]
+    // the window in the lacquer, on the side it is seen from; from above it would hang over the rim
+    if (vessel === 'bowl' && !eye.above) {
+      const near = eye.toward(at.x, at.z)
+      const [dx, dz] = [light.x / 11 + near.x, light.z / 11 + near.z]
       const far = Math.max(0.3, Math.hypot(dx, dz))
       const m = eye.see(at.x + (dx / far) * 1.08 * k, at.y + 1.12 * k, at.z + (dz / far) * 1.08 * k)
       const glow = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, 0.42 * k * m.k)
@@ -570,7 +586,12 @@ export class Hand {
     const shade = (x: number, y: number, z: number, wide: number, dark: number) => {
       const s = eye.see(x + sx * y, 0, z + sz * y)
       const r = (STONE.b.d / 2) * wide * s.k
-      this.oval(s.x, s.y, r, r * flat, `rgba(40, 20, 4, ${dark})`)
+      if (!eye.above || r < 12) return this.oval(s.x, s.y, r, r * flat, `rgba(40, 20, 4, ${dark})`)
+      // seen from close by, a shadow has a soft edge
+      const soft = g.createRadialGradient(s.x, s.y, r * 0.75, s.x, s.y, r * 1.15)
+      soft.addColorStop(0, `rgba(40, 20, 4, ${dark})`)
+      soft.addColorStop(1, 'rgba(40, 20, 4, 0)')
+      this.oval(s.x, s.y, r * 1.15, r * 1.15 * flat, soft)
     }
     for (const s of set) {
       if (dead?.has(s.p)) continue

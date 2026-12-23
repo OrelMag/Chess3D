@@ -222,7 +222,7 @@ export class HandBoard implements Drawn {
   constructor() {
     this.canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;touch-action:none'
     document.body.append(this.canvas)
-    this.table = FlatTable.open(this.canvas, 'blue', false) as unknown as FlatTable
+    this.table = FlatTable.open(this.canvas, 'blue') as unknown as FlatTable
     this.table.stage.resize()
     this.table.playGo(19, { touch: () => null, place: () => {} })
     this.table.stage.view('w', 'seat', 0, false)

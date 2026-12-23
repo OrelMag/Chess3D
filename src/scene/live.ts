@@ -102,6 +102,12 @@ export class LiveTable extends GoOnly {
   }
   private tall: boolean | null = null
 
+  /** As `Table.setPlan`. */
+  setPlan(on: boolean) {
+    this.stage.setPlan(on)
+    return Promise.resolve()
+  }
+
   private wanted?: BackdropName
   /** Takes a moment when the room has to be downloaded first; the last choice wins. */
   async setBackdrop(name: BackdropName) {

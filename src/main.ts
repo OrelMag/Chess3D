@@ -146,7 +146,8 @@ interface Preferences {
   goRankW: string
   /** letters and numbers around the go board, such as C12 */
   goCoordinates: boolean
-  /** the go board in the 3D scene, or drawn from above */
+  /** each game's board as it stands on the table, or in 2D, seen from straight above */
+  chessView: '3d' | '2d'
   goView: '3d' | '2d'
   /** the list of a go game's moves in the menu */
   goMoves: boolean
@@ -181,7 +182,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -286,8 +287,8 @@ let go: Go | null = (() => {
 /**
  * The page a game is played on: `full` has the whole 3D scene, and is chess's; `live` has the go board alone in 3D
  * (`live.ts`), light enough to stand beside the network on an iPhone's or iPad's graphics card, where the whole scene had
- * the browser end the page, but not used for now; `flat` has no 3D at all (`flat.ts`), for the 2D board if chosen in
- * Settings, and for the photographed one on such a card. A game with a friend keeps the whole scene, and the
+ * the browser end the page, but not used for now; `flat` has no 3D at all (`flat.ts`), for the photographed board on
+ * such a card. A game with a friend keeps the whole scene, and the
  * processor, as loading the page again would break the connection.
  */
 const invited = /[#&]join=/.test(location.hash)
@@ -299,7 +300,6 @@ type Page = 'full' | 'live' | 'flat'
 const liveWished = read<string>('staunton.goLive') === 'on'
 const pageFor = (g: Go | null): Page => {
   if (siteTesting || invited || !g || g.settings.online) return 'full'
-  if (prefs.goView === '2d') return 'flat'
   if (!appleMobile() || !graphicsLikely()) return 'full'
   return liveWished && !liveBoardFell() ? 'live' : 'flat'
 }
@@ -939,6 +939,7 @@ function enterGo(g: Go, animate = true) {
   $('badge').hidden = true
   table.setClock(null, 'w')
   table.playGo(g.size, stones)
+  showPlan()
   dressGo()
   // only here: a change made in Settings keeps the last picture on show meanwhile
   void settingUp(dressed)
@@ -949,12 +950,7 @@ function enterGo(g: Go, animate = true) {
   goEstimateOn = false
   say(null)
   focusGo(g)
-  if (animate) lookFrom(false)
-  else {
-    above = false
-    button('top').textContent = 'Top view'
-    table.stage.view(side, 'seat', 0, false)
-  }
+  lookFrom(false, animate)
   showGo(false)
   goTurnBoard()
   goReply()
@@ -998,6 +994,8 @@ async function takePictures(g: Go) {
     document.body.classList.add('go')
     table.setClock(null, 'w')
     table.playGo(g.size, stones)
+    // chess may have been in 2D
+    void table.setPlan(false)
     dressGo()
     // at once if they are there already
     await Promise.all([table.setBackdrop(backdrop()), table.setSurface(surface())])
@@ -1014,10 +1012,7 @@ let wearing = ''
 async function wearPictures() {
   const g = go
   if (!flat || !g) return
-  const plan = prefs.goView === '2d'
-  document.body.classList.toggle('plan', plan)
-  ;(table as unknown as FlatTable).setPlan(plan)
-  if (plan) {
+  if (planned()) {
     if (wearing !== '2d') (table as unknown as FlatTable).dress(null, side)
     wearing = '2d'
     return
@@ -1089,6 +1084,7 @@ function leaveGo() {
   // a go problem had the camera in its corner
   table.stage.focus(null)
   table.playGo(null)
+  showPlan()
 }
 const points = (n: number) => `${n} point${n === 1 ? '' : 's'}`
 function showGo(animate: boolean) {
@@ -2885,7 +2881,7 @@ function showClocks() {
   if (go) return
   const me = game.settings.player
   // the clock on the table stands only in games with a time control, and stops when the game ends
-  const reframe = table?.setClock(started && game.clock && prefs.clock ? { left: game.clock, running: game.result ? null : game.turn } : null, me)
+  const reframe = table?.setClock(started && game.clock && prefs.clock && !planned() ? { left: game.clock, running: game.result ? null : game.turn } : null, me)
   // the camera makes room for it, or takes the room back
   if (reframe && !posing) lookFrom(above)
   for (const [id, c] of [['you-clock', me], ['rival-clock', other(me)]] as const) {
@@ -3760,12 +3756,38 @@ button('flip').onclick = () => {
   lookFrom(above)
 }
 let above = false
-function lookFrom(top: boolean) {
+function lookFrom(top: boolean, animate = true) {
   above = top
-  button('top').textContent = above ? 'Seat view' : 'Top view'
-  table.stage.view(side, above ? 'top' : 'seat', performance.now())
+  // in 2D there is one view, and the button brings it back after the board was slid and zoomed
+  button('top').textContent = planned() ? 'Whole board' : above ? 'Seat view' : 'Top view'
+  table.stage.view(side, above ? 'top' : 'seat', performance.now(), animate)
 }
-button('top').onclick = () => lookFrom(!above)
+button('top').onclick = () => lookFrom(!planned() && !above)
+/** Whether the board of the game on the table is seen in 2D; the site's test always has the scene as it was. */
+const planned = () => !siteTesting && (go ? prefs.goView : prefs.chessView) === '2d'
+/** Has the table show the game in 2D or 3D, as chosen for it; `lookFrom` then takes the view there. Resolves once the men are changed. */
+function showPlan(): Promise<void> {
+  const plan = planned()
+  document.body.classList.toggle('plan', plan)
+  const b = button('view')
+  b.textContent = plan ? '3D' : '2D'
+  b.title = plan ? 'The board as it stands on the table' : 'The board from straight above: drag to slide it, scroll or pinch to zoom'
+  for (const name of ['chess', 'go'] as const) document.querySelector<HTMLInputElement>(`input[name="${name}-view"][value="${prefs[`${name}View`]}"]`)!.checked = true
+  // without the figures the men stay as they are, seen from above
+  return table.setPlan(plan).catch((e) => console.warn(`The figures of the 2D board could not be loaded: ${e instanceof Error ? e.message : e}`))
+}
+function chooseView(of: 'chess' | 'go', view: string) {
+  prefs[`${of}View`] = view === '2d' ? '2d' : '3d'
+  savePrefs()
+  if (!table || (of === 'go') !== !!go) return
+  void showPlan()
+  // the chess clock has no face from above
+  showClocks()
+  showGo(false)
+  lookFrom(false)
+}
+button('view').onclick = () => chooseView(go ? 'go' : 'chess', planned() ? '3d' : '2d')
+for (const of of ['chess', 'go'] as const) document.querySelectorAll<HTMLInputElement>(`input[name="${of}-view"]`).forEach((i) => (i.onchange = () => chooseView(of, i.value)))
 button('panel-toggle').onclick = () => openPanel(!$('panel').classList.contains('open'))
 button('settings-open').onclick = () => {
   // on a small screen the board stands over the settings, so that what is chosen can be seen
@@ -3919,21 +3941,12 @@ for (const [i, side, name] of [[0, 'w', 'white-wood'], [1, 'b', 'black-wood']] a
     savePrefs()
     table.setTimbers(...timbers())
   })
-document.querySelectorAll<HTMLInputElement>('input[name="go-view"]').forEach((i) => {
-  i.checked = i.value === prefs.goView
-  i.onchange = () => {
-    prefs.goView = i.value === '2d' ? '2d' : '3d'
-    savePrefs()
-    $('go-view-note').hidden = !go?.settings.online
-  }
-})
-// a page has the 3D scene or it does not: the other kind is loaded once Settings is closed, with the game kept
+// a page has the 3D scene or it does not, as the go network's place asks: the other kind is loaded once Settings is closed, with the game kept
 dialog('settings').addEventListener('close', () => {
-  $('go-view-note').hidden = true
   const wanted = pageFor(go)
   if (!go || go.settings.online || wanted === page) return
   keepGo()
-  const why = `the ${prefs.goView === '2d' ? '2D' : '3D'} go board was chosen`
+  const why = 'the graphics card was chosen for go, or given up'
   if (goOnly) reloadFor(why)
   else void (wanted === 'flat' ? takePictures(go) : Promise.resolve()).finally(() => void handOver(why))
 })
@@ -4084,7 +4097,11 @@ offer('surfaces', 'surface', Object.entries(SURFACES).map(([value, t]: [string, 
 // ---- photo mode -------------------------------------------------------------------
 let posing = false
 const select = (id: string) => $<HTMLSelectElement>(id)
-const PHOTO_HELP = matchMedia('(pointer: coarse)').matches ? 'Drag to turn, pinch to come closer, move two fingers to shift.' : 'Drag to turn, scroll to come closer, drag with the right button to shift.'
+const photoHelp = () => {
+  const touch = matchMedia('(pointer: coarse)').matches
+  if (planned()) return `Drag to shift, ${touch ? 'pinch' : 'scroll'} to come closer.`
+  return touch ? 'Drag to turn, pinch to come closer, move two fingers to shift.' : 'Drag to turn, scroll to come closer, drag with the right button to shift.'
+}
 const shape = () => (select('photo-shape').value === 'screen' ? innerWidth / innerHeight : Number(select('photo-shape').value))
 function showFrame() {
   $('photo').style.setProperty('--shape', String(shape()))
@@ -4104,7 +4121,7 @@ function openPhoto(on: boolean) {
     return button('photo-open').focus()
   }
   select('photo-backdrop').value = backdrop()
-  $('photo-note').textContent = PHOTO_HELP
+  $('photo-note').textContent = photoHelp()
   showFrame()
   button('photo-save').focus()
 }
@@ -5132,7 +5149,7 @@ async function open() {
   document.body.classList.toggle('flat', flat)
   document.body.classList.toggle('live', page === 'live')
   try {
-    if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'), backdrop(), prefs.goView === '2d')
+    if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'), backdrop())
     else if (page === 'live') table = (await LiveTable.open($<HTMLCanvasElement>('scene'), backdrop(), (f) => loading.style.setProperty('--done', String(f)))).asTable
     else table = await Table.open(
       $<HTMLCanvasElement>('scene'),
@@ -5160,7 +5177,9 @@ async function open() {
   looks.knights(false)
   setOut()
   side = seat()
-  table.stage.view(side, 'seat', 0, false)
+  // a game of go sets its own view
+  if (!go) await showPlan()
+  lookFrom(false, false)
   sync()
   if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)

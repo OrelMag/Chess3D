@@ -8,6 +8,7 @@ import { BACKDROPS, type BackdropName } from './backdrop'
 import { Board, type BoardLook, type Marks } from './board'
 import { SURFACES, lay, type Surface, type SurfaceName } from './surfaces'
 import { Clock, CLOCK_REACH, type ClockState } from './clock'
+import { figures } from './figures'
 import { Goban, type GoStand } from './goban'
 import { occluders } from './occlusion'
 import type { GoSize } from '../go'
@@ -75,6 +76,7 @@ export class Table {
       const now = performance.now()
       const pressing = clock.update(now - then)
       then = now
+      pieces.face(stage.controls.getAzimuthalAngle())
       const moving = pieces.update(now)
       const stones = this.made?.update(now) ?? false
       if (this.made?.group.visible) this.made.shade()
@@ -95,7 +97,9 @@ export class Table {
     const [x, z] = centre(square)
     const { camera } = this.stage
     const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(aside)
-    const p = new Vector3(x, height, z).add(right).project(camera)
+    // a flat figure has no height: the place is a corner of its square
+    if (this.pieces.flat) right.setLength(0.36).add(new Vector3().setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(0.36))
+    const p = new Vector3(x, this.pieces.flat ? 0 : height, z).add(right).project(camera)
     if (p.z > 1) return null
     const r = this.stage.renderer.domElement.getBoundingClientRect()
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height }
@@ -196,6 +200,22 @@ export class Table {
     return true
   }
   private bowlsTall: boolean | null = null
+
+  // ---- 2D --------------------------------------------------------------------
+  private plan = false
+  /**
+   * The board in 2D, whichever stands there: seen from straight above, the chessmen as flat figures; call it after
+   * `playGo`. The next view goes there. It is done once the figures are there; should they not come, the men stay.
+   */
+  async setPlan(on: boolean) {
+    this.plan = on
+    this.stage.setPlan(on)
+    if (this.playingGo) return
+    const flat = on ? await figures() : null
+    if (this.plan !== on || this.playingGo || this.pieces.flat === on) return
+    this.pieces.setFlat(flat)
+    this.stage.disturb()
+  }
 
   // ---- marks ---------------------------------------------------------------
   private marks: Marks = {}
@@ -339,6 +359,7 @@ export class Table {
   }
   /** The nearest standing piece whose outline the ray crosses (a tapering column). */
   private pieceUnder(e: PointerEvent): Piece | null {
+    if (this.pieces.flat) return this.pieces.at(this.squareUnder(e) ?? '') ?? null
     const { origin: o, direction: d } = this.aim(e)
     let best: Piece | null = null
     let near = Infinity
