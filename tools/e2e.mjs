@@ -312,7 +312,7 @@ step('draws: offered by the computer, turned down, then agreed')
 }
 
 if (plays('watch')) {
-if (!plays('chess') && !plays('games')) await sitDown()
+if (!plays('chess') && !plays('games') && !plays('draws')) await sitDown()
 // two artificial players, set up through the dialog
 await p.click('#new'); await p.check('input[value=watch]')
 await p.locator('#white-level').fill('1100'); await p.locator('#level').fill('2650')
