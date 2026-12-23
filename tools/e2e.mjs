@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, pawns, goendgames, rules, offline, menu, menuphone, menuturn) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menuphone', 'menuturn']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -845,6 +845,23 @@ await p.unroute('**/goproblems.json')
 step('menu: puzzles and the library from it, and what went wrong said there')
 
 }
+if (plays('menusettings')) {
+// Settings from the menu, with no board made yet: every choice is taken, for chess and for go, and the board made after wears it
+const desk = await fresh({ viewport: { width: 1200, height: 800 } })
+p = await desk.newPage(); watch(p)
+await p.goto(front); await p.waitForSelector('#menu[open]'); await p.waitForTimeout(2500)
+const every = () => p.evaluate(() => { let n = 0; for (const i of document.querySelectorAll('#settings input')) { if (i.name === 'settings-game' || i.disabled) continue; i.click(); n++; if (i.type === 'checkbox') i.click() } return n })
+await p.click('#menu-settings'); assert.equal(await p.isVisible('#settings-games'), true); await Promise.all([p.waitForEvent('download'), p.click('#export-stl')]); await p.click('#tab-play'); assert.equal(await p.isVisible('#copy-pgn'), false); await p.click('#tab-pieces'); assert.equal(await p.isVisible('#designs'), true)
+assert.ok((await every()) > 40)
+await p.evaluate(() => { for (const [n, v] of [['design', 'german'], ['backdrop', 'evening'], ['chess-view', '3d'], ['go-view', '3d'], ['board', 'walnut']]) document.querySelector(`input[name="${n}"][value="${v}"]`)?.click() })
+await p.check('input[name=settings-game][value=go]'); assert.equal(await p.isVisible('#go-stones'), true); assert.equal(await p.isVisible('#designs'), false)
+await p.click('#settings .primary'); assert.equal(await p.isVisible('#menu[open]'), true); await p.waitForFunction(() => !document.body.classList.contains('go'))
+await p.click('#menu-chess'); await p.click('#new-start'); await table(); await p.waitForTimeout(1500)
+assert.deepEqual(await p.evaluate(() => { const t = staunton.table, k = JSON.parse(localStorage.getItem('staunton.prefs')); return [t.wantedSet, k.design, t.wanted, k.backdrop] }).then(([a, b, c, d]) => [a === b, c === d]), [true, true])
+await p.screenshot({ path: '.shots/e-menu-settings.png' })
+await p.click('#settings-open'); assert.equal(await p.isVisible('#settings-games'), false); await p.click('#tab-play'); assert.equal(await p.isVisible('#copy-pgn'), true); await p.click('#settings .primary')
+step('menu: Settings from it, before there is a board')
+}
 if (plays('menuphone') || plays('menuturn')) {
 // an iPhone with the network on the graphics card: every choice in the menu is one page, or one handing over where the board is to be photographed
 const phone = await fresh({ viewport: { width: 402, height: 714 }, screen: { width: 402, height: 874 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
@@ -865,8 +882,15 @@ const small = async (size) => { await p.click('#menu-go'); await p.check('input[
 if (plays('menuphone')) {
 await menu(); await p.screenshot({ path: '.shots/e-menu-phone.png' })
 assert.equal(await p.evaluate(() => window.scenes), 0, 'the menu made a 3D scene')
+await p.tap('#menu-settings'); await p.tap('#settings-games label:nth-child(2)'); await p.tap('#tab-play'); await p.waitForSelector('#go-gpu-row:not([hidden])')
+await p.screenshot({ path: '.shots/e-menu-phone-settings.png' })
+await p.evaluate(() => { document.querySelector('#go-gpu').click(); document.querySelector('#go-gpu').click() }); await p.tap('#settings .primary'); await p.waitForTimeout(500)
+assert.deepEqual(await p.evaluate(() => [document.querySelector('#menu').open, document.querySelector('#go-gpu').checked, window.scenes]), [true, true, 0]); assert.equal(loads.length, 0, 'Settings over the menu loaded the page')
 await small(9); await worn()
 assert.equal(await settled(), 1, 'a first game of go loaded the page more than once')
+await menu(); await p.setViewportSize({ width: 740, height: 340 }); await p.waitForTimeout(400); await p.screenshot({ path: '.shots/e-menu-sideways.png' })
+assert.ok(await p.evaluate(() => document.querySelector('#menu-settings').getBoundingClientRect().bottom <= innerHeight), 'Settings lies below a phone on its side')
+await p.setViewportSize({ width: 402, height: 714 })
 await menu(); await p.click('#menu-resume'); await worn()
 assert.equal(await settled(), 0, 'going on with go loaded the page again')
 await menu(); await small(9); await worn()
@@ -1465,6 +1489,50 @@ await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w',
 await say('e4'); await halted(); assert.match(await card(), /can be taken in passing/); await p.click('#coach-on'); await until(2)
 await p.click('#resign'); await p.click('#review'); await p.waitForFunction(() => /accuracy/.test(document.querySelector('#advice').textContent), null, { timeout: 60000 })
 step('chess: after the game, the ideas missed and the lesson that fits; help fades')
+}
+if (plays('coachphone')) {
+// the coach on an iPhone, where it once was silent at go on the graphics card: both games, with a finger
+const phone = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
+p = await phone.newPage(); watch(p)
+await p.addInitScript(() => { if (location.protocol !== 'about:' && !localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on') })
+const card = () => p.textContent('#coach-said')
+const shown = (id) => p.waitForSelector(`${id}:not([hidden])`, { timeout: 90000 })
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.check('input[name=game][value=chess]'); await p.check('input[name=coach][value=all]'); await p.tap('#new-start')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone') && !document.querySelector('#new-game').open)
+const at = async (sq) => p.touchscreen.tap(...(await p.evaluate((sq) => { const { stage, pieces } = staunton.table, v = pieces.all[0].position.clone().set(sq.charCodeAt(0) - 97 - 3.5, 0, 4.5 - Number(sq[1])).project(stage.camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight] }, sq)))
+await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }, { start: 'rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 0 3', moves: [], result: null, turn: 'w', games: 1 }))
+await p.waitForTimeout(2500); await p.waitForFunction(() => !staunton.table.stage.glide && !staunton.table.pieces.moving && staunton.game().playersTurn); await at('h5'); await p.waitForTimeout(300); await at('h7'); await p.waitForFunction(() => staunton.game().ply === 1, null, { timeout: 10000 }); await shown('#coach')
+assert.match(await card(), /Qxh7\./); await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-coach-iphone-chess.png' })
+await p.tap('#coach-show'); await p.waitForFunction(() => !staunton.game().ply && document.querySelector('#coach').hidden)
+step('chess: the coach on an iPhone')
+await p.tap('#panel-toggle'); await p.waitForTimeout(400); await p.screenshot({ path: '.shots/e-drawer.png' }); await p.locator('#settings-open').scrollIntoViewIfNeeded(); await p.tap('#settings-open'); assert.equal(await p.isVisible('#settings[open]'), true); await p.tap('#settings .primary')
+const seated = () => p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 })
+await p.evaluate(() => document.querySelector('#new').click()); await p.check('input[name=game][value=go]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-who][value=computer]'); await p.check('input[name=go-colour][value=b]'); await p.check('input[name=go-coach][value=all]')
+await p.tap('#new-start'); await seated(); await p.waitForTimeout(1000)
+const tap = async (name) => { const { x, y } = await p.evaluate((name) => staunton.table.goban.onPage(staunton.go().parse(name), staunton.table, true), name); await p.touchscreen.tap(x, y) }
+const length = (n) => p.waitForFunction((n) => staunton.go().moves.length === n, n, { timeout: 60000 })
+await p.waitForFunction(() => staunton.goPlayer.state === 'ready', null, { timeout: 60000 }); assert.equal(await p.evaluate(() => staunton.goPlayer.gpu), true, 'the graphics card is not used')
+await tap('A1'); await shown('#coach'); assert.match(await card(), /A1\. This cost about \d+ points/); assert.equal(await p.evaluate(() => staunton.go().moves.length), 1)
+await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-coach-iphone-go.png' })
+await p.tap('#panel-toggle'); await p.locator('#settings-open').scrollIntoViewIfNeeded(); await p.tap('#settings-open'); assert.equal(await p.isVisible('#settings[open]'), true); await p.tap('#settings .primary'); assert.equal(await p.isVisible('#coach'), true); await length(1)
+await p.tap('#coach-show'); await length(0); assert.equal(await p.isVisible('#coach'), false); await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-coach-iphone-better.png' })
+await tap('A1'); await shown('#coach'); await p.tap('#coach-on'); await length(2)
+step('go: the coach stops at a costly move on an iPhone’s graphics card')
+// with reasons, or word that the device is too slow for them; and the board turns while it reads
+await p.evaluate(() => { document.querySelector('#new').click() }); await p.check('input[name=go-coach][value=why]'); await p.tap('#new-start'); await p.waitForFunction(() => !document.querySelector('#new-game').open && staunton.go() && !staunton.go().moves.length); await seated()
+await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { b: '15k' } }); for (const m of 'E5 F6 F5 E6 D6 D5 D4 C5 C6 C4 D3 C3 C2'.split(' ')) g.play(m); staunton.enterGo(g) })
+await p.waitForFunction(() => document.body.classList.contains('flat') && staunton.go()?.moves.length === 13 && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 })
+// the board is seen from White's side now: the page may photograph it afresh first
+await p.waitForTimeout(3500); await seated(); await p.waitForTimeout(800)
+await p.evaluate(() => { const { camera, controls } = staunton.table.stage; camera.position.applyAxisAngle(camera.up, 0.5); controls.update() }); await p.waitForTimeout(300)
+assert.equal(await p.evaluate(() => !!staunton.table.pictured), false, 'the board does not turn while the coach reads')
+await p.screenshot({ path: '.shots/e-coach-iphone-ask.png' })
+await tap('B2'); await shown('#coach-back'); assert.match(await card(), /B2\. /)
+if (await p.isVisible('#coach-line')) { await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-coach-iphone-why.png' }); await p.tap('#coach-line'); await p.waitForFunction(() => document.querySelectorAll('#go-letters i').length > 3); await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-coach-iphone-line.png' }) }
+else console.log('   too slow here for reasons')
+await p.tap('#coach-back'); await length(13)
+step('go: the coach’s reasons on an iPhone’s graphics card, the board turned meanwhile')
 }
 if (plays('goendgames')) {
 // an endgame of go: a costly move is taken back with its price, a hint and the right moves lead to the count, and the next one comes

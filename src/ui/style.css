@@ -833,9 +833,6 @@ a {
   color: var(--soft);
   font-size: 13px;
 }
-#menu #menu-library {
-  grid-column: 1 / -1;
-}
 #menu #menu-resume {
   grid-template-columns: auto 1fr;
   gap: 16px;
@@ -867,10 +864,15 @@ a {
     margin-bottom: 0;
   }
   #menu nav {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
-  #menu #menu-library {
-    grid-column: auto;
+  #menu > div,
+  #menu nav {
+    gap: 8px;
+  }
+  #menu-board canvas {
+    width: 56px;
+    height: 56px;
   }
   #menu button {
     padding: 10px 12px;
