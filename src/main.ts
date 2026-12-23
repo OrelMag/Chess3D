@@ -53,7 +53,7 @@ import { drawLibrary, thumbnail } from './ui/library'
 import { drawProgress } from './ui/progress'
 import { captureMove, CROSSCUT, isCaptureLevel } from './capturego'
 import { readGroup, type GroupRead } from './goread'
-import { numbered, pliesFor, RARE, WhyReader, type GoQuestion, type GoWhy } from './gowhy'
+import { CONFIRM_LOOK, numbered, pliesFor, worthStop, RARE, WhyReader, type GoQuestion, type GoWhy } from './gowhy'
 import { goFacts, stillOpen } from './gorules'
 import { factsOf, inDanger, MOVES, whyNot, whyNotTyped, whyStuck, type Fact } from './rules'
 import { BOOKS, chessStage, GO_BOOKS, goFollow, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type Shown } from './course'
@@ -635,7 +635,8 @@ function goChanged(player: GoPlayer) {
     showGraphics()
   }
   if (player.state !== 'loading') return
-  if (goThinking && go === goThinking.g) say(player.loadingText)
+  // KataGo's network fetched for the coach is not what the computer's move waits for
+  if (goThinking && go === goThinking.g && !(player === katago && goPlayer !== katago)) say(player.loadingText)
   if (goReviewing) button('go-review-start').textContent = player.loadingText
   if (goExplaining) button('go-explain').textContent = player.loadingText
   if (goAdvising) button('go-suggest').textContent = player.loadingText
@@ -1003,11 +1004,16 @@ function paced(g: Go): Promise<void> {
 }
 /** Whether the coach gives reasons here: where a line can be played on in time, to check them. */
 const reasoned = (g: Go) => coached(g) && prefs.goCoach === 'why' && pliesFor(goPlayer.lookAt(g.size)) > 0
+/**
+ * KataGo's own network, to confirm the coach's reasons on the larger boards, where the other finds fewer and is wrong
+ * more often: where it may read moves through, once it is there, and on a card fast enough.
+ */
+const confirms = (g: Go) => (g.size > 9 && readsThrough() && katago.state === 'ready' && katago.gpu && katago.lookAt(g.size) <= CONFIRM_LOOK ? (position: Go) => katago.think(position, KATA) : null)
 let whys: { g: Go; reader: WhyReader } | null = null
 function whyReader(g: Go): WhyReader {
   if (whys?.g !== g) {
     whys?.reader.stop()
-    whys = { g, reader: new WhyReader(g.settings, (position) => thinkAs(position, REVIEW_RANK), () => pliesFor(goPlayer.lookAt(g.size))) }
+    whys = { g, reader: new WhyReader(g.settings, (position) => thinkAs(position, REVIEW_RANK), () => pliesFor(goPlayer.lookAt(g.size)), () => confirms(g)) }
   }
   return whys.reader
 }
@@ -1017,6 +1023,16 @@ let goAsked: { g: Go; key: string; q: GoQuestion; hinted: boolean; /** not put t
 async function whyLooks(g: Go) {
   const key = movesKey(g)
   const reader = whyReader(g)
+  // fetched meanwhile, as for a review; until it is there the coach does without. A card's first looks are several times
+  // slower than the rest, and would have it taken for too slow
+  if (g.size > 9 && readsThrough() && katago.state === 'idle')
+    void katago
+      .load()
+      .then(async () => {
+        const position = copyGame(g)
+        for (let i = 0; i < 6 && go === g && katago.gpu; i++) await katago.think(position, KATA)
+      })
+      .catch(() => undefined)
   const q = await reader.ask(g.moves, (position) => thinkAs(position, levelOf(g, position.turn) ?? REVIEW_RANK))
   if (go === g && movesKey(g) === key && reasoned(g)) {
     if (q && !(goAsked?.g === g && goAsked.key === key)) {
@@ -1053,7 +1069,8 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
       return false
     }
     // a good move that few of the level would find is worth a stop
-    let stop = !w.good
+    // told in passing where it is not worth a stop: it still counts as missed
+    let stop = !w.good && worthStop(g.size, w.lost ?? 0, w.fell ?? 0)
     if (w.good && idea && asksAbout(mastery(), idea)) {
       const earlier = Go.restore({ settings: g.settings, moves: g.moves.slice(0, -1), dead: [], counting: false, result: null })
       const r = await thinkAs(earlier, levelOf(g, w.colour) ?? REVIEW_RANK)
@@ -1115,7 +1132,7 @@ function showGoIdeas(g: Go) {
   drawIdeas('go-ideas', l ? told(l, g.moves) : [], mastery(), IDEAS, (n) => String(n + 1), goLook)
 }
 /** the move the coach stopped the game at, and those the player stood by */
-let goCoached: { g: Go; key: string; m: Pick<GoMoveReview, 'colour' | 'move' | 'label' | 'better'>; said: string; why?: GoWhy; /** said in passing: the game goes on */ passing?: boolean } | null = null
+let goCoached: { g: Go; key: string; m: Pick<GoMoveReview, 'colour' | 'move' | 'label' | 'better'> & Partial<Pick<GoMoveReview, 'lost' | 'before' | 'after'>>; said: string; why?: GoWhy; /** said in passing: the game goes on */ passing?: boolean } | null = null
 /** whether the board shows what follows the move, or what would have followed elsewhere */
 let coachLine = false
 let coachLettered = false
@@ -1130,11 +1147,13 @@ async function coachHolds(g: Go, still: () => boolean): Promise<boolean> {
     if (reasoned(g)) return await whyHolds(g, still)
     const { m, said } = goCoached?.g === g && goCoached.key === key ? goCoached : await coachLast(g.settings, g.moves, (position) => coachThinks(g, position))
     if (!still() || !(COACHING[prefs.goCoach as keyof typeof COACHING] as readonly string[]).includes(m.label)) return false
-    goCoached = { g, key, m, said }
+    // where the device is too slow for the reasons asked for, it stops no more often than with them
+    const passing = prefs.goCoach === 'why' && !worthStop(g.size, m.lost ?? 0, (m.before ?? 0) - (m.after ?? 0))
+    goCoached = { g, key, m, said, passing }
     // the note on fetching or starting the network
     say(null)
     showGo(false)
-    return true
+    return !passing
   } catch {
     // the game goes on without it
     return false

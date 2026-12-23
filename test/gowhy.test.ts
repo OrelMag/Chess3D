@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Go, KOMI, type GoSettings } from '../src/go'
 import type { Reading } from '../src/engine/kata'
-import { numbered, pliesFor, WhyReader } from '../src/gowhy'
+import { numbered, pliesFor, WhyReader, worthStop } from '../src/gowhy'
 
 const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
 const empty = new Go(settings)
@@ -110,6 +110,26 @@ describe('why a move of go is good or costly', () => {
     // beside Black's last move at G7
     expect((await reader.ask(start, level('H8', 0.9)))!.text).toMatch(/still open to both/)
     expect(await new WhyReader(settings, network(false).think, () => 12).ask(start, level('B2', 0.9))).toBeNull()
+  })
+
+  it('looks further for a reason where a stronger network can confirm it, and tells none that it denies', async () => {
+    const { think } = network()
+    // at the first look the right side only leans; it is settled at the end of the lines
+    const leaning = async (go: Go) => {
+      const r = await think(go)
+      return go.moves.length <= 4 ? { ...r, ownership: r.ownership.map((x) => x * 0.2) } : r
+    }
+    expect(await new WhyReader(settings, leaning, () => 12).why([...start, 'B2'])).toMatchObject({ kind: null })
+    expect(await new WhyReader(settings, leaning, () => 12, () => network().think).why([...start, 'B2'])).toMatchObject({ kind: 'area' })
+    expect(await new WhyReader(settings, leaning, () => 12, () => network(false).think).why([...start, 'B2'])).toMatchObject({ kind: null, label: 'blunder' })
+    // what the first look finds is held to it too
+    expect(await new WhyReader(settings, think, () => 12, () => network(false).think).why([...start, 'B2'])).toMatchObject({ kind: null })
+    expect(await new WhyReader(settings, leaning, () => 12, () => () => Promise.reject(new Error('gone'))).why([...start, 'B2'])).toMatchObject({ kind: null })
+  })
+
+  it('stops on a large board for the chances or a big loss', () => {
+    expect([worthStop(19, 6, 0.01), worthStop(13, 6, 0.01), worthStop(9, 6, 0.01)]).toEqual([false, false, true])
+    expect([worthStop(19, 12, 0), worthStop(19, 1, 0.12)]).toEqual([true, true])
   })
 
   it('knows a move as good as the first choice, so that the answer to a question is not met with silence', async () => {

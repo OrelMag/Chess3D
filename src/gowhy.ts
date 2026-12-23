@@ -11,6 +11,9 @@ import { explain, explainLast, judgeGo, NAME, type GoLabel } from './goreview'
 
 /** How far a line is played on. Twenty moves was what the reasons were checked with; under a dozen settles little. */
 export const PLIES = { most: 20, least: 12 }
+/** How far a stronger network plays on to confirm a reason, and the slowest look (in milliseconds) with which it is asked: two such lines, some four seconds. */
+export const CONFIRM = 30
+export const CONFIRM_LOOK = 65
 /** How long a player who moves at once may be kept waiting, in milliseconds: for three lines, none of them ready. */
 const PATIENCE = 6000
 const LINES = 3
@@ -44,8 +47,16 @@ export interface GoWhy {
   begins: Stone
   /** the better move, for a costly one */
   better: string | null
+  /** for a costly one: the points it cost, and how much of the winning chances */
+  lost?: number
+  fell?: number
   said: string
 }
+/**
+ * Whether a costly move is worth stopping the game for. On a large board a game is long and mostly played once it is
+ * decided, where the coach stopped at one move in five: there it stops for the chances, or for a big loss.
+ */
+export const worthStop = (size: GoSize, lost: number, fell: number) => size === 9 || fell >= 0.05 || lost >= 10
 
 /** What to ask the player before a move that matters: the question, and a hint for who asks for one. */
 export interface GoQuestion {
@@ -70,34 +81,51 @@ const blacks = (go: Go, r: Reading) => {
   return { lead: s * r.lead, win: go.turn === 'b' ? r.win : 1 - r.win, own: r.ownership.map((x) => s * x) }
 }
 
-/** The largest connected part of the board that is the mover's in one world and not in the other. */
-function between(go: Go, colour: Stone, better: Line, worse: Line): { kind: keyof typeof ASK; points: number[] } | null {
+type Changed = { kind: keyof typeof ASK; points: number[] }
+/** How few points are a reason: two stones, or three empty points. */
+const FEWEST = { 'own stones': 2, 'their stones': 2, area: 3 }
+
+/**
+ * The connected parts of the board that are the mover's in one world and not in the other, the largest first, and of
+ * each the points that pass the test: played on, they are the mover's in the one line and the other side's in the other.
+ * They are looked for at the first look; `wide`, at the end of the lines, where more is settled and more is chance, so
+ * that what is found so has to be confirmed.
+ */
+function changes(go: Go, colour: Stone, better: Line, worse: Line, wide = false): { sum: number; found: Changed | null }[] {
   const s = colour === 'b' ? 1 : -1
-  const lost = better.first.own.map((x, p) => s * (x - worse.first.own[p]))
+  const least = wide ? 1 : 0.6
+  const lost = better.first.own.map((x, p) => {
+    const early = s * (x - worse.first.own[p])
+    return !wide ? early : early > 0.15 ? s * (better.last.own[p] - worse.last.own[p]) : 0
+  })
   const seen = new Set<number>()
-  let best: { points: number[]; sum: number } | null = null
+  const parts: { points: number[]; sum: number }[] = []
   for (let p = 0; p < lost.length; p++) {
-    if (seen.has(p) || lost[p] < 0.6) continue
+    if (seen.has(p) || lost[p] < least) continue
     const points = [p]
     seen.add(p)
     for (let i = 0; i < points.length; i++)
       for (const q of go.around(points[i]))
-        if (!seen.has(q) && lost[q] >= 0.6) {
+        if (!seen.has(q) && lost[q] >= least) {
           seen.add(q)
           points.push(q)
         }
     const sum = points.reduce((a, q) => a + lost[q], 0)
-    if (!best || sum > best.sum) best = { points, sum }
+    if (sum >= 3) parts.push({ points, sum })
   }
-  if (!best || best.sum < 3) return null
-  const own = best.points.filter((p) => go.at(p) === colour)
-  const theirs = best.points.filter((p) => go.at(p) === otherStone(colour))
-  const kind = own.length >= 2 && own.length >= theirs.length ? 'own stones' : theirs.length >= 2 ? 'their stones' : 'area'
-  const claimed = kind === 'own stones' ? own : kind === 'their stones' ? theirs : best.points.filter((p) => !go.at(p))
-  // the test itself: played on, these points are the mover's in the one line and the other side's in the other
-  const points = claimed.filter((p) => s * better.last.own[p] > 0.2 && s * worse.last.own[p] < -0.2)
-  return points.length >= (kind === 'area' ? 3 : 2) ? { kind, points } : null
+  return parts
+    .sort((a, b) => b.sum - a.sum)
+    .map(({ points: all, sum }) => {
+      const own = all.filter((p) => go.at(p) === colour)
+      const theirs = all.filter((p) => go.at(p) === otherStone(colour))
+      const kind = own.length >= 2 && own.length >= theirs.length ? 'own stones' : theirs.length >= 2 ? 'their stones' : 'area'
+      const claimed = kind === 'own stones' ? own : kind === 'their stones' ? theirs : all.filter((p) => !go.at(p))
+      const points = claimed.filter((p) => s * better.last.own[p] > 0.2 && s * worse.last.own[p] < -0.2)
+      return { sum, found: points.length >= FEWEST[kind] ? { kind, points } : null }
+    })
 }
+/** The largest part that changes hands, or null where it does not pass the test. */
+const between = (go: Go, colour: Stone, better: Line, worse: Line): Changed | null => changes(go, colour, better, worse)[0]?.found ?? null
 
 /** The point of a part that lies nearest its middle, to name it by. */
 function middle(go: Go, points: number[]): string {
@@ -177,6 +205,8 @@ export class WhyReader {
     private think: (go: Go) => Promise<Reading>,
     /** how far lines go: a device's speed is only known once the network has run */
     private plies: () => number,
+    /** a stronger network to confirm a reason with, where the device has one that is fast enough */
+    private judge: () => ((go: Go) => Promise<Reading>) | null = () => null,
   ) {}
 
   /** The game was left: a line under way ends at its next look. */
@@ -214,6 +244,24 @@ export class WhyReader {
       r = await this.think(go)
     }
     return { moves, first, last: blacks(go, r) }
+  }
+
+  /** Of the points a reason is about, those that still change hands when the stronger network plays both choices on; null where most do not. */
+  private async confirmed(judge: (go: Go) => Promise<Reading>, colour: Stone, better: readonly string[], worse: readonly string[], found: Changed): Promise<Changed | null> {
+    const ends: Float32Array[] = []
+    for (const moves of [better, worse]) {
+      const go = this.at(moves)
+      let r = await judge(go)
+      for (let i = 0; i < CONFIRM && r.moves[0].move !== 'pass'; i++) {
+        if (this.stopped) throw new Error('The game was left')
+        go.play(r.moves[0].move)
+        r = await judge(go)
+      }
+      ends.push(blacks(go, r).own)
+    }
+    const s = colour === 'b' ? 1 : -1
+    const points = found.points.filter((p) => s * ends[0][p] > 0.2 && s * ends[1][p] < -0.2)
+    return points.length >= Math.max(FEWEST[found.kind], found.points.length / 2) ? { ...found, points } : null
   }
 
   private best(go: Go): Promise<string> {
@@ -292,9 +340,19 @@ export class WhyReader {
       if (label !== 'good') {
         // the better move has to be better at the end of the lines too
         if (label === 'inaccuracy' || s * (rival.last.lead - played.last.lead) < 1) return null
-        const changed = between(go, colour, rival, played)
-        const found = changed && reached(go, changed.points, [move, best, ...played.moves.slice(0, SHOWN)]) ? changed : { kind: null, points: [] }
-        const w = { ...found, colour, move, label, good: false, owner: otherStone(colour), line: played.moves, begins: otherStone(colour), better: best }
+        const near = (c: Changed | null): c is Changed => !!c && reached(go, c.points, [move, best, ...played.moves.slice(0, SHOWN)])
+        const judge = this.judge()
+        let changed: Changed | null = null
+        if (judge) {
+          // more is looked for where it can be confirmed; a network that fails leaves only the cost
+          const wide = changes(go, colour, rival, played, true).map((c) => c.found).find(near)
+          if (wide) changed = await this.confirmed(judge, colour, [...earlier, best], moves, wide).catch(() => null)
+        } else {
+          const c = between(go, colour, rival, played)
+          if (near(c)) changed = c
+        }
+        const found = changed ?? { kind: null, points: [] }
+        const w = { ...found, colour, move, label, good: false, owner: otherStone(colour), line: played.moves, begins: otherStone(colour), better: best, lost: cost.lost, fell: cost.before - cost.after }
         let said = tell(go, w, cost)
         // no part of the board to speak of: what can be seen on it, such as stones in atari, but not what a glance expects
         if (!w.kind) await explainLast(this.settings, moves, this.think, (f) => (said = explain({ ...f, label, lost: cost.lost, before: cost.before, after: cost.after, swing: null }, false)))

@@ -209,7 +209,8 @@ function judgeMove(g: Go, move: string, i: number, r: Reading, next: Reading, fa
     swing: isGoFault(label) ? swing(g, g.board, colour, rival ? rival.ownership.map((x) => -x) : r.ownership, next.ownership) : null,
   }
   if (facing) {
-    const own = [...g.inAtari()].filter((q) => g.at(q) === colour).map((q) => ({ at: g.name(q), stones: g.chainAt(g.board, q).stones.length }))
+    // stones given up long ago may stand in atari all game, and are not what the move cost
+    const own = [...g.inAtari()].filter((q) => g.at(q) === colour && r.ownership[q] > -0.5).map((q) => ({ at: g.name(q), stones: g.chainAt(g.board, q).stones.length }))
     const [x, y] = p < 0 ? [0, 0] : g.xy(p)
     const [bx, by] = top === 'pass' ? [0, 0] : g.xy(top)
     const edge = p >= 0 && i < g.size * 2 && Math.min(x, y, g.size - 1 - x, g.size - 1 - y) === 0
