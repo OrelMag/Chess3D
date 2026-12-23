@@ -368,10 +368,10 @@
               <label><input type="radio" name="go-colour" value="none" /><span>Watch</span></label>
             </fieldset>
             <label class="rank" for="go-rank"><span id="go-rank-label">Opponent’s rank</span> <output id="go-rank-name"></output></label>
-            <input id="go-rank" type="range" min="0" max="29" step="1" />
+            <input id="go-rank" type="range" min="0" max="30" step="1" />
             <div id="go-rank-white">
               <label class="rank" for="go-rank-w">White’s rank <output id="go-rank-w-name"></output></label>
-              <input id="go-rank-w" type="range" min="0" max="29" step="1" />
+              <input id="go-rank-w" type="range" min="0" max="30" step="1" />
             </div>
             <fieldset id="go-think">
               <legend>Thinking time</legend>
@@ -389,7 +389,7 @@
               <label><input type="radio" name="go-coach" value="why" /><span>With reasons</span></label>
             </fieldset>
             <p class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. With reasons, on 9×9 and a device fast enough to play on and check them, it also says why a good move was good, and asks a question before a move that is easily missed. In games without a clock.<span id="go-coach-where"></span></p>
-            <p class="note">The computer plays as people of that rank play, from KataGo’s network trained on their games. It is downloaded once, about 27 MB.<span id="go-where"></span></p>
+            <p class="note">The computer plays as people of that rank play, from KataGo’s network trained on their games. It is downloaded once, about 27 MB; KataGo at the far right is a network of its own, 29 MB more.<span id="go-where"></span></p>
           </div>
           <details id="go-file">
             <summary>Open a game record (SGF)</summary>
@@ -757,6 +757,10 @@
           <label class="check go-only"><input id="go-atari" type="checkbox" /><span>Mark stones in atari, and a point closed by ko</span></label>
           <label class="check go-only" id="go-gpu-row" hidden><input id="go-gpu" type="checkbox" /><span>Graphics card for the computer’s go</span></label>
           <p class="note go-only" id="go-gpu-note" hidden></p>
+          <div id="effort-choice">
+            <label class="check"><input id="effort" type="checkbox" checked /><span>Let the computer work hard</span></label>
+            <p class="note">Several of the processor’s cores for reviews and for the strongest level at chess, and at go, on the graphics card, reading while you think and reviews that read the costly moves through. Turn it off for a quieter, cooler device: play and reviews are then lighter, and reviews at chess slower.</p>
+          </div>
           <label class="check"><input id="sound" type="checkbox" checked /><span>Sound</span></label>
           <button type="button" id="install" hidden>Install as an app</button>
           <div class="tools">
@@ -770,8 +774,8 @@
             <summary>About the opponent</summary>
             <p class="go-only">
               At go you play KataGo’s Human SL network, trained on people’s games. It picks moves that players of the chosen rank choose,
-              from 20 kyu to 9 dan, mistakes included; the professional plays as professionals did in 2023. Given thinking time, it reads
-              ahead and plays better. At capture go the computer is a small search of our own.
+              from 20 kyu to 9 dan, mistakes included; the professional plays as professionals did in 2023. Past
+              it stands KataGo itself, a network that learnt from its own games and plays to win. Given thinking time, it reads ahead and plays better. At capture go the computer is a small search of our own.
             </p>
             <p class="chess">
               Up to 2600 you play Maia‑3, a network from the University of Toronto trained on human games. It picks moves that people of

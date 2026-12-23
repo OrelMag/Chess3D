@@ -160,6 +160,19 @@ interface Ply {
   captured: number[]
 }
 
+/** A number for each colour on each point, drawn at random but always the same, for `sumOf`. */
+const WEIGHTS = (() => {
+  let s = 20_261_223
+  const next = () => (s = (Math.imul(s, 1_103_515_245) + 12_345) >>> 0)
+  return Array.from({ length: 19 * 19 * 3 }, (_, i) => (i % 3 ? next() * 1024 + (next() >>> 22) : 0))
+})()
+/** A number for a whole board: the same for the same stones, and all but never the same for others. */
+function sumOf(board: Int8Array): number {
+  let sum = 0
+  for (let p = 0; p < board.length; p++) sum += WEIGHTS[3 * p + board[p]]
+  return sum
+}
+
 export class Go {
   readonly size: GoSize
   readonly moves: string[] = []
@@ -172,6 +185,8 @@ export class Go {
   private plies: Ply[]
   /** every whole-board position seen, for positional superko */
   private seen = new Map<string, number>()
+  /** their sums (`sumOf`): a position whose sum is not here is new */
+  private sums = new Map<number, number>()
 
   constructor(readonly settings: GoSettings) {
     this.size = settings.size
@@ -320,12 +335,18 @@ export class Go {
   private remember(board: Int8Array) {
     const k = this.key(board)
     this.seen.set(k, (this.seen.get(k) ?? 0) + 1)
+    const s = sumOf(board)
+    this.sums.set(s, (this.sums.get(s) ?? 0) + 1)
   }
   private forget(board: Int8Array) {
     const k = this.key(board)
     const n = (this.seen.get(k) ?? 1) - 1
     if (n) this.seen.set(k, n)
     else this.seen.delete(k)
+    const s = sumOf(board)
+    const m = (this.sums.get(s) ?? 1) - 1
+    if (m) this.sums.set(s, m)
+    else this.sums.delete(s)
   }
 
   // ---- moves -------------------------------------------------------------
@@ -345,7 +366,8 @@ export class Go {
       }
     if (this.chain(board, p).liberties === 0) return 'suicide'
     if (this.settings.scoring === 'area') {
-      if (this.seen.has(this.key(board))) return 'ko'
+      // the sum first: the key is slow to make, and this is asked of every point before each look of the network
+      if (this.sums.has(sumOf(board)) && this.seen.has(this.key(board))) return 'ko'
     } else {
       // simple ko: the position before the opponent's last move may not come back at once
       const before = this.plies[this.plies.length - 2]?.board

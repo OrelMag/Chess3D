@@ -153,6 +153,10 @@ Nothing is in progress. Suggested order:
 - [ ] A guided game of go, third step: after the game, which ideas were seen and missed, with the lessons that fit, and help that fades (M)
 - [x] Ladders and other ideas shown in the lessons: moves numbered as in a diagram, what follows, and Watch it first (`3ddafb9`)
 - [x] The professional at go keeps what it has read from move to move, and reads on while the player thinks, on a computer’s graphics card
+- [x] KataGo itself as a go opponent above the professional, with the network that plays to win
+- [x] Go reading that wastes less: it ends when settled, asks once about a position reached by two orders of moves, and replays the network’s steps on a computer’s card
+- [x] Go reviews that read the costly moves through, on a computer’s graphics card
+- [x] Settings › Let the computer work hard: the costly features off, for a quieter, cooler device
 
 ## Upkeep
 

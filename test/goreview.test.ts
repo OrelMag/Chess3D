@@ -162,3 +162,31 @@ describe('a move suggested', () => {
     expect(go.moves).toHaveLength(7)
   })
 })
+
+describe('a review that reads costly moves through', () => {
+  const moves = ['E5', 'C3', 'G7', 'C7']
+  // at a glance the second and the fourth move cost five points; read through, only the fourth does
+  const lead = [0, 0, 5, -5, 10]
+  const glance = async (g: Go) => reading(0.5, lead[g.moves.length], g.parse('A1')!)
+  it('believes the longer reading of those moves, and leaves the others as they were', async () => {
+    const asked: number[] = []
+    const shares: number[] = []
+    const deep = async (g: Go) => (asked.push(g.moves.length), g.moves.length < 3 ? reading(0.5, 0, g.parse('A1')!) : reading(0.5, g.moves.length === 3 ? 0 : 5, g.parse('B2')!))
+    const plain = await reviewGo(settings, moves, glance)
+    expect(plain.moves.map((m) => m.label)).toEqual(['good', 'mistake', 'good', 'mistake'])
+    const r = await reviewGo(settings, moves, glance, (s) => shares.push(s), undefined, deep)
+    expect(asked).toEqual([1, 2, 3, 4])
+    expect(r.moves.map((m) => m.label)).toEqual(['good', 'good', 'good', 'mistake'])
+    expect(r.moves[3].better).toBe('B2')
+    expect(r.moves[2]).toEqual(plain.moves[2])
+    expect(shares.at(-1)).toBeCloseTo(1)
+    expect([...shares].sort((a, b) => a - b)).toEqual(shares)
+  })
+  it('reads nothing through in a game without costly moves, and ends all the same', async () => {
+    const shares: number[] = []
+    let asked = 0
+    await reviewGo(settings, moves, async (g) => reading(0.5, 0, g.parse('A1')!), (s) => shares.push(s), undefined, async (g) => (asked++, glance(g)))
+    expect(asked).toBe(0)
+    expect(shares.at(-1)).toBe(1)
+  })
+})

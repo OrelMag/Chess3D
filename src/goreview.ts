@@ -253,21 +253,54 @@ export async function coachLast(settings: GoSettings, moves: readonly string[], 
  * Goes over the game: one reading of every position, the first before any move and the last after it.
  * `progress` hears how much is done; it stops, throwing, when `signal` is aborted.
  */
+/** the costliest moves a review reads through, at most, and how costly one must look for that */
+const CLOSELY = { most: 24, lost: 1, chances: 0.03 }
+/** the share of a review's time that the first pass takes, when there is a second */
+const FIRST = 0.35
+/**
+ * Goes over a game: one look at every position, and, given `deep`, a second pass that reads through the positions before
+ * and after each move that looks costly, since one look may be wrong about a fight. Those two readings judge that move
+ * alone: beside a neighbour that had one look, the difference between the two ways of reading would pass for a mistake.
+ */
 export async function reviewGo(
   settings: GoSettings,
   moves: readonly string[],
   think: (go: Go) => Promise<Reading>,
   progress: (share: number) => void = () => {},
   signal?: AbortSignal,
+  deep?: (go: Go) => Promise<Reading>,
 ): Promise<GoReview> {
   const go = new Go(settings)
   const readings: Reading[] = []
   for (let i = 0; ; i++) {
     signal?.throwIfAborted()
     readings.push(await think(go))
-    progress((i + 1) / (moves.length + 1))
+    progress(((i + 1) / (moves.length + 1)) * (deep ? FIRST : 1))
     if (i === moves.length) break
     step(go, moves[i], i)
+  }
+  const closely = new Map<number, [Reading, Reading]>()
+  if (deep) {
+    const doubted = moves
+      .map((_, i) => ({ i, ...cost(readings[i], readings[i + 1]) }))
+      .filter((c) => c.lost >= CLOSELY.lost || c.chancesLost >= CLOSELY.chances)
+      .sort((a, b) => b.lost + 40 * b.chancesLost - (a.lost + 40 * a.chancesLost))
+      .slice(0, CLOSELY.most)
+      .map((c) => c.i)
+      .sort((a, b) => a - b)
+    const g = new Go(settings)
+    let last: { at: number; r: Reading } | null = null
+    const at = async (i: number) => {
+      signal?.throwIfAborted()
+      while (g.moves.length < i) step(g, moves[g.moves.length], g.moves.length)
+      if (last?.at !== i) last = { at: i, r: await deep(g) }
+      return last.r
+    }
+    for (const [k, i] of doubted.entries()) {
+      closely.set(i, [await at(i), await at(i + 1)])
+      progress(FIRST + ((k + 1) / doubted.length) * (1 - FIRST))
+    }
+    if (!doubted.length) progress(1)
   }
   // the facts of each move are read from a second replay, now that every reading is known
   const g = new Go(settings)
@@ -276,7 +309,7 @@ export async function reviewGo(
   for (let i = 0; i <= moves.length; i++) {
     white.push(g.turn === 'w' ? readings[i].win : 1 - readings[i].win)
     if (i === moves.length) break
-    out.push(judgeMove(g, moves[i], i, readings[i], readings[i + 1]))
+    out.push(judgeMove(g, moves[i], i, ...(closely.get(i) ?? ([readings[i], readings[i + 1]] as const))))
   }
   return { white, moves: out }
 }
@@ -371,13 +404,14 @@ function contact(before: Go, after: Go, p: number): { saves: number; atari: numb
 
 /**
  * The move strong players would play in `g` and why: the network's likely moves looked at one step ahead, for as
- * long as `more` allows, through the eyes of `think`. The game on the table is left alone.
+ * long as `more` allows, through the eyes of `think`; or, given `deep`, the move a longer reading comes to. The game on
+ * the table is left alone.
  */
-export async function suggestMove(g: Go, think: (go: Go) => Promise<Reading>, more: (tried: number) => boolean): Promise<GoAdvice> {
+export async function suggestMove(g: Go, think: (go: Go) => Promise<Reading>, more: (tried: number) => boolean, deep?: (go: Go) => Promise<Reading>): Promise<GoAdvice> {
   const go = copyGame(g)
   const colour = go.turn
-  const root = await think(go)
-  const { move, tried } = await lookAhead(go, root, think, more)
+  const root = await (deep ?? think)(go)
+  const { move, tried } = deep ? { move: root.moves[0]?.move ?? 'pass', tried: [] } : await lookAhead(go, root, think, more)
   if (move === 'pass') {
     const why = advise({ colour, move: 'pass', takes: 0, saves: 0, atari: 0, gain: null, lead: root.lead })
     return { colour, move: 'pass', point: -1, why }

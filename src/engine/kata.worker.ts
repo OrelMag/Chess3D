@@ -1,5 +1,5 @@
 /**
- * Runs KataGo's human-like network off the main thread: on the graphics card where the browser offers WebGPU, about
+ * Runs one of KataGo's networks off the main thread: on the graphics card where the browser offers WebGPU, about
  * ten times faster, which is what lets a professional read ahead; otherwise on the processor in WebAssembly.
  *
  * Only one build of onnxruntime is ever loaded, as each reserves its own memory and phones have little: the WebGPU
@@ -8,6 +8,7 @@
  */
 import type * as Ort from 'onnxruntime-web'
 import { fetchModel } from './download'
+import { PEOPLE, STRONGEST } from './networks'
 import { boardIn, cut, encode, GLOBAL, GRID, META, offBoard, PASS, SPATIAL, widen, type Inputs } from './kata'
 import { unflatten } from './unflatten'
 import { Go } from '../go'
@@ -20,7 +21,7 @@ export type KataRequest =
    * garbage collector, 0 for none; `capture`: on the card, capture the network's steps once and replay them;
    * `collect`: nudge the collector once the network is started, for the copies of its file left behind
    */
-  | { type: 'load'; model: string; bytes: number; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean; patient?: boolean }
+  | { type: 'load'; model: string; bytes: number; cache: string; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean; patient?: boolean }
   | ({ type: 'think'; id: number } & Inputs)
   /** lets go of the network and all it holds on the graphics card, before the worker is ended */
   | { type: 'release' }
@@ -40,7 +41,6 @@ export type KataReply =
   | { type: 'thought'; id: number; policy: Float32Array; value: Float32Array; lead: number; ownership: Float32Array; ms: number; counts?: Counts }
   | { type: 'error'; id: number; message: string }
 
-const CACHE = 'staunton-kata'
 const post = (m: KataReply) => postMessage(m)
 let ort: typeof Ort
 let session: Ort.InferenceSession | undefined
@@ -48,7 +48,7 @@ let session: Ort.InferenceSession | undefined
  * Where the network's file is, to move to the processor should the graphics card fail: read again from the browser's
  * cache then, rather than kept here meanwhile, as 27 MB more beside the card's own copy would crowd a phone.
  */
-let model: { url: string; bytes: number } | undefined
+let model: { url: string; bytes: number; cache: string } | undefined
 let onGpu = false
 /** the move to the processor, once begun, which every look that failed with the graphics card waits for */
 let moving: Promise<Ort.InferenceSession> | undefined
@@ -245,22 +245,28 @@ async function look(s: Ort.InferenceSession, i: Inputs) {
  * A position whose answer is known from WebAssembly: a graphics card's driver can be wrong without saying so, and
  * one that is is not used. Black E5 G7 D6, White C3 C7, seen by 9 dan, White to move.
  */
-const REFERENCE = { moves: ['E5', 'C3', 'G7', 'C7', 'D6'], top: [97, 43], logits: [5.182, 4.935], value: 4.252, lead: 0.925 }
+const ASKED = ['E5', 'C3', 'G7', 'C7', 'D6']
+/** what each network says of it, by the cache it is kept in */
+const REFERENCES: Record<string, { top: number[]; logits: number[]; value: number; lead: number }> = {
+  [PEOPLE.cache]: { top: [97, 43], logits: [5.182, 4.935], value: 4.252, lead: 0.925 },
+  [STRONGEST.cache]: { top: [43, 97], logits: [6.169, 6.016], value: 5.411, lead: 2.12 },
+}
+let reference = REFERENCES[PEOPLE.cache]
 /**
  * How long a look takes on `s`. On the graphics card its answer is checked too, and a wrong one throws; the
  * processor is the last resort, and is trusted.
  */
 async function trial(s: Ort.InferenceSession, check: boolean): Promise<number> {
   const go = new Go({ size: 9, scoring: 'area', komi: 7.5 })
-  for (const m of REFERENCE.moves) go.play(m)
+  for (const m of ASKED) go.play(m)
   await look(s, encode(go, '9d'))
   const began = performance.now()
   const r = await look(s, encode(go, '9d'))
   const ms = performance.now() - began
   const ok =
-    REFERENCE.top.every((k, i) => Math.abs(r.policy[k] - REFERENCE.logits[i]) < 0.3) &&
-    Math.abs(r.value[0] - REFERENCE.value) < 0.3 &&
-    Math.abs(r.lead - REFERENCE.lead) < 1
+    reference.top.every((k, i) => Math.abs(r.policy[k] - reference.logits[i]) < 0.3) &&
+    Math.abs(r.value[0] - reference.value) < 0.3 &&
+    Math.abs(r.lead - reference.lead) < 1
   if (!ok && check) throw new Error('its answers are wrong')
   if (!ok) console.warn('The Go network answers a known position differently on the processor')
   return ms
@@ -371,15 +377,16 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
   if (data.type === 'load') {
     nudgeEvery = data.nudge ?? 0
     patient = !!data.patient
+    reference = REFERENCES[data.cache] ?? reference
     if (data.count) count()
     let downloaded = false
     try {
-      const buffer = await fetchModel(CACHE, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
+      const buffer = await fetchModel(data.cache, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
       downloaded = true
       step()
       const { gpu, ms, threads, captured: replayed } = await load(buffer, data.gpu, data.threads, !!data.capture)
       onGpu = gpu
-      model = gpu ? { url: data.model, bytes: data.bytes } : undefined
+      model = gpu ? { url: data.model, bytes: data.bytes, cache: data.cache } : undefined
       post({ type: 'ready', gpu, ms, threads, captured: replayed, refused })
       // the network's file, and its copy rewritten for capture, are left behind, 27 MB each, and a worker that makes
       // little garbage of its own keeps them for half a minute
@@ -405,11 +412,11 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
         const dead = session
         letGo(captured)
         captured = undefined
-        const { url, bytes } = model
+        const { url, bytes, cache } = model
         moving = dead
           .release()
           .catch(() => undefined)
-          .then(() => fetchModel(CACHE, url, bytes, false, () => {}))
+          .then(() => fetchModel(cache, url, bytes, false, () => {}))
           .then((buffer) => create(buffer, 'wasm'))
         post({ type: 'processor' })
       }

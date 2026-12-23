@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Go, KOMI, type GoSettings } from '../src/go'
 import type { Reading } from '../src/engine/kata'
-import { candidates, copyGame, follow, lookAhead, plant, readSoFar, search } from '../src/gosearch'
+import { candidates, copyGame, follow, lookAhead, plant, readSoFar, readThrough, search } from '../src/gosearch'
 
 const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
 const reading = (moves: [number | 'pass', number][], win = 0.5, lead = 0): Reading => ({
@@ -130,14 +130,15 @@ describe('reading on from what was read before', () => {
     const root = await think(g)
     const tree = plant(g, root)
     const first = await search(g, root, think, (n) => n < 60, () => 0, tree)
-    expect(readSoFar(tree)).toBe(61)
+    // more than it looked, as lines that meet again cost no look
+    expect(readSoFar(tree)).toBeGreaterThanOrEqual(61)
     const looked = first.moves[0].visits
     g.play(first.move)
     const mine = follow(tree, g)!
     expect(readSoFar(mine)).toBe(looked)
     const second = await search(g, null, think, (n) => n < 20, () => 0, mine)
     expect(second.looks).toBe(20)
-    expect(readSoFar(mine)).toBe(looked + 20)
+    expect(readSoFar(mine)).toBeGreaterThanOrEqual(looked + 20)
     expect(g.moves).toHaveLength(2)
     // and the reply after it
     g.play(second.move)
@@ -161,5 +162,49 @@ describe('reading on from what was read before', () => {
     const tree = plant(g, root)
     await search(g, root, think, (n) => n < 30, () => 0, tree)
     expect((await search(g, null, think, (n) => n < 20, () => 0, tree)).moves).toEqual(whole.moves)
+  })
+})
+
+describe('reading no more than it needs', () => {
+  // twenty points, the first much the likeliest: nothing ever speaks against it
+  const plain = async (g: Go) => {
+    const free = [...g.board.keys()].filter((p) => g.legal(p)).slice(0, 4)
+    return reading(free.map((p, i) => [p, i ? 0.05 : 0.85]), 0.5, 0)
+  }
+  const midgame = () => {
+    const g = new Go(settings)
+    for (const m of ['A9', 'B9', 'C9', 'D9', 'E9', 'F9', 'G9', 'H9', 'J9', 'J1']) g.play(m)
+    return g
+  }
+  it('stops once no other move can catch up, and not before the opening is over', async () => {
+    const run = async (g: Go) => {
+      let looks = 0
+      return search(g, await plain(g), plain, (n) => ((looks = n), n < 100), () => 0, undefined, () => 100 - looks)
+    }
+    const late = await run(midgame())
+    const all = await search(midgame(), await plain(midgame()), plain, (n) => n < 100, () => 0)
+    expect(late.looks).toBeLessThan(100)
+    expect(late.move).toBe(all.move)
+    expect((await run(new Go(settings))).looks).toBe(100)
+  })
+  it('asks once about a position reached by two orders of the same moves', async () => {
+    const g = new Go(settings)
+    const asked: string[] = []
+    const think = async (h: Go) => {
+      asked.push(`${h.turn} ${[...h.board].join('')}`)
+      return reading(['C3', 'G7', 'E5', 'C7'].map((n) => h.parse(n)!).filter((p) => h.legal(p)).map((p) => [p, 0.25]), 0.5, 0)
+    }
+    await search(g, await think(g), think, (n) => n < 25)
+    expect(new Set(asked).size).toBe(asked.length)
+  })
+  it('gives the chances and points found over all it read, for the side to move', async () => {
+    const g = midgame()
+    // whoever Black is, Black stands at 70% and 4 points ahead
+    const think = async (h: Go) => ({ ...(await plain(h)), win: h.turn === 'b' ? 0.7 : 0.3, lead: h.turn === 'b' ? 4 : -4 })
+    const r = await readThrough(g, think, 30)
+    expect(g.turn).toBe('b')
+    expect(r.win).toBeCloseTo(0.7)
+    expect(r.lead).toBeCloseTo(4)
+    expect(r.ownership).toHaveLength(81)
   })
 })

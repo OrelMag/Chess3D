@@ -247,3 +247,37 @@ describe('go handicap and files', () => {
     expect(back.settings).toEqual(go.settings)
   })
 })
+
+describe('superko, asked quickly', () => {
+  it('refuses exactly the moves that bring an earlier position back', () => {
+    // games of random moves that take a stone wherever they can, so that stones are taken and played again all the time
+    let s = 7
+    const random = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0), s / 2 ** 32)
+    let refused = 0
+    for (let k = 0; k < 12; k++) {
+      const g = new Go({ size: 9, scoring: 'area', komi: 7.5 })
+      const seen = new Set([g.board.join('')])
+      for (let i = 0; i < 150; i++) {
+        const free = [...g.board.keys()].filter((p) => !g.board[p])
+        const takes = new Set<number>()
+        for (const p of free) {
+          const why = g.why(p)
+          if (why === 'suicide') continue
+          // the same move by the rules written out: the stone goes down, and what has no liberty comes off
+          const board = g.board.slice()
+          const me = g.turn === 'b' ? 1 : 2
+          board[p] = me
+          for (const q of g.around(p)) if (board[q] === 3 - me && !g.chainAt(board, q).liberties) for (const t of g.chainAt(board, q).stones) board[t] = 0
+          expect(why === 'ko').toBe(seen.has(board.join('')))
+          if (why === 'ko') refused++
+          else if (board.filter(Boolean).length <= g.board.filter(Boolean).length) takes.add(p)
+        }
+        const open = takes.size ? [...takes] : free.filter((p) => g.legal(p))
+        g.play(open.length ? open[Math.floor(random() * open.length)] : 'pass')
+        if (g.counting) break
+        seen.add(g.board.join(''))
+      }
+    }
+    expect(refused).toBeGreaterThan(20)
+  })
+})

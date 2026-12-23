@@ -101,7 +101,7 @@ async function start(r: Run): Promise<string> {
       else if (data.type === 'failed') reject(new Error(data.message))
     }
     const model = new URL(import.meta.env.BASE_URL + MODEL, location.href).href
-    w.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh: false, gpu: true, threads: false } satisfies KataRequest)
+    w.postMessage({ type: 'load', model, bytes: MODEL_BYTES, cache: 'staunton-kata', fresh: false, gpu: true, threads: false } satisfies KataRequest)
   })
 }
 

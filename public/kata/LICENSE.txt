@@ -1,6 +1,7 @@
 human-sized.onnx is KataGo's Human SL network, b18c384nbt-humanv0
-(https://katagotraining.org/extra_networks/), converted to ONNX by tools/goai/export.py and stored with
-8-bit weights by tools/goai/quantize.py. It is under the KataGo Neural Network License
+(https://katagotraining.org/extra_networks/), and strong-sized.onnx is KataGo's network
+kata1-b18c384nbt-s9996604416-d4316597426 (https://katagotraining.org/networks/), both converted to ONNX by
+tools/goai/export.py and stored with 8-bit weights by tools/goai/quantize.py. They are under the KataGo Neural Network License
 (https://katagotraining.org/network_license/), not the GPL of this project:
 
 KataGo Neural Network License

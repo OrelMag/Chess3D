@@ -13,7 +13,8 @@ describe('the network inputs', () => {
     expect(inverseRank('1k')).toBe(10)
     expect(inverseRank('20k')).toBe(29)
     expect(rankName('5k')).toBe('5 kyu')
-    expect(inverseRank('pro')).toBe(1)
+    expect([inverseRank('kata'), inverseRank('pro'), inverseRank('9d'), inverseRank('20k')]).toEqual([1, 1, 1, 29])
+    expect(rankName('kata')).toBe('KataGo')
     expect(rankName('pro')).toBe('professional')
   })
 

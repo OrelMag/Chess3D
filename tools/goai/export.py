@@ -1,8 +1,10 @@
-"""Write KataGo's human-like network (b18c384nbt-humanv0) as ONNX for the browser.
+"""Write KataGo's human-like network (b18c384nbt-humanv0), or its strongest of the same build, as ONNX for the browser.
 
 python tools/goai/export.py KATAGO/python b18c384nbt-humanv0.ckpt human.onnx
 KATAGO is a clone of https://github.com/lightvector/KataGo; the checkpoint is from
-https://github.com/lightvector/KataGo/releases (models_extra). Then quantise it with tools/goai/quantize.py.
+https://github.com/lightvector/KataGo/releases (models_extra), or is the model.ckpt in the "Raw Checkpoint" of
+kata1-b18c384nbt-s9996604416-d4316597426 on https://katagotraining.org/networks/, which plays to win and knows nothing of
+ranks: it is given the metadata all the same, and passes over it, so that one worker runs either. Then quantise it with tools/goai/quantize.py.
 
 Inputs: spatial [1, 22, n, n], global [1, 19], meta [1, 192], as src/engine/kata.ts makes them, cut to the board.
 Outputs: policy [1, n*n + 1] (the last is the pass), value [1, 3] (win, loss, no result), lead [1],
@@ -49,7 +51,12 @@ strict = types.SimpleNamespace(Unpickler=Strict, load=pickle.load, __name__="str
 state = torch.load(sys.argv[2], map_location="cpu", pickle_module=strict, weights_only=False)
 model = Model(state["config"], 19)
 model.initialize()
-model.load_state_dict(lm.load_model_state_dict(state))
+if model.metadata_encoder is None and "swa_model" in state:
+    # the average of its last weights, which is what KataGo publishes to play with
+    weights = {k.removeprefix("module."): v for k, v in state["swa_model"].items() if k != "n_averaged"}
+else:
+    weights = lm.load_model_state_dict(state)
+model.load_state_dict(weights)
 model.eval()
 
 
@@ -59,6 +66,10 @@ class Human(torch.nn.Module):
         self.m = m
 
     def forward(self, spatial, glob, meta):
+        if self.m.metadata_encoder is None:
+            # added as nothing, or the exporter would leave the input out
+            out = self.m.postprocess_output(self.m(spatial, glob))[0]
+            return out[0][:, 0, :], out[1], out[10] + 0 * meta.sum(), out[4].flatten(1)
         out = self.m.postprocess_output(self.m(spatial, glob, meta))[0]
         return out[0][:, 0, :], out[1], out[10], out[4].flatten(1)
 

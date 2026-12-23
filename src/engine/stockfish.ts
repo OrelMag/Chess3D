@@ -267,6 +267,9 @@ export const threadsFor = (d: Device) => (d.isolated && !d.mobile && !d.webkit &
 /** How many engines go over a game together: half the cores, which on most computers is as many as there really are. */
 export const reviewersFor = (d: Device) => (d.mobile ? 1 : Math.max(1, Math.min(6, Math.floor(d.cores / 2))))
 
+/** Whether this device has more to give than one core at a time, for the setting that holds it back. */
+export const worksHard = () => !device().mobile
+
 /**
  * Stockfish at full strength: on several cores where the browser lets it, and otherwise, or once that has failed,
  * `plain`, the engine on one core. Threads that will not start may say nothing, so the start has a time limit; `ready`

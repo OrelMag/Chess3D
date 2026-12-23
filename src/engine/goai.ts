@@ -1,11 +1,8 @@
 import type { Go } from '../go'
 import { encode, read, type Reading } from './kata'
+import { PEOPLE, type Network } from './networks'
 import type { Counts, KataReply, KataRequest } from './kata.worker'
 import { appleMobile, graphicsDone, graphicsLeft, graphicsLooked, graphicsStarting, useGraphics } from './graphics'
-
-// named anew when the network changes, so that a browser does not keep the old one from its cache
-const MODEL = 'kata/human-sized.onnx'
-const MODEL_BYTES = 27_342_539
 
 /** A try that brings no news for this long is given up. Starting the network is silent, so be generous. */
 const SILENCE = 60_000
@@ -33,8 +30,9 @@ const UNANSWERED = 'the network stopped answering'
  */
 const NUDGE = 4
 
-/** Main-thread handle on the worker that runs KataGo's human-like network. Loading starts on first use. */
+/** Main-thread handle on the worker that runs one of KataGo's networks. Loading starts on first use. */
 export class GoPlayer {
+  constructor(private network: Network = PEOPLE) {}
   progress = 0
   state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle'
   /** why the last try failed */
@@ -214,13 +212,13 @@ export class GoPlayer {
             this.waiting.delete(data.id)
         }
       }
-      const model = new URL(import.meta.env.BASE_URL + MODEL, location.href).href
+      const model = new URL(import.meta.env.BASE_URL + this.network.file, location.href).href
       // whether the card is allowed: marked as being started once the download is done, so that a page closed
       // while downloading is not taken for one that crashed
       let card = false
       void Promise.all([useGraphics(), this.calm()]).then(([gpu]) => {
         card = gpu
-        worker.postMessage({ type: 'load', model, bytes: MODEL_BYTES, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect, patient: this.patient } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: this.network.bytes, cache: this.network.cache, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect, patient: this.patient } satisfies KataRequest)
       })
     })
   }

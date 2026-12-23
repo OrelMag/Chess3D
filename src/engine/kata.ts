@@ -25,10 +25,14 @@ export const PASS = GRID * GRID
  * 1, for 9 dan, to 29, for 20 kyu; professionals are 1 too, and told apart by where their games come from.
  */
 export const PRO = 'pro'
-export const RANKS = [PRO, ...Array.from({ length: 29 }, (_, i) => (i < 9 ? `${9 - i}d` : `${i - 8}k`))]
-export const inverseRank = (rank: string) => Math.max(1, RANKS.indexOf(rank))
-/** A rank for people: "5 kyu", "2 dan", "professional". */
-export const rankName = (rank: string) => (rank === PRO ? 'professional' : rank.replace(/(\d+)k/, '$1 kyu').replace(/(\d+)d/, '$1 dan'))
+/** Above them, not a rank at all: KataGo's own network, which learnt from its own games and plays to win. */
+export const KATA = 'kata'
+export const RANKS = [KATA, PRO, ...Array.from({ length: 29 }, (_, i) => (i < 9 ? `${9 - i}d` : `${i - 8}k`))]
+export const inverseRank = (rank: string) => Math.max(1, RANKS.indexOf(rank) - 1)
+/** Those that read deep when given time: the others would play far above their rank. */
+export const readsDeep = (rank: string | null | undefined) => rank === PRO || rank === KATA
+/** A rank for people: "5 kyu", "2 dan", "professional", "KataGo". */
+export const rankName = (rank: string) => (rank === KATA ? 'KataGo' : rank === PRO ? 'professional' : rank.replace(/(\d+)k/, '$1 kyu').replace(/(\d+)d/, '$1 dan'))
 
 export interface Inputs {
   spatial: Float32Array
@@ -330,7 +334,8 @@ const daysTo = (y: number, m: number, d: number) => (Date.UTC(y, m - 1, d) - Dat
  */
 export function metadata(rank: string, area: number): Float32Array {
   const m = new Float32Array(META)
-  const pro = rank === PRO
+  // KataGo's own network passes over all this
+  const pro = readsDeep(rank)
   const inv = inverseRank(rank)
   // both players are people, ranked, of the same rank
   m[0] = m[1] = 1

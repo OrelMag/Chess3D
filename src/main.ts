@@ -1,7 +1,7 @@
 import { Maia } from './engine/maia'
 import { describeLevel, ELO_STEP, ENGINE_LEVEL, MAX_HUMAN_ELO, MIN_ELO } from './engine/levels'
 import { choose, thinkingTime, type Minds } from './engine/opponent'
-import { browserStockfish, isMate, mateIn, pastOf, Reviewers, Strongest, type Line, type SearchOptions } from './engine/stockfish'
+import { browserStockfish, isMate, mateIn, pastOf, Reviewers, Strongest, worksHard, type Line, type SearchOptions } from './engine/stockfish'
 import { Chess, type Move, type Square } from 'chess.js'
 import { Game, ONLINE_GRACE, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
@@ -19,8 +19,9 @@ import { nameGoMove, nameGoOpening } from './gonames'
 import { GO_BOWLS, GO_STANDS, GO_STONES, GO_WOODS, isGoBowls, isGoStand, isGoStones, isGoWood } from './scene/goban'
 import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type GoProblemSettings, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
+import { PEOPLE, STRONGEST } from './engine/networks'
 import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, liveBoardFall, liveBoardFell, showingLive, useGraphics } from './engine/graphics'
-import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, type Reading } from './engine/kata'
+import { choose as chooseStone, deadStones, firstThought, KATA, RANKS, rankName, readsDeep, type Reading } from './engine/kata'
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { goodOf, movesOf } from './reasons'
@@ -30,7 +31,7 @@ import { isPawnLevel, pawnMove, PAWNS_START } from './pawns'
 import { accuracy, chance, COACH_LOOK, COACHING as CHESS_COACHING, isFault, judge, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review, type Verdict } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
-import { copyGame, follow, isThinking, lookAhead, plant, readSoFar, search, THINKING, type Tree } from './gosearch'
+import { copyGame, follow, isThinking, lookAhead, plant, readSoFar, readThrough, search, THINKING, type Tree } from './gosearch'
 import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endgame, type EndgameStage, type Goal } from './endgames'
 import { progressOf } from './progress'
 import { coachLast, COACHING, explainLast, isCoaching, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
@@ -95,6 +96,8 @@ interface Preferences {
   soft: boolean
   /** the room's light casts shadows; without them the picture settles at once after a move */
   shadows: boolean
+  /** the computer may work hard: several cores, reading on the player's time, reviews that read through */
+  effort: boolean
   /** the board turns to whoever is to move when two people play */
   turning: boolean
   /** the squares of the last move are outlined */
@@ -204,7 +207,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, effort: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -242,7 +245,7 @@ const rivalFish = browserStockfish()
 const adviser = browserStockfish()
 /** the engine of the Max level: the rival on several cores, where the browser allows it */
 const strongest = new Strongest((f, o) => rivalFish.search(f, o))
-const minds: Minds = { predict: (f, e, o) => maia.predict(f, e, o), search: (f, o) => (o.strongest ? strongest : rivalFish).search(f, o) }
+const minds: Minds = { predict: (f, e, o) => maia.predict(f, e, o), search: (f, o) => (o.strongest && prefs.effort ? strongest : rivalFish).search(f, o) }
 
 interface Kept extends SavedGame {
   review?: Review | null
@@ -503,15 +506,38 @@ function goTurnBoard() {
 }
 
 // ---- the computer at go -------------------------------------------------------------
-const goPlayer = new GoPlayer()
-// on a phone's card as in the test runs that lived
-goPlayer.capture = goOnly && appleMobile()
+/** the network that plays as people do, and KataGo's own, which plays to win: each is downloaded when first asked */
+const people = new GoPlayer(PEOPLE)
+const katago = new GoPlayer(STRONGEST)
+/** the one the game on the table is played with, which the page speaks of */
+let goPlayer = people
+/** The network for a game: KataGo's where it plays, unless people of a rank play too and only one network may be held. */
+function playerOf(g: Go): GoPlayer {
+  const ranks = g.settings.capture ? [] : Object.values(g.settings.computer ?? {})
+  if (!ranks.length) return appleMobile() && katago.started ? katago : people
+  return ranks.includes(KATA) && (!appleMobile() || ranks.every((r) => r === KATA)) ? katago : people
+}
+/**
+ * The network that answers for a rank. An iPhone or iPad holds one a page, as a second one ends it, so there it is always
+ * the game's; and where KataGo plays, it is also the strong player whose judgement is asked, being there already.
+ */
+const askedOf = (rank: string) => (appleMobile() || (goPlayer === katago && rank === REVIEW_RANK) ? goPlayer : rank === KATA ? katago : people)
+const thinkAs = (position: Go, rank: string) => askedOf(rank).think(position, rank)
+// a phone's card as in the test runs that lived; on a computer's too, where a look then takes half as long
+people.capture = katago.capture = appleMobile() ? goOnly : true
+/**
+ * Whether costly or doubtful moves may be read through, by KataGo's network on a computer's graphics card. Not where
+ * the card has been tried and was no good.
+ */
+const readsThrough = () => prefs.effort && !appleMobile() && graphics === true && ![people, katago].some((p) => p.state === 'ready' && !p.gpu)
+/** positions read for each position a review looks at closely */
+const CLOSE_LOOKS = 60
 /**
  * The live board is set up and drawn before the network is started beside it, and then left a moment: the two at once,
  * just after chess, had the browser end the page on an iPhone (docs/iphone-gpu.md). Twelve seconds at most.
  */
 if (page === 'live')
-  goPlayer.calm = async () => {
+  people.calm = katago.calm = async () => {
     const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
     while (performance.now() < 12_000 && !(table?.stage.settled && $('loading').classList.contains('gone'))) await wait(100)
     await wait(1500)
@@ -553,27 +579,30 @@ function spareCard() {
       settling = window.setTimeout(() => doing('with the scene drawn and the network waiting'), 4000)
     }, 400)
 }
-goPlayer.onlook = (on) => {
+people.onlook = katago.onlook = (on) => {
   looking += on ? 1 : -1
   spareCard()
 }
-goPlayer.onchange = () => {
+people.onchange = () => goChanged(people)
+katago.onchange = () => goChanged(katago)
+/** A network is on its way, ready or gone: what the page says of it. */
+function goChanged(player: GoPlayer) {
   if (!table) return
   // on an iPhone or iPad the card shares the phone's memory with the 3D scene, which takes fewer pixels while the
   // network is started there or runs there
-  table.stage.thrift(appleMobile() && (goPlayer.state === 'loading' ? graphics === true : goPlayer.state === 'ready' && goPlayer.gpu))
+  table.stage.thrift(appleMobile() && (player.state === 'loading' ? graphics === true : player.state === 'ready' && player.gpu))
   // after the pixels change, so that the frame drawn at the new size is the one held
   spareCard()
-  if (goPlayer.state === 'ready' || goPlayer.state === 'idle') {
+  if (player.state === 'ready' || player.state === 'idle') {
     showThinking()
     showGraphics()
   }
-  if (goPlayer.state === 'loading' && goThinking && go === goThinking.g)
-    say(goPlayer.loadingText)
-  if (goPlayer.state === 'loading' && goReviewing) button('go-review-start').textContent = goPlayer.loadingText
-  if (goPlayer.state === 'loading' && goExplaining) button('go-explain').textContent = goPlayer.loadingText
-  if (goPlayer.state === 'loading' && goAdvising) button('go-suggest').textContent = goPlayer.loadingText
-  if (goPlayer.state === 'loading' && goEstimating) button('go-estimate').textContent = goPlayer.loadingText
+  if (player.state !== 'loading') return
+  if (goThinking && go === goThinking.g) say(player.loadingText)
+  if (goReviewing) button('go-review-start').textContent = player.loadingText
+  if (goExplaining) button('go-explain').textContent = player.loadingText
+  if (goAdvising) button('go-suggest').textContent = player.loadingText
+  if (goEstimating) button('go-estimate').textContent = player.loadingText
 }
 /** the moves of a game so far, to know whether an explanation is still about its last move */
 const movesKey = (g: Go) => g.moves.join(' ')
@@ -595,7 +624,7 @@ async function explainGo() {
   const mark = (goExplaining = { g, key })
   showGo(false)
   try {
-    const m = await explainLast(g.settings, moves, (position) => goPlayer.think(position, REVIEW_RANK))
+    const m = await explainLast(g.settings, moves, (position) => thinkAs(position, REVIEW_RANK))
     if (go === g) {
       if (goExplained?.g !== g) goExplained = { g, byMoves: new Map() }
       goExplained.byMoves.set(key, m)
@@ -620,7 +649,8 @@ async function suggestGo() {
   try {
     // a few seconds' reading: enough to weigh the likely moves, short enough to wait for
     const until = performance.now() + 4000
-    const a = await suggestMove(g, (position) => goPlayer.think(position, REVIEW_RANK), () => performance.now() < until)
+    const inTime = () => performance.now() < until
+    const a = await suggestMove(g, (position) => thinkAs(position, REVIEW_RANK), inTime, goPlayer === katago && readsThrough() ? (position) => readThrough(position, (p) => katago.think(p, KATA), Infinity, inTime) : undefined)
     if (go === g && movesKey(g) === key) goAdvice = { g, key, a }
   } catch (e) {
     if (go === g) say(`No move could be suggested (${e instanceof Error ? e.message : e}). Try again.`)
@@ -643,7 +673,7 @@ async function estimateGo() {
   const mark = (goEstimating = { g, key })
   const turn = g.turn
   try {
-    const r = await goPlayer.think(g, REVIEW_RANK)
+    const r = await thinkAs(g, REVIEW_RANK)
     if (go === g && movesKey(g) === key) goEstimate = { g, key, r, turn }
   } catch (e) {
     if (go === g) {
@@ -655,6 +685,21 @@ async function estimateGo() {
     if (go === g) showGo(false)
   }
 }
+/**
+ * Goes over a game of go: with KataGo's network, reading through what looks costly, where a computer's graphics card
+ * makes that quick, and else at a glance, as strong players see it. Offline, KataGo's may never have been fetched.
+ */
+async function goOver(settings: Go['settings'], moves: readonly string[], progress: (share: number) => void, signal: AbortSignal): Promise<GoReview> {
+  const glance = () => reviewGo(settings, moves, (position) => thinkAs(position, REVIEW_RANK), progress, signal)
+  if (!readsThrough()) return glance()
+  const think = (position: Go) => katago.think(position, KATA)
+  try {
+    await katago.load()
+  } catch {
+    return glance()
+  }
+  return katago.gpu ? reviewGo(settings, moves, think, progress, signal, (position) => readThrough(position, think, CLOSE_LOOKS, () => !signal.aborted)) : glance()
+}
 /** Goes over a finished game with the network, as strong players see it, then shows its last move and what it cost. */
 async function startGoReview() {
   const g = go
@@ -663,10 +708,9 @@ async function startGoReview() {
   const at = g.moves.length
   showGo(false)
   try {
-    const review = await reviewGo(
+    const review = await goOver(
       g.settings,
       g.moves,
-      (position) => goPlayer.think(position, REVIEW_RANK),
       (share) => !control.signal.aborted && (button('go-review-start').textContent = `Reviewing… ${Math.round(share * 100)}%`),
       control.signal,
     )
@@ -723,7 +767,11 @@ function goLessons(g: Go, review: GoReview): number[] {
   return review.moves.flatMap((m, i) => (isGoFault(m.label) && (!own || m.colour === own) ? [i + 1] : []))
 }
 /** the rank a move is measured against: the mover's own when the computer played it, else the rank played against */
-const levelOf = (g: Go, c: Stone) => rankFor(g, c) ?? rankFor(g, otherStone(c))
+const levelOf = (g: Go, c: Stone) => {
+  const rank = rankFor(g, c) ?? rankFor(g, otherStone(c))
+  // KataGo is no rank that people hold: against it a move is measured by the strongest who do
+  return rank === KATA ? REVIEW_RANK : rank
+}
 /** for each reviewed game, the share of players of the level who would play each move, once asked */
 const goShares = new WeakMap<GoReview, Map<number, number>>()
 let goSharing: { review: GoReview; i: number } | null = null
@@ -732,11 +780,12 @@ async function askShare(g: Go, review: GoReview, i: number) {
   const rank = levelOf(g, g.colourOf(i))
   const known = goShares.get(review) ?? new Map<number, number>()
   goShares.set(review, known)
-  if (!rank || known.has(i) || (goSharing?.review === review && goSharing.i === i)) return
+  // only the network that plays as people do knows what they would play
+  if (!rank || askedOf(rank) !== people || known.has(i) || (goSharing?.review === review && goSharing.i === i)) return
   const mark = (goSharing = { review, i })
   try {
     const before = Go.restore({ settings: g.settings, moves: g.moves.slice(0, i), dead: [], counting: false, result: null })
-    const r = await goPlayer.think(before, rank)
+    const r = await thinkAs(before, rank)
     const move = g.moves[i] === 'pass' ? 'pass' : before.parse(g.moves[i])
     known.set(i, r.moves.find((m) => m.move === move)?.p ?? 0)
   } catch {
@@ -785,7 +834,7 @@ async function goReply() {
     tendGoClock()
     const spare = g.clock?.spare(colour) ?? Infinity
     const seconds = Math.min(wanted, spare) < 1 ? 0 : Math.min(wanted, spare)
-    const r = await goPlayer.think(g, rank)
+    const r = await thinkAs(g, rank)
     if (goPlayer.state === 'ready') say(null)
     // a moment's thought, as a person takes; longer when both sides are the computer's, to be followed
     // (no need when it is about to read ahead for seconds)
@@ -800,8 +849,8 @@ async function goReply() {
       return openPanel(true)
     }
     const until = began + seconds * 1000
-    const pro = rank === PRO
-    const move = seconds ? await (pro ? readDeep : readAhead)(g, r, until, still) : pro ? firstThought(g, r) : chooseStone(g, r)
+    const deep = readsDeep(rank)
+    const move = seconds ? await (deep ? readDeep(g, r, until, still, rank) : readAhead(g, r, until, still)) : deep ? firstThought(g, r) : chooseStone(g, r)
     if (!still()) return
     g.play(move)
     if (move !== 'pass') {
@@ -849,7 +898,7 @@ function coachThinks(of: Go, position: Go): Promise<Reading> {
   const key = movesKey(position)
   let r = goLooks.get(key)
   if (!r) {
-    goLooks.set(key, (r = goPlayer.think(position, REVIEW_RANK)))
+    goLooks.set(key, (r = thinkAs(position, REVIEW_RANK)))
     r.catch(() => goLooks.delete(key))
     if (goLooks.size > 6) goLooks.delete(goLooks.keys().next().value!)
   }
@@ -872,7 +921,7 @@ let whys: { g: Go; reader: WhyReader } | null = null
 function whyReader(g: Go): WhyReader {
   if (whys?.g !== g) {
     whys?.reader.stop()
-    whys = { g, reader: new WhyReader(g.settings, (position) => goPlayer.think(position, REVIEW_RANK), () => pliesFor(goPlayer.lookAt(g.size))) }
+    whys = { g, reader: new WhyReader(g.settings, (position) => thinkAs(position, REVIEW_RANK), () => pliesFor(goPlayer.lookAt(g.size))) }
   }
   return whys.reader
 }
@@ -882,7 +931,7 @@ let goAsked: { g: Go; key: string; q: GoQuestion; hinted: boolean } | null = nul
 async function whyLooks(g: Go) {
   const key = movesKey(g)
   const reader = whyReader(g)
-  const q = await reader.ask(g.moves, (position) => goPlayer.think(position, levelOf(g, position.turn) ?? REVIEW_RANK))
+  const q = await reader.ask(g.moves, (position) => thinkAs(position, levelOf(g, position.turn) ?? REVIEW_RANK))
   if (go === g && movesKey(g) === key && reasoned(g)) {
     if (q && !(goAsked?.g === g && goAsked.key === key)) {
       goAsked = { g, key, q, hinted: false }
@@ -911,7 +960,7 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
     let stop = !w.good
     if (w.good) {
       const before = Go.restore({ settings: g.settings, moves: g.moves.slice(0, -1), dead: [], counting: false, result: null })
-      const r = await goPlayer.think(before, levelOf(g, w.colour) ?? REVIEW_RANK)
+      const r = await thinkAs(before, levelOf(g, w.colour) ?? REVIEW_RANK)
       if (!still()) return false
       stop = (r.moves.find((m) => m.move === before.parse(w.move))?.p ?? 0) < RARE
     }
@@ -1047,7 +1096,7 @@ async function readAhead(g: Go, r: Reading, until: number, still: () => boolean)
   let said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}…`
   say(said)
   // tried on a copy, so that a move taken back meanwhile changes nothing it reads
-  const { move } = await lookAhead(copyGame(g), r, (position) => goPlayer.think(position, REVIEW_RANK), (tried) => {
+  const { move } = await lookAhead(copyGame(g), r, (position) => thinkAs(position, REVIEW_RANK), (tried) => {
     if (still()) say((said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}: ${tried} moves weighed…`))
     // another look is begun only if it should end in time, at this device's speed
     return still() && performance.now() < until - goPlayer.lookAt(g.size) * 1.2
@@ -1061,26 +1110,27 @@ async function readAhead(g: Go, r: Reading, until: number, still: () => boolean)
  * KataGo reads, for as long as it may. On a computer's graphics card a look takes a twentieth of a second, so a
  * move gets a hundred or more of them; on the processor ten times fewer. The note says where it reads and how far.
  */
-async function readDeep(g: Go, r: Reading, until: number, still: () => boolean): Promise<number | 'pass'> {
+async function readDeep(g: Go, r: Reading, until: number, still: () => boolean, rank: string): Promise<number | 'pass'> {
   // what it read of this position while thinking of its last move, and on the player's time, is read further; a look
   // still under way for that is the last, and is waited for, since both would grow the same tree
   await goReadingOn
-  const tree = (goTree?.g === g && follow(goTree.tree, g)) || plant(g, r)
-  goTree = { g, tree }
+  const tree = (goTree?.g === g && goTree.rank === rank && follow(goTree.tree, g)) || plant(g, r)
+  goTree = { g, rank, tree }
+  const player = askedOf(rank)
   const before = readSoFar(tree) - 1
   let said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}…`
   say(said)
-  const { move } = await search(g, r, (position) => goPlayer.think(position, PRO), (fresh) => {
+  const { move } = await search(g, r, (position) => player.think(position, rank), (fresh) => {
     const looks = before + fresh
     if (still() && (looks % 10 === 0 || !goPlayer.gpu)) say((said = `${STONE_NAME[g.turn]} is reading ahead ${goPlayer.where}: ${looks} position${looks === 1 ? '' : 's'}…`))
     // the last look is begun only if it should end in time, at this device's speed
     return still() && performance.now() < until - goPlayer.lookAt(g.size) * 1.2
-  }, Math.random, tree)
+  }, Math.random, tree, () => (until - performance.now()) / player.lookAt(g.size))
   if ($('advice').textContent === said) say(null)
   return move
 }
 /** what the professional has read of the game on the table so far, to go on from at its next move */
-let goTree: { g: Go; tree: Tree } | null = null
+let goTree: { g: Go; rank: string; tree: Tree } | null = null
 /** settled when the professional is not reading on the player's time */
 let goReadingOn: Promise<void> = Promise.resolve()
 /**
@@ -1091,19 +1141,20 @@ let goReadingOn: Promise<void> = Promise.resolve()
 function readOn(g: Go) {
   const { think, computer, problem } = g.settings
   const seconds = think && isThinking(think) ? THINKING[think].seconds : 0
-  if (!seconds || problem || g.result || g.counting || goPlayer.state !== 'ready' || !goPlayer.gpu || appleMobile()) return
-  if (Object.values(computer ?? {}).indexOf(PRO) < 0 || goTree?.g !== g) return
+  if (!prefs.effort || !seconds || problem || g.result || g.counting || goPlayer.state !== 'ready' || !goPlayer.gpu || appleMobile()) return
+  const rank = Object.values(computer ?? {}).find(readsDeep)
+  if (!rank || goTree?.g !== g) return
   const at = movesKey(g)
   const until = performance.now() + seconds * 3000
-  const still = () => go === g && movesKey(g) === at && !g.result && !g.counting && !document.hidden && goPlayer.gpu && performance.now() < until
-  const think1 = (position: Go) => goPlayer.think(position, PRO)
+  const still = () => go === g && movesKey(g) === at && !g.result && !g.counting && !document.hidden && prefs.effort && goPlayer.gpu && performance.now() < until
+  const think1 = (position: Go) => thinkAs(position, rank)
   goReadingOn = goReadingOn.then(async () => {
     try {
-      const was = goTree?.g === g ? goTree.tree : null
+      const was = goTree?.g === g && goTree.rank === rank ? goTree.tree : null
       if (!was || !still()) return
       const tree = follow(was, g) ?? plant(g, await think1(g))
       if (!still()) return
-      goTree = { g, tree }
+      goTree = { g, rank, tree }
       // the move it finds is the player's to make: only the tree is wanted
       await search(g, null, think1, still, Math.random, tree)
     } catch {
@@ -1114,7 +1165,7 @@ function readOn(g: Go) {
 /** When play stops in a game with the computer, it marks the stones it thinks dead, for the player to look over. */
 async function markDead(g: Go) {
   try {
-    const r = await goPlayer.think(g, (rankFor(g, g.turn) ?? rankFor(g, otherStone(g.turn)))!)
+    const r = await thinkAs(g, (rankFor(g, g.turn) ?? rankFor(g, otherStone(g.turn)))!)
     if (go !== g || !g.counting) return
     for (const p of deadStones(g, r)) g.dead.add(p)
     // with nobody to look over the count, it stands
@@ -1151,6 +1202,15 @@ function enterGo(g: Go, animate = true) {
     void (wanted === 'flat' ? takePictures(g) : Promise.resolve()).finally(() => void handOver('go is played without the whole 3D scene beside the graphics card'))
     return
   }
+  const player = playerOf(g)
+  if (appleMobile() && player !== goPlayer && goPlayer.started) {
+    // two networks in one page end it there: another page, in a process of its own, takes up the game and starts the other
+    prefs.game = 'go'
+    savePrefs()
+    keepGo()
+    return void handOver('the game is played with another network')
+  }
+  goPlayer = player
   goSetAt = performance.now()
   // on an iPhone or iPad, Maia's memory goes to the go network: Safari ended the page with both there
   if (appleMobile()) maia.unload()
@@ -2345,7 +2405,7 @@ async function endgameTurn() {
       return void endgameTurn()
     }
     const asked = performance.now()
-    const [best] = await strongest.search(game.chess.fen(), { movetime: 600, signal, past: pastOf(game.history) })
+    const [best] = await minds.search(game.chess.fen(), { strongest: true, movetime: 600, signal, past: pastOf(game.history) })
     if (!best) throw new Error('no answer from the engine')
     await sleep(Math.max(0, 700 - (performance.now() - asked)), signal)
     if (signal.aborted || game !== mine) return
@@ -2601,7 +2661,7 @@ async function startReview() {
   // a loaded game names its players' ratings, so Maia can say who else plays the mistakes
   if (game.settings.local && (game.ratingOf('w') || game.ratingOf('b'))) void maia.load().catch(() => undefined)
   const control = (reviewing = new AbortController())
-  const reviewers = new Reviewers((fen, o) => adviser.search(fen, o))
+  const reviewers = new Reviewers((fen, o) => adviser.search(fen, o), prefs.effort ? undefined : 1)
   showReview()
   try {
     const done = await reviewGame(
@@ -3059,7 +3119,7 @@ async function reply() {
   if (game.settings.online) return
   const s = game.settings
   // started ahead of its first move
-  if (started && !game.result && !s.local && !s.pawns && !s.course && !s.puzzle && !s.training && Math.max(s.elo, s.watch ? s.playerElo : 0) >= ENGINE_LEVEL) void strongest.ready()
+  if (prefs.effort && started && !game.result && !s.local && !s.pawns && !s.course && !s.puzzle && !s.training && Math.max(s.elo, s.watch ? s.playerElo : 0) >= ENGINE_LEVEL) void strongest.ready()
   if (!started || game.result || game.playersTurn || thinking || paused) return
   stuck = false
   const mine = game
@@ -3743,13 +3803,14 @@ goGpu.onchange = () => {
   chooseGraphics(goGpu.checked)
   // on an iPhone a second network started in the same page had Safari reload it, as the first one's memory on the
   // card is not given back in time: the page is loaded again instead, the game kept, and the network starts once
-  if (appleMobile() && (goPlayer.started || goOnly || pageFor(go) !== 'full')) {
+  if (appleMobile() && (people.started || katago.started || goOnly || pageFor(go) !== 'full')) {
     keepGo()
     reloadFor('the graphics card setting changed')
     return
   }
   // the worker holds one build of onnxruntime: it is started afresh for the other at the next look
-  goPlayer.restart()
+  people.restart()
+  katago.restart()
   askGraphics()
 }
 /** how many positions the professional reads in `seconds` on this device, at the speed its looks have taken */
@@ -3771,22 +3832,26 @@ function showThinking() {
         : ` On this device it should run ${graphics ? 'on the graphics card' : 'on the processor'}.`
   const think = chosen('go-think')
   const seconds = THINKING[think as keyof typeof THINKING]?.seconds ?? 0
-  const pro = goRank.rank === PRO || (chosen('go-colour') === 'none' && goRankW.rank === PRO)
-  $('go-think-note').textContent = pro
+  const ranks = chosen('go-colour') === 'none' ? [goRank.rank, goRankW.rank] : [goRank.rank]
+  const deep = ranks.some(readsDeep)
+  const kata = ranks.includes(KATA)
+  $('go-think-note').textContent = deep
     ? seconds
-      ? `A professional reads ahead as KataGo does, down the lines that look best, for up to ${seconds} seconds a move. ${
+      ? `${kata ? 'KataGo reads ahead' : 'A professional reads ahead as KataGo does'}, down the lines that look best, for up to ${seconds} seconds a move. ${
           goPlayer.state !== 'ready'
             ? 'On a computer’s graphics card that is some hundred positions in 5 seconds, its strongest play; on the processor a tenth as many.'
             : readable(seconds) >= FEW
               ? `Here it runs ${goPlayer.where}: about ${readable(seconds)} positions a move. This is its strongest play.`
               : `Here it runs ${goPlayer.where}: about ${readable(seconds)} positions a move, too few to read far, so it plays much as at once. Longer, or a device with a graphics card, reads more.`
         }`
-      : 'A professional plays its first thought at once, the move most professionals would choose. Give it time and it reads ahead, and plays far stronger.'
+      : kata
+        ? 'KataGo plays its first thought at once, which is already stronger than the professional’s. It plays to win, not as people do. Give it time and it reads ahead, and plays far stronger still.'
+        : 'A professional plays its first thought at once, the move most professionals would choose. Give it time and it reads ahead, and plays far stronger.'
     : seconds
       ? `It reads each likely move one step ahead, for up to ${seconds} seconds a move, and so plays above its rank: the same kind of moves, fewer of them blunders.`
       : 'It plays at once, as people of its rank play by feel.'
 }
-/** A rank slider, from 20 kyu at the left to professional at the right. */
+/** A rank slider, from 20 kyu at the left to professional and KataGo at the right. */
 function rankSlider(id: string) {
   const input = $<HTMLInputElement>(id)
   const show = () => {
@@ -3804,6 +3869,8 @@ function rankSlider(id: string) {
   }
   input.oninput = () => {
     show()
+    // an iPhone or iPad holds one network a page, so there KataGo plays only itself
+    if (appleMobile()) for (const s of [goRank, goRankW]) if (s !== slider && (s.rank === KATA) !== (slider.rank === KATA)) s.rank = slider.rank
     showThinking()
   }
   return slider
@@ -4515,6 +4582,14 @@ soft.onchange = () => {
   savePrefs()
   table.stage.setSoft(prefs.soft)
 }
+const effort = $<HTMLInputElement>('effort')
+effort.checked = prefs.effort
+effort.onchange = () => {
+  prefs.effort = effort.checked
+  savePrefs()
+}
+// a phone does none of it, whatever is chosen
+$('effort-choice').hidden = !worksHard()
 const shadows = $<HTMLInputElement>('shadows')
 shadows.checked = prefs.shadows
 shadows.onchange = () => {
@@ -5469,7 +5544,7 @@ async function goLessonTurn(g: Go) {
     showGo(false)
     const move = g.moves[l.at]
     try {
-      const m = await explainLast(g.settings, g.moves, (position) => goPlayer.think(position, REVIEW_RANK))
+      const m = await explainLast(g.settings, g.moves, (position) => thinkAs(position, REVIEW_RANK))
       if (go !== g || g.moves[l.at] !== move) return
       if (m.label === 'best' || m.label === 'good') l.fine = move
       else {
@@ -5526,7 +5601,7 @@ async function goOverGames() {
   if (goingOver) return goingOver.abort()
   const control = (goingOver = new AbortController())
   const todo = unseen(library)
-  const reviewers = new Reviewers((fen, o) => adviser.search(fen, o))
+  const reviewers = new Reviewers((fen, o) => adviser.search(fen, o), prefs.effort ? undefined : 1)
   const note = $('library-note')
   let done = 0
   let failed = false
@@ -5541,7 +5616,7 @@ async function goOverGames() {
       if (e.game === 'chess') {
         const g = Game.restore(e.saved)
         e.review = await reviewGame(g.history, g.result, reviewers.search, tell, control.signal, book ? (fen) => book!.has(positionKey(fen)) : undefined, reviewers.size)
-      } else e.review = await reviewGo(e.saved.settings, e.saved.moves, (position) => goPlayer.think(position, REVIEW_RANK), tell, control.signal)
+      } else e.review = await goOver(e.saved.settings, e.saved.moves, tell, control.signal)
       if (!e.review) break
       // or deleted meanwhile: Undo brings it back with its review
       if (!library.includes(e)) continue
@@ -5862,7 +5937,7 @@ async function open() {
   if (!go) await showPlan()
   lookFrom(false, false)
   sync()
-  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, goTree: () => goTree && readSoFar(goTree.tree) } })
+  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, katago, goTree: () => goTree && readSoFar(goTree.tree), goReview } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
   if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   // the test's link opened in a tab that already shows the site only changes the address's end, and the test needs a fresh page
