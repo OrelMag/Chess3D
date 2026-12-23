@@ -1240,6 +1240,21 @@ assert.deepEqual(await p.evaluate(() => staunton.go().learnt.seen.map((s) => [s.
 await p.click('#go-resign'); assert.match(await p.textContent('#go-ideas'), /found\s1\..*no longer asks/)
 step('go: help fades where it is no longer needed')
 } else step('go: too slow here to see help fade')
+// the same on 19×19: L5 takes seven of Black's stones, which live if White plays elsewhere
+await p.evaluate(() => { const g = new staunton.Go({ size: 19, scoring: 'area', komi: 7.5, computer: { b: '15k' } }); for (const m of 'Q3 D4 Q17 D17 R11 C11 R6 K17 N3 H3 M17 O17 O15 P16 Q16 P15 O14 P14 P17 O16 O13 P13 P12 M16 N16 N15 N17 M15 L17 L16 O18 L18 N18 M18 M19 L19 N19 P18 P19 O19 Q18 Q19 R19 P19 S18 O12 N12 O11 M13 Q12 P11 Q11 P10 N10 N9 M10 L10 M9 O10 N11 N8 Q10 L8 M12 N13 L11 L12 M11 L13 K11 J13 L9 K10 J10 K9 K8 J9 M8 L7 M7 N6 M6 L6 M5 M4'.split(' ')) g.play(m); staunton.enterGo(g) })
+await stone('L5')
+if (await p.waitForFunction(() => /L5\. .*7 stones around L8 likely to be taken\. Had you played elsewhere/.test(document.querySelector('#coach-said').textContent) && !document.querySelector('#coach').hidden, null, { timeout: 60000 }).catch(() => null)) {
+  // and a costly one there stops the game, with what follows on the board
+  await p.evaluate(() => { const g = new staunton.Go({ size: 19, scoring: 'area', komi: 7.5, computer: { b: '15k' } }); for (const m of 'Q4 D4 Q17 C17 K17 R15 R16 S16 Q15 R14 S17 T15 Q14 R13 Q13 R12 Q12 R10 R7 R8 Q7 Q8 K4 F3 P8 Q9 P9 P10 Q11 Q10 R11 S11 S8 S9 T8 T9 S6 R3 R4 Q3 P3 S4 S5 P2 O3 S3 O2 P1 O1 R2 H3 O9 O8 N9 N8 M9 M8 O11 K8 L10 H8 F5 H5 D10 D16 C16 D17 D15 E15 D14 E14 E13 C18 B18 D19 B15 B19 B17 G17 F14 F15 G14 G15 H14 J15 J14 K14 K13 L14 L13 N14 N13 O14 O13 H10 F10 K10 K11 J10 J11 H11 H12 G11 F11 G12 F12 H13 J12 G13 F13 J13 H15 L11 K12 M13 M11 L12 M12 L9 M10 H16 P13 P14'.split(' ')) g.play(m); staunton.enterGo(g) })
+  await stone('P12'); await p.waitForSelector('#coach-line:not([hidden])', { timeout: 60000 }); assert.match(await p.textContent('#coach-said'), /P12\. This cost about \d+ points.*the area around/)
+  await p.click('#coach-line'); await p.waitForFunction(() => document.querySelectorAll('#go-letters i').length > 3); await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-why-19.png' })
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-why-19-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
+  assert.equal(await p.isVisible('#coach-said'), false); await p.click('#coach-line'); assert.equal(await p.isVisible('#coach-said'), true)
+  step('go: the coach gives reasons on 19×19')
+} else {
+  assert.ok(await p.evaluate(() => !staunton.goPlayer.gpu || staunton.goPlayer.lookAt(19) > 166), 'no reason on 19×19 on a device fast enough')
+  step('go: too slow here for reasons on 19×19')
+}
 } else step('go: too slow here for reasons, so the coach only stops at costly moves')
 }
 

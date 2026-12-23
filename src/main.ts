@@ -922,11 +922,35 @@ const coached = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' 
 /** While the player thinks, the coach looks at the position already. */
 function coachLooks(g: Go) {
   if (!coached(g) || g.counting || g.result) return
-  if (reasoned(g)) void whyLooks(g).catch(() => undefined)
-  else void coachThinks(g, copyGame(g)).catch(() => undefined)
+  const key = movesKey(g)
+  void paced(g)
+    .then((): Promise<unknown> | void => {
+      if (go !== g || movesKey(g) !== key || g.counting || g.result || !coached(g)) return
+      return reasoned(g) ? whyLooks(g) : coachThinks(g, copyGame(g))
+    })
+    .catch(() => undefined)
 }
-/** Whether the coach gives reasons here: on 9×9, where they were checked, and where a line can be played on in time. */
-const reasoned = (g: Go) => coached(g) && prefs.goCoach === 'why' && g.size === 9 && pliesFor(goPlayer.lookAt(g.size)) > 0
+/**
+ * Settles once a game whether this device is fast enough for reasons: before the network has started its speed is a
+ * guess, and its first looks on a graphics card are several times slower than the rest.
+ */
+let pacing: { g: Go; done: Promise<void> } | null = null
+function paced(g: Go): Promise<void> {
+  if (prefs.goCoach !== 'why' || !coached(g)) return Promise.resolve()
+  if (pacing?.g !== g) {
+    const position = copyGame(g)
+    const settle = async () => {
+      await goPlayer.load()
+      for (let i = 0; i < 5 && go === g && goPlayer.gpu && coached(g) && !reasoned(g); i++) await thinkAs(position, REVIEW_RANK)
+    }
+    const mine = (pacing = { g, done: settle() })
+    // a network that would not load is tried again at the next move
+    mine.done.catch(() => pacing === mine && (pacing = null))
+  }
+  return pacing.done
+}
+/** Whether the coach gives reasons here: where a line can be played on in time, to check them. */
+const reasoned = (g: Go) => coached(g) && prefs.goCoach === 'why' && pliesFor(goPlayer.lookAt(g.size)) > 0
 let whys: { g: Go; reader: WhyReader } | null = null
 function whyReader(g: Go): WhyReader {
   if (whys?.g !== g) {
@@ -1047,6 +1071,8 @@ async function coachHolds(g: Go, still: () => boolean): Promise<boolean> {
   const key = movesKey(g)
   if (!coached(g) || !g.moves.length || stoodBy.get(g)?.has(key)) return false
   try {
+    await paced(g)
+    if (!still() || !coached(g)) return false
     if (reasoned(g)) return await whyHolds(g, still)
     const { m, said } = goCoached?.g === g && goCoached.key === key ? goCoached : await coachLast(g.settings, g.moves, (position) => coachThinks(g, position))
     if (!still() || !(COACHING[prefs.goCoach as keyof typeof COACHING] as readonly string[]).includes(m.label)) return false
@@ -1077,6 +1103,7 @@ function showCoach(g: Go) {
   button('coach-show').textContent = asked ? 'Show me the move' : 'Show a better move'
   const line = c?.why && coachLine && !c.passing ? numbered(g, c.why) : []
   if (line.length || coachLettered) showLetters(line)
+  $('coach').classList.toggle('following', !!line.length)
   coachLettered = !!line.length
   if (asked) {
     $('coach').classList.remove('passing')

@@ -238,7 +238,7 @@ export async function explainLast(settings: GoSettings, moves: readonly string[]
   return judgeMove(go, moves.at(-1)!, moves.length - 1, before, next, facing, rival)
 }
 
-/** When the coach speaks up. `why`, at go on 9×9, also gives reasons, for good moves too (`gowhy.ts`). */
+/** When the coach speaks up. `why`, at go, also gives reasons, for good moves too (`gowhy.ts`). */
 export const COACHING = { off: [], big: ['blunder'], all: ['blunder', 'mistake'], why: ['blunder', 'mistake'] } satisfies Record<string, GoLabel[]>
 export type Coaching = keyof typeof COACHING
 export const isCoaching = (s: string): s is Coaching => Object.hasOwn(COACHING, s)

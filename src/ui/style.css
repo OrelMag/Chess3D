@@ -1396,6 +1396,10 @@ body:not(.go) .go-only {
 #coach.passing .tools {
   display: none;
 }
+/* while a line is on the board the words make way for it: they covered the far side, or on a phone the near one */
+#coach.following :is(#coach-said, #coach-off) {
+  display: none;
+}
 #coach .tools {
   flex-wrap: wrap;
 }

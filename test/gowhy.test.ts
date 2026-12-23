@@ -119,6 +119,56 @@ describe('why a move of go is good or costly', () => {
     expect((await reader.ask(['E5', 'C3', 'C2'], level))!.text).toMatch(/^Must you answer Black’s last move/)
   })
 
+  it('leaves the chances out where they did not fall with the points', async () => {
+    const { think } = network()
+    // White's chances: none with the best move, one in a hundred with this one
+    const upside = async (go: Go) => ({ ...(await think(go)), win: go.moves[3] === 'G5' ? (go.turn === 'w' ? 0 : 1) : go.turn === 'w' ? 0.01 : 0.99 })
+    expect((await new WhyReader(settings, upside, () => 12).why([...start, 'B2']))!.said).toMatch(/^This cost about 6 points\. It lets Black/)
+  })
+
+  it('does not lay a cost to stones that play never comes near', async () => {
+    const large: GoSettings = { size: 19, scoring: 'area', komi: KOMI.area }
+    const names = new Go(large)
+    const why = (points: string[]) => {
+      const think = async (go: Go): Promise<Reading> => {
+        const s = (go.moves[0] === 'D16' ? 1 : -1) * (go.turn === 'b' ? 1 : -1)
+        const ownership = new Float32Array(361)
+        for (const p of points) ownership[names.parse(p)!] = 0.9 * s
+        const move = go.moves.length ? Array.from({ length: 361 }, (_, p) => p).find((p) => go.legal(p))! : names.parse('D16')!
+        return { moves: [{ move, p: 0.9 }], win: 0.5 + 0.3 * s, lead: 5 * s, ownership }
+      }
+      return new WhyReader(large, think, () => 12).why(['K10'])
+    }
+    expect(await why(['D14', 'E14', 'F14', 'E15'])).toMatchObject({ good: false, kind: 'area' })
+    expect(await why(['S9', 'S10', 'T9', 'T10'])).toMatchObject({ good: false, kind: null, points: [] })
+  })
+
+  it('asks about room and contact on a large board only where the moves are well apart, and for longer', async () => {
+    const large: GoSettings = { size: 19, scoring: 'area', komi: KOMI.area }
+    const names = new Go(large)
+    const asks = async (moves: string[], best: string, usual: string) => {
+      const turn = moves.length % 2 ? 'w' : 'b'
+      // the best move is ten points better than any other, and nothing on the board changes hands
+      const think = async (go: Go): Promise<Reading> => {
+        const lead = (go.moves[moves.length] === best ? 5 : -5) * (go.turn === turn ? 1 : -1)
+        const move = go.moves.length === moves.length ? names.parse(best)! : Array.from({ length: 361 }, (_, p) => p).find((p) => go.legal(p))!
+        return { moves: [{ move, p: 0.9 }], win: 0.5 + lead * 0.05, lead, ownership: new Float32Array(361) }
+      }
+      const level = async (): Promise<Reading> => ({ moves: [{ move: names.parse(usual)!, p: 0.9 }], win: 0.5, lead: 0, ownership: new Float32Array(361) })
+      return (await new WhyReader(large, think, () => 12).ask(moves, level))?.idea ?? null
+    }
+    const corners = ['Q16', 'D4', 'Q3']
+    expect(await asks(corners, 'D16', 'O16')).toBe('room')
+    // ten lines from the stones or twelve is the same
+    expect(await asks(corners, 'D16', 'D14')).toBeNull()
+    expect(await asks(corners, 'O16', 'D16')).toBe('contact')
+    // nearer, but no stones meet there
+    expect(await asks(corners, 'M16', 'D16')).toBeNull()
+    // fourteen moves in, the opening is over on 9×9 only
+    const wall = [16, 15, 14, 13, 12, 11, 10].flatMap((y) => [`Q${y}`, `R${y}`])
+    expect(await asks(wall, 'D10', 'O13')).toBe('room')
+  })
+
   it('numbers a line only where each number has a point of its own', () => {
     const w = { line: ['A1', 'B1', 'A1', 'C1'], begins: 'b' as const }
     expect(numbered(empty, w as never)).toEqual([{ text: '1', p: empty.parse('A1'), as: 'b' }, { text: '2', p: empty.parse('B1'), as: 'w' }])

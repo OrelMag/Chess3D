@@ -4,7 +4,7 @@
  * reason. A look at a glance finds many reasons that do not hold: only one that is still there at the end of both
  * lines is told, and otherwise nothing is. No DOM.
  */
-import { Go, otherStone, type GoSettings, type Stone } from './go'
+import { Go, otherStone, type GoSettings, type GoSize, type Stone } from './go'
 import type { Reading } from './engine/kata'
 import type { Idea } from './goideas'
 import { explain, explainLast, judgeGo, NAME, type GoLabel } from './goreview'
@@ -60,8 +60,10 @@ export interface GoQuestion {
 /** Strong players mostly agree on the move, and few of the player's level would find it. */
 const SURE = 0.35
 export const RARE = 0.25
-/** How long the opening lasts, on 9×9, for the questions about it. */
-const OPENING = 12
+/** How many moves the opening lasts, for the questions about it. */
+const OPENING: Record<GoSize, number> = { 9: 12, 13: 24, 19: 40 }
+/** How much nearer the stones one move must be than another to call it so: on a large board a line more or less is nothing. */
+const APART: Record<GoSize, number> = { 9: 1, 13: 2, 19: 3 }
 
 const blacks = (go: Go, r: Reading) => {
   const s = go.turn === 'b' ? 1 : -1
@@ -109,6 +111,13 @@ const apart = (go: Go, p: number, q: number) => {
   const [[ax, ay], [bx, by]] = [go.xy(p), go.xy(q)]
   return Math.max(Math.abs(ax - bx), Math.abs(ay - by))
 }
+/** How much of a line the board shows. */
+const SHOWN = 9
+/**
+ * Whether play comes to these points: on a large board some stones far from it all may change hands by the way, and
+ * are not what a move cost.
+ */
+const reached = (go: Go, points: number[], moves: string[]) => moves.some((m) => m !== 'pass' && points.some((p) => apart(go, p, go.parse(m)!) <= 2))
 /** The question for a position, from what the better move wins over the one the level would play; null where there is nothing sure to ask. */
 function question(go: Go, best: number, usual: number, found: ReturnType<typeof between>): { idea: Idea; text: string } | null {
   const them = NAME[otherStone(go.turn)]
@@ -116,13 +125,15 @@ function question(go: Go, best: number, usual: number, found: ReturnType<typeof 
   if (found?.kind === 'their stones') return { idea: 'their stones', text: `Some of ${them}’s stones are weak. Which, and where do you play against them?` }
   if (go.last >= 0 && apart(go, usual, go.last) <= 2 && apart(go, best, go.last) > 3) return { idea: 'answer', text: `Must you answer ${them}’s last move, or is there something bigger?` }
   if (found) return { idea: 'area', text: 'A part of the board is still open to both. Where, and who gets there first?' }
-  if (go.moves.length >= OPENING) return null
+  if (go.moves.length >= OPENING[go.size]) return null
   // the opening, where nothing changes hands yet: what sets the two moves apart on the board
   const height = (p: number) => Math.min(...go.xy(p).flatMap((v) => [v, go.size - 1 - v])) + 1
   if (height(usual) <= 2 && height(best) >= 3) return { idea: 'height', text: 'Low stones gain little this early. Where does one stand higher?' }
   const room = (p: number) => Math.min(...[...go.board.keys()].filter((q) => go.board[q]).map((q) => apart(go, p, q)))
-  if (room(best) > room(usual)) return { idea: 'room', text: 'Where is there more room, further from the stones?' }
-  if (room(best) < room(usual)) return { idea: 'contact', text: 'This is no time to play far away. Where do the stones meet?' }
+  const nearer = room(usual) - room(best)
+  if (nearer <= -APART[go.size]) return { idea: 'room', text: 'Where is there more room, further from the stones?' }
+  // on 9×9 every move is near the stones; elsewhere the better one has to be, for them to meet there
+  if (nearer >= APART[go.size] && (go.size === 9 || room(best) <= 2)) return { idea: 'contact', text: 'This is no time to play far away. Where do the stones meet?' }
   return null
 }
 
@@ -141,7 +152,8 @@ function tell(go: Go, w: Omit<GoWhy, 'said'>, cost: { lost: number; before: numb
   const at = n ? middle(go, w.points) : ''
   const out: string[] = []
   if (!w.good) {
-    const chances = percent(cost.before) === percent(cost.after) ? '' : `your chances are ${percent(cost.after)}, and ${percent(cost.before)} with the best move`
+    // in a game all but decided the network may see them a little better after a move that lost points
+    const chances = Math.round(cost.before * 100) <= Math.round(cost.after * 100) ? '' : `your chances are ${percent(cost.after)}, and ${percent(cost.before)} with the best move`
     const lost = Math.round(cost.lost)
     out.push(lost >= 1 ? `This cost about ${lost} point${lost === 1 ? '' : 's'}${chances ? `: ${chances}` : ''}.` : `${chances[0].toUpperCase()}${chances.slice(1)}.`)
     if (w.kind === 'own stones') out.push(`It leaves your ${n} stones around ${at} likely to be taken.`)
@@ -265,7 +277,8 @@ export class WhyReader {
       if (label !== 'good') {
         // the better move has to be better at the end of the lines too
         if (label === 'inaccuracy' || s * (rival.last.lead - played.last.lead) < 1) return null
-        const found = between(go, colour, rival, played) ?? { kind: null, points: [] }
+        const changed = between(go, colour, rival, played)
+        const found = changed && reached(go, changed.points, [move, best, ...played.moves.slice(0, SHOWN)]) ? changed : { kind: null, points: [] }
         const w = { ...found, colour, move, label, good: false, owner: otherStone(colour), line: played.moves, begins: otherStone(colour), better: best }
         let said = tell(go, w, cost)
         // no part of the board to speak of: what can be seen on it, such as stones in atari, but not what a glance expects
@@ -284,7 +297,7 @@ export class WhyReader {
 }
 
 /** A line as numbers for the board, up to the first point played twice: a number can only stand once. */
-export function numbered(go: Go, w: GoWhy, most = 9): { text: string; p: number; as: Stone }[] {
+export function numbered(go: Go, w: GoWhy, most = SHOWN): { text: string; p: number; as: Stone }[] {
   const out: { text: string; p: number; as: Stone }[] = []
   for (const [i, m] of w.line.slice(0, most).entries()) {
     const p = go.parse(m)
