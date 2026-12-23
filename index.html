@@ -398,7 +398,18 @@
           <label><input type="radio" name="mode" value="puzzle" /><span>Puzzles</span></label>
           <label><input type="radio" name="mode" value="opening" /><span>Openings</span></label>
           <label><input type="radio" name="mode" value="endgame" /><span>Endgames</span></label>
+          <label><input type="radio" name="mode" value="pawns" /><span>Pawn game</span></label>
         </fieldset>
+        <section id="pawns-section" hidden>
+          <p>A small game to begin with: kings and pawns only, and whoever brings a pawn to the far side first has won. A side without a move left has drawn.</p>
+          <fieldset>
+            <legend>Against</legend>
+            <label><input type="radio" name="pawns" value="gentle" checked /><span>Gentle</span></label>
+            <label><input type="radio" name="pawns" value="steady" /><span>Steady</span></label>
+            <label><input type="radio" name="pawns" value="sharp" /><span>Sharp</span></label>
+            <label><input type="radio" name="pawns" value="people" /><span>A friend here</span></label>
+          </fieldset>
+        </section>
         <section id="lesson-section" hidden>
           <fieldset id="books" aria-label="Lessons">
             <label><input type="radio" name="book" value="first" checked /><span>First lessons</span></label>
@@ -489,6 +500,22 @@
           <label><input type="radio" name="time" value="30+20" /><span>30+20</span></label>
           <label><input type="radio" name="time" value="90+30" /><span>90+30</span></label>
         </fieldset>
+        <div id="odds-choice" class="pick">
+          <label for="odds">Odds</label>
+          <select id="odds" aria-describedby="odds-note">
+            <option value="none">None, an even game</option>
+            <option value="pawn">Without a pawn</option>
+            <option value="knight">Without a knight</option>
+            <option value="rook">Without a rook</option>
+            <option value="queen">Without the queen</option>
+            <option value="time">With half the time</option>
+          </select>
+          <select id="odds-side" aria-label="Who plays at odds" hidden>
+            <option value="them">The opponent</option>
+            <option value="you">You</option>
+          </select>
+        </div>
+        <p id="odds-note" class="note">The stronger player begins without a man, or with less time, so that both have a chance.</p>
         <fieldset id="coaching">
           <legend>Coach</legend>
           <label><input type="radio" name="coach" value="off" checked /><span>Off</span></label>

@@ -315,7 +315,7 @@ textarea {
   color: #f0907a;
 }
 /* a finished game is only opened, so nothing is left to choose */
-.finished form > :is(.modes, section, #sides, #turning-choice, #clock-choice, #coaching, #coaching-note) {
+.finished form > :is(.modes, section, #sides, #turning-choice, #clock-choice, #odds-choice, #odds-note, #coaching, #coaching-note) {
   display: none;
 }
 #typed input.wrong,
@@ -1046,7 +1046,7 @@ body.go .chess,
 body:not(.go) .go-only {
   display: none !important;
 }
-#new-game.go form > :is(#modes, section:not(#go-section), #sides, #turning-choice, #clock-choice, #coaching, #coaching-note, #setup, #chess-guide-note) {
+#new-game.go form > :is(#modes, section:not(#go-section), #sides, #turning-choice, #clock-choice, #odds-choice, #odds-note, #coaching, #coaching-note, #setup, #chess-guide-note) {
   display: none;
 }
 #new-game:not(.go) #go-section {
@@ -1268,12 +1268,36 @@ body:not(.go) .go-only {
 /* who plays, in one row; and below, what there is to learn, in another */
 #modes {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
 }
 #modes label span {
   padding-inline: 2px;
   font-size: 14px;
   white-space: nowrap;
+}
+
+#pawns-section p {
+  margin: 0 0 12px;
+  color: var(--soft);
+}
+#odds-note,
+#coaching-note {
+  margin: -8px 0 0;
+  color: var(--soft);
+  font-size: 13px;
+}
+#odds-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#odds-choice[hidden] {
+  display: none;
+}
+#odds-choice select {
+  flex: 1 1 30%;
+  min-width: 0;
 }
 
 /* ---- openings practised ---- */

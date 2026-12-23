@@ -86,8 +86,8 @@ Nothing is in progress. Suggested order:
 - [x] Small things go had and chess had not: one game saved as a PGN file, the last seconds ticking, men in danger ringed, more clocks (`8565d7a`)
 - [x] A coach at chess, as at go: it stops at a costly move, says what went wrong and lets it be taken back (M)
 - [x] Reasons in words at chess, for hints, explanations and reviews, as go gives them (M to L)
-- [ ] A small game for beginners at chess, such as a game of pawns, as capture go is (M)
-- [ ] Odds at chess, of material or time, as handicap stones are at go (S to M)
+- [x] A small game for beginners at chess, such as a game of pawns, as capture go is (M)
+- [x] Odds at chess, of material or time, as handicap stones are at go (S to M)
 - [x] Capture go for beginners (`48603da`)
 - [ ] Famous games and Chess960
 

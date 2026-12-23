@@ -24,6 +24,8 @@ import { choose as chooseStone, deadStones, firstThought, PRO, RANKS, rankName, 
 import { timberFor, TIMBERS, type TimberName } from './scene/wood'
 import { openingOf, parseBook, positionKey, type Book } from './openings'
 import { goodOf, movesOf } from './reasons'
+import { isManOdds, oddsOf, oddsStart } from './odds'
+import { isPawnLevel, pawnMove, PAWNS_START } from './pawns'
 import { accuracy, chance, COACH_LOOK, COACHING as CHESS_COACHING, isFault, judge, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review, type Verdict } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
@@ -119,6 +121,8 @@ interface Preferences {
   goTacticsCourse: number
   goStrategyCourse: number
   goBook: string
+  /** the game of pawns: the computer's level, or `people` */
+  pawns: string
   /** when the coach speaks up in a game of chess against the computer */
   coach: string
   /** when the coach speaks up in a game of go against the computer: `Coaching` */
@@ -198,7 +202,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -2433,7 +2437,8 @@ function showReview() {
   const fault = faultAt(shown())
   // with a review there is always its report to open, even when nobody made a mistake
   $('reviewing').hidden = !game.result || game.ply < 2 || !!game.settings.puzzle || !!drillStage()
-  button('review').hidden = !!review
+  // the engine judges chess, not a race of pawns
+  button('review').hidden = !!review || !!game.settings.pawns
   button('review').disabled = !!reviewing
   if (!reviewing) button('review').textContent = 'Review game'
   button('better').hidden = !fault
@@ -2540,7 +2545,7 @@ function showExplained() {
   const busy = explaining?.game === game && explaining.key === key
   const entry = explained?.game === game ? explained.byMoves.get(key) : undefined
   // a review names every move already, a puzzle would be given away, and against a friend it would be help
-  $('explaining').hidden = !started || !!review || !!game.settings.puzzle || (drillStage() ?? 'over') !== 'over' || !!game.settings.online || improving
+  $('explaining').hidden = !started || !!review || !!game.settings.pawns || !!game.settings.puzzle || (drillStage() ?? 'over') !== 'over' || !!game.settings.online || improving
   button('explain').hidden = !ply
   button('explain').disabled = busy || !!entry || !!explaining
   button('explain').textContent = busy ? 'Thinking…' : viewed !== null && viewed < game.ply ? 'Explain this move' : 'Explain last move'
@@ -2665,7 +2670,9 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
   const options = game.movesFrom(from).filter((m) => m.to === to)
   if (!options.length || !game.playersTurn) return
   let promotion = options[0].promotion as string | undefined
-  if (promotion) {
+  // in the game of pawns it is over then, whatever the pawn becomes
+  if (promotion && game.settings.pawns) promotion = 'q'
+  else if (promotion) {
     const current = game
     promotion = (await askPromotion()) ?? undefined
     if (!promotion || game !== current || !game.playersTurn) {
@@ -2692,7 +2699,7 @@ function forgetDraws() {
   calm = 0
   drawTimes = { mine: -Infinity, theirs: -Infinity }
 }
-const againstComputer = ({ settings: s }: Game) => !s.local && !s.online && !s.watch && !s.puzzle && !s.training && !s.endgame && !s.course
+const againstComputer = ({ settings: s }: Game) => !s.local && !s.online && !s.watch && !s.puzzle && !s.training && !s.endgame && !s.course && !s.pawns
 /** half-moves since the game's first, also where it was set up from a later position */
 const gamePly = (g: Game) => 2 * (g.chess.moveNumber() - 1) + (g.turn === 'b' ? 1 : 0)
 async function drawHope(g: Game, side: Color, signal: AbortSignal) {
@@ -2817,6 +2824,20 @@ const chessCoach = {
   },
 }
 
+/** The computer's move in the game of pawns, from a search of its own (`pawns.ts`), after a moment's thought. */
+async function pawnsReply() {
+  const { pawns } = game.settings
+  if (!started || !isPawnLevel(pawns) || game.result || game.playersTurn || thinking) return
+  const mine = game
+  const control = (thinking = new AbortController())
+  sync()
+  await sleep(700 + Math.random() * 600, control.signal).catch(() => undefined)
+  if (thinking === control) thinking = null
+  if (control.signal.aborted || game !== mine || mine.result) return
+  perform(pawnMove(mine.chess, pawns))
+  if (game === mine) sync()
+}
+
 /** Lets the opponent think and move, if it is their turn. */
 async function reply() {
   if (go || siteTesting) return
@@ -2824,6 +2845,7 @@ async function reply() {
   if (game.settings.training) return trainingTurn()
   if (game.settings.endgame) return endgameTurn()
   if (game.settings.course) return courseTurn()
+  if (game.settings.pawns) return pawnsReply()
   // a friend plays the other side, from their own page
   if (game.settings.online) return
   if (!started || game.result || game.playersTurn || thinking || paused) return
@@ -2903,12 +2925,14 @@ const outcome = (r: Result): string => {
   if (!game.personal) {
     const [winner, loser] = r.winner === 'w' ? ['White', 'Black'] : ['Black', 'White']
     if (r.reason === 'unrecorded') return `${winner} wins`
-    return `${r.reason === 'checkmate' ? 'Checkmate' : r.reason === 'resignation' ? `${loser} resigns` : `${loser} ran out of time`}. ${winner} wins`
+    return `${r.reason === 'promotion' ? 'A pawn is across' : r.reason === 'checkmate' ? 'Checkmate' : r.reason === 'resignation' ? `${loser} resigns` : `${loser} ran out of time`}. ${winner} wins`
   }
   const won = r.winner === me
   switch (r.reason) {
     case 'checkmate':
       return won ? 'Checkmate. You win' : 'Checkmate. You lose'
+    case 'promotion':
+      return won ? 'Your pawn is across. You win' : 'Their pawn is across. You lose'
     case 'resignation':
       return won ? 'Your opponent resigns. You win' : 'You resigned'
     default:
@@ -2939,7 +2963,7 @@ let evaluating: AbortController | null = null
 function evaluate() {
   evaluating?.abort()
   // the bar would give a puzzle away
-  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (drillStage() ?? 'over') !== 'over' || !!game.settings.course || (!!game.settings.online && !game.result)
+  const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (drillStage() ?? 'over') !== 'over' || !!game.settings.course || !!game.settings.pawns || (!!game.settings.online && !game.result)
   $('evaluation').hidden = hidden
   if (hidden || !started) return
   const past = viewed !== null
@@ -2971,6 +2995,14 @@ async function hint() {
   if (!game.playersTurn) return
   if (game.settings.puzzle) return puzzleHint()
   if (game.settings.training) return trainingHelp(false)
+  if (game.settings.pawns) {
+    const uci = pawnMove(game.chess, 'sharp', () => 0.5)
+    hinted = { game, ply: game.ply, uci }
+    table.select(uci.slice(0, 2))
+    say(`Consider ${game.movesFrom(uci.slice(0, 2)).find((m) => m.lan === uci)!.san}.`)
+    sync()
+    return openPanel(false)
+  }
   const mine = game
   const { ply } = game
   button('hint').disabled = true
@@ -3124,7 +3156,7 @@ function showRival() {
   const { puzzle } = game.settings
   const friend = game.settings.online
   const theirs = other(player) === 'w' ? 'White' : 'Black'
-  $('rival-name').textContent = puzzle?.lesson ? `Against ${puzzle.lesson.against}` : puzzle ? `Puzzle, rated ${puzzle.rating}` : friend ? `${theirs}: your friend` : game.settings.endgame ? endgameBy(game.settings.endgame.id).name : game.personal ? title(game.settings.elo) : named(other(player))
+  $('rival-name').textContent = puzzle?.lesson ? `Against ${puzzle.lesson.against}` : puzzle ? `Puzzle, rated ${puzzle.rating}` : friend ? `${theirs}: your friend` : game.settings.endgame ? endgameBy(game.settings.endgame.id).name : game.settings.pawns && game.personal ? game.nameOf(other(player)) : game.personal ? title(game.settings.elo) : named(other(player))
   $('you-name').textContent = game.personal ? 'You' : named(player)
   const toMove = (c: Color) => (!started || game.result || !game.playersTurn || game.turn !== c ? '' : game.chess.inCheck() ? 'You are in check' : 'Your move')
   const friendState = () => (!connected() ? 'Not connected' : started && !game.result && game.turn !== player ? 'To move' : '')
@@ -3144,6 +3176,7 @@ function mindOf(who: Color): string {
   let state = ''
   // a training that is over waits for the player
   if (drillStage() === 'over') return ''
+  if (game.settings.pawns) return started && !game.result && game.turn === who ? 'Thinking…' : ''
   if (started && !game.result && game.turn === who) {
     if (paused) return 'Paused'
     if (stuck) return 'Not answering'
@@ -3154,9 +3187,9 @@ function mindOf(who: Color): string {
   return state
 }
 const needsMaia = () => {
-  const { watch, local, elo, playerElo, puzzle, course } = game.settings
+  const { watch, local, elo, playerElo, puzzle, course, pawns } = game.settings
   // a puzzle's opponent plays from its line, and a lesson's too
-  return !local && !puzzle && !course && !game.settings.online && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
+  return !local && !puzzle && !course && !pawns && !game.settings.online && (elo < ENGINE_LEVEL || (!!watch && playerElo < ENGINE_LEVEL))
 }
 /** Says why Maia is missing and offers another try. */
 function showMaia() {
@@ -3298,6 +3331,30 @@ const showPuzzleLevel = () => ($('puzzle-level-elo').textContent = puzzleLevel.v
 puzzleLevel.addEventListener('input', showPuzzleLevel)
 const whiteLevel = levelSlider('white-level')
 
+/** Odds go with a game against somebody, and half the time only with a clock that both sides' pages know of. */
+function showOdds() {
+  const mode = chosen('mode')
+  const odds = $<HTMLSelectElement>('odds')
+  $('odds-choice').hidden = !['play', 'local', 'online', 'watch'].includes(mode) || !!setupText.value.trim()
+  const half = odds.querySelector<HTMLOptionElement>('option[value="time"]')!
+  half.disabled = chosen('time') === 'none' || mode === 'online'
+  if (half.disabled && odds.value === 'time') odds.value = 'none'
+  $('odds-side').hidden = odds.value === 'none'
+  $('odds-note').hidden = $('odds-choice').hidden || odds.value === 'none'
+  const [them, you] = $<HTMLSelectElement>('odds-side').options
+  // where nobody is "you", the sides go by their colours
+  const [a, b] = mode === 'play' ? ['The opponent', 'You'] : mode === 'online' ? ['Your friend', 'You'] : ['Black', 'White']
+  them.textContent = a
+  you.textContent = b
+}
+/** The odds chosen, as the settings of a game hold them, when `player` is "you". */
+function oddsFor(player: Color): Pick<Settings, 'start' | 'halved'> {
+  if ($('odds-choice').hidden) return {}
+  const what = $<HTMLSelectElement>('odds').value
+  const side = $<HTMLSelectElement>('odds-side').value === 'you' ? player : other(player)
+  return isManOdds(what) ? { start: oddsStart(what, side) } : what === 'time' && chosen('time') !== 'none' ? { halved: side } : {}
+}
+
 /** Playing asks for one level and a side, watching for two levels, and two people for neither. */
 function showMode() {
   const watch = chosen('mode') === 'watch'
@@ -3313,10 +3370,13 @@ function showMode() {
   $('lesson-section').hidden = !lesson
   const opening = chosen('mode') === 'opening'
   $('opening-section').hidden = !opening
-  $('sides').hidden = watch || local || puzzle || opening || ends || lesson
-  $('level-section').hidden = local || puzzle || online || ends || lesson
+  const pawns = chosen('mode') === 'pawns'
+  $('pawns-section').hidden = !pawns
+  $('sides').hidden = watch || local || puzzle || opening || ends || lesson || (pawns && chosen('pawns') === 'people')
+  $('level-section').hidden = local || pawns || puzzle || online || ends || lesson
   $('puzzle-section').hidden = !puzzle
-  $('setup').hidden = $('clock-choice').hidden = puzzle || opening || ends || lesson
+  $('setup').hidden = $('clock-choice').hidden = puzzle || opening || ends || lesson || pawns
+  showOdds()
   $('coaching').hidden = $('coaching-note').hidden = chosen('mode') !== 'play'
   if (lesson) showLessons()
   if (opening) showOpenings()
@@ -3596,7 +3656,9 @@ function showSetup() {
   const online = chosen('game') === 'go' ? chosen('go-who') === 'online' : chosen('mode') === 'online'
   button('new-start').textContent = online ? 'Invite a friend' : chosen('game') === 'go' ? (chosen('go-who') === 'problem' ? 'Start problem' : chosen('go-who') === 'corner' ? 'Practise' : chosen('go-who') === 'lesson' ? 'Start lesson' : 'Start game') : chosen('mode') === 'puzzle' ? 'Start puzzle' : chosen('mode') === 'lesson' ? 'Start lesson' : chosen('mode') === 'opening' ? 'Practise it' : setup?.result ? 'Open game' : 'Start game'
 }
-setupText.oninput = showSetup
+setupText.oninput = () => (showSetup(), showOdds())
+document.querySelectorAll<HTMLElement>('input[name="time"], #odds').forEach((i) => i.addEventListener('change', showOdds))
+document.querySelectorAll<HTMLInputElement>('input[name="pawns"]').forEach((i) => (i.onchange = showMode))
 button('setup-open').onclick = () => $('setup-file').click()
 $<HTMLInputElement>('setup-file').onchange = async (e) => {
   const input = e.target as HTMLInputElement
@@ -3631,8 +3693,9 @@ function openNewGame() {
   $<HTMLInputElement>('turning').checked = prefs.turning
   openingChoice.value = openingBy(prefs.opening).id
   endgameChoice.value = endgameBy(prefs.endgame).id
-  for (const [name, value] of [['mode', prefs.mode], ['coach', prefs.coach], ['book', prefs.lessonBook], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
+  for (const [name, value] of [['mode', prefs.mode], ['coach', prefs.coach], ['pawns', prefs.pawns], ['book', prefs.lessonBook], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
+  $<HTMLSelectElement>('odds').value = 'none'
   goText.value = ''
   $<HTMLDetailsElement>('go-file').open = false
   $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
@@ -3743,6 +3806,13 @@ dialog('new-game').addEventListener('close', () => {
     savePrefs()
     return startEndgame(prefs.endgame)
   }
+  if (chosen('mode') === 'pawns') {
+    const people = chosen('pawns') === 'people'
+    Object.assign(prefs, { mode: 'pawns', pawns: chosen('pawns'), ...(people ? {} : { side: chosen('side') }) })
+    savePrefs()
+    const player: Color = people ? 'w' : prefs.side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (prefs.side as Color)
+    return begin({ elo: prefs.elo, playerElo: prefs.elo, player, time: null, start: PAWNS_START, pawns: prefs.pawns, ...(people ? { local: true } : {}) })
+  }
   if (chosen('mode') === 'online') return startOnlineChess()
   const from = setup ?? undefined
   const two = { elo: prefs.elo, playerElo: prefs.elo, player: 'w', local: true } as const
@@ -3754,14 +3824,14 @@ dialog('new-game').addEventListener('close', () => {
   savePrefs()
   const [minutes, increment] = prefs.time.split('+').map(Number)
   const time: TimeControl | null = prefs.time === 'none' ? null : { minutes, increment }
-  if (mode === 'local') return begin({ ...two, time }, from)
+  if (mode === 'local') return begin({ ...two, time, ...oddsFor('w') }, from)
   if (watch) {
     if (Math.min(prefs.white, prefs.black) < ENGINE_LEVEL) void maia.load().catch(() => undefined)
-    return begin({ elo: prefs.black, playerElo: prefs.white, player: 'w', watch, time }, from)
+    return begin({ elo: prefs.black, playerElo: prefs.white, player: 'w', watch, time, ...oddsFor('w') }, from)
   }
   const player: Color = prefs.side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (prefs.side as Color)
   if (prefs.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)
-  begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player, time }, from)
+  begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player, time, ...oddsFor(player) }, from)
 })
 
 /** A game against a friend: set out at once, and the invitation sent. */
@@ -3777,7 +3847,7 @@ function startOnlineChess() {
   const [minutes, increment] = prefs.time.split('+').map(Number)
   const time: TimeControl | null = prefs.time === 'none' ? null : { minutes, increment }
   const player: Color = prefs.side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (prefs.side as Color)
-  begin({ elo: prefs.elo, playerElo: prefs.elo, player, time, online: { id: newId() } })
+  begin({ elo: prefs.elo, playerElo: prefs.elo, player, time, ...oddsFor(player), online: { id: newId() } })
   void invite()
 }
 /** the time chosen for a new game of go, as its settings hold it */
@@ -4754,11 +4824,15 @@ function inviteFor(): Invite | null {
   const s = game.settings
   return !go && started && s.online ? { game: 'chess', id: s.online.id, host: s.player, time: s.time, start: s.start } : null
 }
+const invitedOdds = (start?: string) => {
+  const o = oddsOf(start)
+  return o ? ` in which ${o.side === 'w' ? 'White' : 'Black'} plays without a ${o.what}` : start ? ' from a position of its own' : ''
+}
 function describeInvite(i: Invite, mine: boolean): string {
   const me = i.host === (mine ? 'w' : 'b') ? 'White' : 'Black'
   const what =
     i.game === 'chess'
-      ? `chess, ${i.time ? `${i.time.minutes}+${i.time.increment} on the clock` : 'with no clock'}`
+      ? `chess${invitedOdds(i.start)}, ${i.time ? `${i.time.minutes}+${i.time.increment} on the clock` : 'with no clock'}`
       : `go on a ${i.settings.size}×${i.settings.size} board, ${i.settings.scoring} counting, ${i.settings.handicap ? `${i.settings.handicap} handicap stones` : `komi ${i.settings.komi}`}, ${i.settings.time ? describeTime(i.settings.time) : 'with no clock'}`
   return `${mine ? 'A game of' : 'Your friend invites you to a game of'} ${what}. You play ${me}.`
 }
@@ -5222,7 +5296,7 @@ function showGoLesson(g: Go, looking: boolean) {
 
 /** going over the games nobody has gone over yet, one after another, while the library is open */
 let goingOver: AbortController | null = null
-const unseen = (all: readonly Entry[]) => listed(all).filter((e) => !e.review && e.saved.result && e.you && e.moves >= 10 && !(e.game === 'go' && e.saved.settings.capture))
+const unseen = (all: readonly Entry[]) => listed(all).filter((e) => !e.review && e.saved.result && e.you && e.moves >= 10 && !(e.game === 'go' && e.saved.settings.capture) && !(e.game === 'chess' && e.saved.settings.pawns))
 async function goOverGames() {
   if (goingOver) return goingOver.abort()
   const control = (goingOver = new AbortController())

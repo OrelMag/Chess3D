@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, rules, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, pawns, rules, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'rules', 'offline']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'pawns', 'rules', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -1218,6 +1218,35 @@ assert.match(await p.textContent('#advice'), /was better/)
 await say('Qxh7'); await halted(); await p.click('#coach-on'); await until(2)
 assert.equal(await p.isVisible('#coach'), false)
 step('chess: the coach stops at a costly move, shows a better one, and lets one play on')
+}
+if (plays('pawns')) {
+// the game of pawns, against the computer and a friend here, and games at odds
+const desk = await fresh({ viewport: { width: 1280, height: 900 } })
+p = await desk.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+await p.check('input[name=mode][value=pawns]'); await p.screenshot({ path: '.shots/e-pawns-new.png' })
+await p.check('input[name=pawns][value=sharp]'); await p.click('#new-start')
+const say = async (m) => { await p.waitForFunction(() => !document.querySelector('#typed-move').disabled, null, { timeout: 30000 }); await p.fill('#typed-move', m); await p.press('#typed-move', 'Enter') }
+await p.waitForFunction(() => document.querySelector('#rival-name').textContent === 'Computer, sharp')
+await say('e4'); await until(2); await p.waitForTimeout(2500); await p.screenshot({ path: '.shots/e-pawns.png' })
+for (const id of ['draw', 'explaining', 'maia-trouble']) assert.equal(await p.isVisible('#' + id), false, id)
+await p.click('#hint'); await p.waitForFunction(() => /^Consider /.test(document.querySelector('#advice').textContent))
+await p.click('#new'); await p.check('input[name=pawns][value=people]'); assert.equal(await p.isVisible('#sides'), false); await p.click('#new-start')
+await p.waitForFunction(() => staunton.game().settings.local && !staunton.game().ply)
+for (const m of 'a4 h5 a5 h4 a6 h3 axb7 hxg2'.split(' ')) await say(m)
+await say('b8=N'); await p.waitForFunction(() => staunton.game().result?.reason === 'promotion')
+assert.match(await p.textContent('#you-state'), /A pawn is across\. White wins/); assert.equal(await p.isVisible('#review'), false)
+await p.reload(); await p.waitForFunction(() => /White wins/.test(document.querySelector('#you-state').textContent))
+step('chess: the game of pawns, against the computer and a friend here')
+await p.click('#new'); await p.check('input[name=mode][value=play]'); await p.check('input[name=side][value=b]')
+assert.equal(await p.locator('#odds option[value=time]').isDisabled(), true)
+await p.selectOption('#odds', 'queen'); await p.screenshot({ path: '.shots/e-odds-new.png' }); await p.click('#new-start')
+await p.waitForFunction(() => /^rnbqkbnr.*RNB1KBNR/.test(staunton.game().settings.start) && staunton.game().ply === 1, null, { timeout: 60000 })
+await p.click('#new'); await p.check('input[name=side][value=w]'); await p.check('input[name=time][value="10+5"]')
+await p.selectOption('#odds', 'time'); await p.selectOption('#odds-side', 'you'); await p.click('#new-start')
+await p.waitForFunction(() => staunton.game().clock?.w === 300000 && staunton.game().clock.b === 600000)
+step('chess: odds of a man, and of half the time')
 }
 if (plays('rules')) {
 // the rules aide: why a move is refused, clicked, dragged and typed, and what the rules say of the position

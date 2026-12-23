@@ -2,11 +2,12 @@
 import type { EndgameSettings } from './endgames'
 import type { TrainingSettings } from './training'
 import { ENGINE_LEVEL } from './engine/levels.ts'
+import { pawnsName } from './pawns.ts'
 import type { Setup } from './setup'
 import { Chess, DEFAULT_POSITION, type Color, type Move, type PieceSymbol } from 'chess.js'
 
 export type { Color, Move, PieceSymbol }
-export type EndReason = 'checkmate' | 'stalemate' | 'repetition' | 'fifty-move rule' | 'insufficient material' | 'resignation' | 'time' | 'agreement' | 'unrecorded'
+export type EndReason = 'checkmate' | 'stalemate' | 'repetition' | 'fifty-move rule' | 'insufficient material' | 'resignation' | 'time' | 'agreement' | 'promotion' | 'unrecorded'
 export interface Result {
   winner: Color | null
   reason: EndReason
@@ -38,6 +39,10 @@ export interface Settings {
   endgame?: EndgameSettings
   /** a step of the lessons (`course.ts`), of the first ones when no book is named */
   course?: { step: number; book?: string }
+  /** the game of pawns (`pawns.ts`): the first pawn across wins. The computer's level, or `people` for two at the board */
+  pawns?: string
+  /** the side that begins with half the time, as odds */
+  halved?: Color
   /** a friend plays the other side from their own browser; `player` is the side played here */
   online?: { id: string }
   /** the game's place in the library, once it has one */
@@ -96,7 +101,8 @@ export class Game {
   ) {
     this.chess = this.opening()
     const t = settings.time
-    this.clock = t && { w: t.minutes * 60_000, b: t.minutes * 60_000 }
+    const given = (c: Color) => t!.minutes * 60_000 * (settings.halved === c ? 0.5 : 1)
+    this.clock = t && { w: given('w'), b: given('b') }
   }
 
   /** A board as it stood before the first move. */
@@ -131,7 +137,7 @@ export class Game {
 
   /** The rating a side is known to have, also when people play. */
   ratingOf(side: Color): number | null {
-    if (this.settings.online) return null
+    if (this.settings.online || this.settings.pawns) return null
     if (!this.settings.local) return this.eloOf(side)
     return Number(this.settings.record?.[side === 'w' ? 'WhiteElo' : 'BlackElo']) || null
   }
@@ -141,6 +147,7 @@ export class Game {
     if (local) return record?.[side === 'w' ? 'White' : 'Black'] ?? (side === 'w' ? 'White' : 'Black')
     if (this.personal && side === player) return 'You'
     if (this.settings.online) return 'Friend'
+    if (this.settings.pawns) return pawnsName(this.settings.pawns)
     if (this.settings.puzzle) return this.settings.puzzle.lesson ? 'Opponent' : `Lichess puzzle ${this.settings.puzzle.id}`
     const elo = this.eloOf(side)
     return elo >= ENGINE_LEVEL ? 'Stockfish' : `Maia ${elo}`
@@ -172,7 +179,7 @@ export class Game {
       this.since = this.own >= 2 ? this.now() : null
       this.overdue = 0
     }
-    this.result = endingOf(this.chess)
+    this.result = this.settings.pawns && move.promotion ? { winner: mover, reason: 'promotion' } : endingOf(this.chess)
     return move
   }
 
