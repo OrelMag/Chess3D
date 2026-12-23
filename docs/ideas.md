@@ -151,7 +151,7 @@ Nothing is in progress. Suggested order:
 - [x] A guided game of go, first step: the coach says why a move is good or costly, on 9×9, checked by playing both choices on (`e206468`)
 - [x] A guided game of go, second step: a question before the move, where strong players and those of the level would choose differently, and principles for the opening (M) (`0eb9886`)
 - [x] A guided game of go, third step: after the game, which ideas were seen and missed, with the lessons that fit, and help that fades (M) (`9b206ad`)
-- [ ] The guided game at chess: a question before a move that is easily missed, the ideas seen and missed after the game with the lessons that fit, and help that fades
+- [x] The guided game at chess: a question before a move that is easily missed, the ideas seen and missed after the game with the lessons that fit, and help that fades (`e57f054`)
 - [x] Ladders and other ideas shown in the lessons: moves numbered as in a diagram, what follows, and Watch it first (`3ddafb9`)
 - [x] The professional at go keeps what it has read from move to move, and reads on while the player thinks, on a computer’s graphics card
 - [x] KataGo itself as a go opponent above the professional, with the network that plays to win
