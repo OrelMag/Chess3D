@@ -93,6 +93,7 @@ Nothing is in progress. Suggested order:
 - [x] Stockfish sees draws by repetition coming, and scores of a search cut short are read whole
 - [x] Reviews several times faster on a computer: several engines share the positions, with the same names
 - [x] The Max level on several cores, from the second visit
+- [x] A main menu as games have, and fewer page loads on iPhones: the page is made for the game chosen, and turning the phone loads nothing (`f3348a6`); on a real iPhone still to be confirmed
 
 ## Go
 
