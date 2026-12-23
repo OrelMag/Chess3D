@@ -970,7 +970,7 @@ assert.equal(await p.evaluate(() => staunton.game().settings.endgame.missed.leng
 for (let i = 0; i < 12 && !(await p.evaluate(() => staunton.game().settings.endgame.over)); i++) {
   const n = await plies()
   await p.click('#hint'); await p.waitForFunction(() => /^Consider/.test(document.querySelector('#advice').textContent), null, { timeout: 30000 })
-  await say((await p.textContent('#advice')).replace(/^Consider |\.$/g, ''))
+  await say(/^Consider (\S+?)\.(\s|$)/.exec(await p.textContent('#advice'))[1])
   await p.waitForFunction((n) => staunton.game().settings.endgame.over || (staunton.game().ply >= n + 2 && staunton.game().playersTurn), n, { timeout: 30000 })
 }
 assert.match(await p.textContent('#advice'), /^The pawn is through/)

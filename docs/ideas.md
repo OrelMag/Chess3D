@@ -82,12 +82,12 @@ Nothing is in progress. Suggested order:
 - [x] A larger chess board on upright phones, seen from higher up (`1c66bcd`)
 - [x] Hints and better moves as arrows on the board (`1c66bcd`)
 - [x] Settings in four parts beside the board, with samples of the woods and colours, and a shorter menu (`9678cc8`)
-- [x] Your rank and progress at go, the same way
+- [x] Your rank and progress at go, the same way (`cee1d4c`)
 - [x] Small things go had and chess had not: one game saved as a PGN file, the last seconds ticking, men in danger ringed, more clocks (`8565d7a`)
-- [x] A coach at chess, as at go: it stops at a costly move, says what went wrong and lets it be taken back (M)
-- [x] Reasons in words at chess, for hints, explanations and reviews, as go gives them (M to L)
-- [x] A small game for beginners at chess, such as a game of pawns, as capture go is (M)
-- [x] Odds at chess, of material or time, as handicap stones are at go (S to M)
+- [x] A coach at chess, as at go: it stops at a costly move, says what went wrong and lets it be taken back (`2b6658a`)
+- [x] Reasons in words at chess, for hints, explanations and reviews, as go gives them (`2b6658a`)
+- [x] A small game for beginners at chess, such as a game of pawns, as capture go is (`853f5d9`)
+- [x] Odds at chess, of material or time, as handicap stones are at go (`853f5d9`)
 - [x] Capture go for beginners (`48603da`)
 - [ ] Famous games and Chess960
 
@@ -107,7 +107,7 @@ Nothing is in progress. Suggested order:
 - [x] Go problems at three levels, 420 from Go Game Guru, with answers to wrong moves (`d44d597`)
 - [x] Handicap stones (`1b45cbc`)
 - [x] Small things chess had and go had not: hints and a count in a row for problems, typing a point at once, and its own text about the opponent (`8565d7a`)
-- [x] Endgames of go to practise, as at chess, read out to the last point
+- [x] Endgames of go to practise, as at chess, read out to the last point (`ac78fd1`)
 - [x] The computer playing itself at go, each side at its own rank, with Pause (`84a9b86`)
 - [x] Stones in the bowls and lids that rest on one another, as real ones do (`84a9b86`)
 - [x] Bowls that hold a set for the board (181 and 180 stones for 19×19, fewer for the small boards) and empty as the stones are played (`d047722`)
