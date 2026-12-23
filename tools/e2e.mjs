@@ -850,6 +850,13 @@ await p.reload(); await p.waitForSelector('#menu[open]')
 await p.click('#menu-library'); await p.click('#library-review')
 await p.waitForFunction(() => new Promise((done) => { const r = indexedDB.open('staunton'); r.onsuccess = () => { const q = r.result.transaction('games').objectStore('games').get('m1'); q.onsuccess = () => { r.result.close(); done(q.result.review?.labels[0] === 'book') } } }), null, { timeout: 60000, polling: 500 })
 step('menu: games gone over from it, with their openings')
+// a go record from the menu: how it ended is said once its board is there
+await p.reload(); await p.waitForSelector('#menu[open]')
+await p.click('#menu-go'); await p.check('input[name=go-who][value=people]'); await p.click('#go-file summary'); await p.fill('#go-sgf', '(;GM[1]FF[4]SZ[9]KM[7.5]RE[B+3.5];B[ee];W[cc];B[gg];W[cg])'); await p.click('#new-start')
+await table(); await p.waitForFunction(() => /^The record ends with Black/.test(document.querySelector('#advice').textContent))
+// a review of a few book moves is over, and lets its helpers go, before their engines have come down
+problems.splice(0, problems.length, ...problems.filter((x) => !/^failed .*stockfish.*single\.(js|wasm)$/.test(x)))
+step('menu: a go record opened from it')
 
 }
 if (plays('menusettings')) {
@@ -910,6 +917,11 @@ await menu(); await small(9); await worn(); await p.tap('#panel-toggle'); await 
 await p.click('#menu-chess'); await p.check('input[name=mode][value=local]'); await p.click('#new-start')
 await p.waitForFunction(() => window.staunton && !staunton.go() && staunton.game().settings.local && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 45000 })
 assert.equal(await p.evaluate(() => document.querySelectorAll('dialog[open]').length), 0, 'the game chosen was asked for again')
+// nor does a chess game that waited under the go board take the place of one with a friend
+await p.evaluate(() => ['e2e4', 'e7e5'].forEach((m) => staunton.perform(m)))
+await menu(); await small(9); await worn(); await p.tap('#panel-toggle'); await p.waitForTimeout(400); await p.tap('#menu-open')
+await p.click('#menu-chess'); await p.check('input[name=mode][value=online]'); await p.click('#new-start')
+await p.waitForSelector('#new-game[open]', { timeout: 45000 }); assert.equal(await p.isChecked('input[name=mode][value=online]'), true)
 step('menu: on an iPhone, one page for each choice')
 }
 if (plays('menuturn')) {

@@ -4411,7 +4411,7 @@ dialog('new-game').addEventListener('close', () => {
   startChosen()
 })
 /** Starts what is chosen in New game. */
-function startChosen() {
+async function startChosen() {
   wakeSound()
   openPanel(false)
   if (chosen('game') === 'go') {
@@ -4463,7 +4463,9 @@ function startChosen() {
     if (goFile) {
       const recorded = goFile.recorded
       const g = Go.restore({ ...goFile, settings: { ...goFile.settings, ...computer, ...names(goFile.settings.names), ...(goFile.result ? {} : goTime()) } })
-      enterGo(g)
+      // said once the board is there: from the main menu it is still to be made
+      if (!table) await open(g, () => enterGo(g))
+      else enterGo(g)
       if (recorded?.winner && !g.result) say(`The record ends with ${STONE_NAME[recorded.winner]} winning by ${points(recorded.margin!)}. Pass twice to count it here.`)
       return
     }
@@ -4538,7 +4540,10 @@ function startOnlineChess() {
   if (goOnly) {
     // an invitation would not outlive the page: chess's own page asks for the game again
     leaveGo()
-    write('staunton.game', null)
+    // nor may the chess game that waited under the go board come back in its place, as the page keeps it once more in going
+    if (started) shelveChess(true)
+    started = false
+    keep()
     return reloadFor('chess needs the 3D board')
   }
   savePrefs()
@@ -6493,4 +6498,6 @@ else {
   if (!appleMobile()) (early = makeTable()).catch(() => undefined)
   // an invitation opened in this tab only changes the address's end, and is answered by a page of its own
   addEventListener('hashchange', () => !table && !opening && invitation() && reloadFor('an invitation was opened'))
+  // as is the test's link
+  addEventListener('hashchange', () => !table && !opening && /^#site-test/.test(location.hash) && reloadFor('the address changed to the test'))
 }
