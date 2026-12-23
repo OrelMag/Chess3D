@@ -55,13 +55,24 @@ export type Mastery<Idea extends string> = Partial<Record<Idea, number>>
 /** After so many the coach asks about it no more, until it is missed again. */
 export const ENOUGH = 3
 export const asksAbout = <Idea extends string>(m: Mastery<Idea>, idea: Idea) => (m[idea] ?? 0) < ENOUGH
-/** What is known of the player after a game. A game counts once for an idea, however often it came up. */
-export function settleIn<Idea extends string>(ideas: Record<Idea, unknown>, m: Mastery<Idea>, l: Learnt<Idea>, moves: readonly string[]): Mastery<Idea> {
+/**
+ * What is known of the player after a game. A game counts once for an idea, however often it came up. `after` says what
+ * is left of what was known once it was missed: nothing, unless a game has its own rule.
+ */
+export function settleIn<Idea extends string>(
+  ideas: Record<Idea, unknown>,
+  m: Mastery<Idea>,
+  l: Learnt<Idea>,
+  moves: readonly string[],
+  after: (known: number, found: number, missed: number) => number = () => 0,
+): Mastery<Idea> {
   const out = { ...m }
   for (const idea of Object.keys(ideas) as Idea[]) {
     const mine = kept(l, moves).filter((s) => s.idea === idea)
-    if (mine.some((s) => s.how === 'missed' || s.how === 'shown')) out[idea] = 0
-    else if (mine.some((s) => s.hard && (s.how === 'alone' || s.how === 'asked'))) out[idea] = Math.min(ENOUGH, (m[idea] ?? 0) + 1)
+    const missed = mine.filter((s) => s.how === 'missed' || s.how === 'shown').length
+    const found = mine.filter((s) => s.hard && (s.how === 'alone' || s.how === 'asked')).length
+    if (missed) out[idea] = after(m[idea] ?? 0, found, missed)
+    else if (found) out[idea] = Math.min(ENOUGH, (m[idea] ?? 0) + 1)
   }
   return out
 }

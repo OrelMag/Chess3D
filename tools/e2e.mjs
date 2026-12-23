@@ -1366,9 +1366,12 @@ assert.match(await p.textContent('#coach-said'), /K10\. It makes the area/); ass
 await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-ask-remark-phone.png' })
 await p.evaluate(() => (document.querySelector('#go-typed-move').closest('details').open = true)); await p.setViewportSize({ width: 1280, height: 800 })
 await stone('D11'); await p.waitForFunction(() => /D11\. Not where strong players look first, but as good/.test(document.querySelector('#coach-said').textContent), null, { timeout: 20000 })
-step('go: a question joins the remark on the last move, and an answer as good as the first choice is told so')
+assert.deepEqual(await p.evaluate(() => staunton.go().learnt.seen.map((s) => [s.idea, s.how])), [['area', 'alone'], ['height', 'asked']])
+await p.click('#go-resign'); assert.deepEqual(await p.evaluate(() => { const m = JSON.parse(localStorage.getItem('staunton.goIdeas')); return [m['13/height'], m['9/height'], m.height] }), [1, undefined, undefined])
+step('go: a question joins the remark on the last move, and an answer as good as the first choice is told so, and counts on that size of board')
 // too slow for reasons: said over the board on a phone, where the menu is closed
-await ruled(400); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForSelector('#told:not([hidden])', { timeout: 20000 })
+await ruled(400); await p.setViewportSize({ width: 390, height: 844 }); if (await p.evaluate(() => document.querySelector('#panel').classList.contains('open'))) await p.click('#panel-toggle')
+await p.waitForSelector('#told:not([hidden])', { timeout: 20000 })
 assert.match(await p.textContent('#told'), /too slow for the coach’s reasons and questions on 13×13/); await p.screenshot({ path: '.shots/e-slow-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
 step('go: where there are no reasons, the page says so')
 }

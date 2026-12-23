@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { GO_BOOKS } from '../src/course'
 import { Go, KOMI } from '../src/go'
-import { asksAbout, ENOUGH, IDEAS, note, settle, told, type How, type Idea, type Learnt } from '../src/goideas'
+import { asksAbout, ENOUGH, IDEAS, knownOn, note, settle, told, type How, type Idea, type Learnt, type Mastery } from '../src/goideas'
 
 const moves = ['E5', 'C3', 'G7', 'G5', 'D7']
 const learnt = (...all: [number, Idea, How, boolean?][]): Learnt => ({ seen: all.map(([n, idea, how, hard = true]) => ({ before: moves.slice(0, n).join(' '), idea, how, hard })) })
@@ -31,22 +31,43 @@ describe('the ideas of a guided game', () => {
     expect(told({ seen: [{ before: 'E5 C', idea: 'area', how: 'missed' }] }, moves)).toEqual([])
   })
 
-  it('stops asking after enough games found unaided, and asks again after a miss', () => {
-    let m = {}
+  const asks = (m: Mastery, size: 9 | 13 | 19, idea: Idea) => asksAbout(knownOn(m, size), idea)
+  it('stops asking after enough games found unaided, on that size of board only', () => {
+    let m: Mastery = {}
     const good = learnt([0, 'area', 'asked'], [2, 'area', 'alone'])
     for (let i = 0; i < ENOUGH; i++) {
-      expect(asksAbout(m, 'area')).toBe(true)
-      m = settle(m, good, moves)
+      expect(asks(m, 19, 'area')).toBe(true)
+      m = settle(m, 19, good, moves)
     }
-    expect(asksAbout(m, 'area')).toBe(false)
-    expect(asksAbout(m, 'height')).toBe(true)
-    // a hint neither helps nor harms; a miss brings the questions back, whatever else was found
-    expect(settle(m, learnt([0, 'area', 'hint']), moves)).toEqual(m)
-    expect(asksAbout(settle(m, learnt([0, 'area', 'alone'], [2, 'area', 'missed', false]), moves), 'area')).toBe(true)
+    expect([asks(m, 19, 'area'), asks(m, 19, 'height'), asks(m, 9, 'area')]).toEqual([false, true, true])
+    // a hint neither helps nor harms
+    expect(settle(m, 19, learnt([0, 'area', 'hint']), moves)).toEqual(m)
+    // a miss elsewhere is no miss here
+    expect(asks(settle(m, 9, learnt([0, 'area', 'missed']), moves), 19, 'area')).toBe(false)
+  })
+
+  it('asks again after any miss, but does not begin anew', () => {
+    const m: Mastery = { '19/area': ENOUGH }
+    const miss = settle(m, 19, learnt([2, 'area', 'missed', false]), moves)
+    expect(miss).toEqual({ '19/area': ENOUGH - 1 })
+    expect(asks(settle(miss, 19, learnt([0, 'area', 'alone']), moves), 19, 'area')).toBe(false)
+    // more found than missed: asked about again, and nothing lost beyond that, however many such games
+    const mixed = learnt([0, 'area', 'alone'], [2, 'area', 'asked'], [3, 'area', 'missed'])
+    expect(settle(settle(m, 19, mixed, moves), 19, mixed, moves)).toEqual({ '19/area': ENOUGH - 1 })
+    expect(settle({}, 19, mixed, moves)).toEqual({ '19/area': 0 })
+    // the move shown counts as missed, and there is nothing below nothing
+    expect(settle({ '9/area': 0 }, 9, learnt([0, 'area', 'shown']), moves)).toEqual({ '9/area': 0 })
+  })
+
+  it('begins each size with what was known before sizes were told apart', () => {
+    const m: Mastery = { area: ENOUGH }
+    expect([asks(m, 9, 'area'), asks(m, 19, 'area')]).toEqual([false, false])
+    const after = settle(m, 19, learnt([0, 'area', 'missed']), moves)
+    expect([asks(after, 9, 'area'), asks(after, 19, 'area')]).toEqual([false, true])
   })
 
   it('does not count what everybody of the level finds', () => {
-    expect(settle({}, learnt([0, 'area', 'alone', false]), moves)).toEqual({})
+    expect(settle({}, 9, learnt([0, 'area', 'alone', false]), moves)).toEqual({})
   })
 
   it('is kept with the game', () => {

@@ -36,7 +36,7 @@ import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endga
 import { progressOf } from './progress'
 import { askChess, CHESS_IDEAS, chessSettle, chessTold, ideaBehind, type ChessMastery, type ChessQuestion } from './chessideas'
 import type { Told } from './ideas'
-import { asksAbout, ENOUGH, IDEAS, note, settle as settleIdeas, told, type Mastery } from './goideas'
+import { asksAbout, ENOUGH, IDEAS, knownOn, note, settle as settleIdeas, told, type Mastery } from './goideas'
 import { coachLast, COACHING, explainLast, isCoaching, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { testFlags } from './testbatch'
@@ -1036,7 +1036,7 @@ async function whyLooks(g: Go) {
   const q = await reader.ask(g.moves, (position) => thinkAs(position, levelOf(g, position.turn) ?? REVIEW_RANK))
   if (go === g && movesKey(g) === key && reasoned(g)) {
     if (q && !(goAsked?.g === g && goAsked.key === key)) {
-      goAsked = { g, key, q, hinted: false, silent: !asksAbout(mastery(), q.idea) }
+      goAsked = { g, key, q, hinted: false, silent: !asksAbout(knownOn(mastery(), g.size), q.idea) }
       showGo(false)
     }
     await reader.prepare(g.moves)
@@ -1055,8 +1055,11 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
     const before = g.moves.slice(0, -1).join(' ')
     const asked = goAsked?.g === g && goAsked.key === before ? goAsked : null
     const idea = asked?.q.idea ?? w?.kind
+    // the answer to a question is right where strong players look first, or as good: on a large board several often are
+    const answered = !!asked && (asked.q.best === move || (w ? w.good : await whyReader(g).sound(g.moves)))
+    if (!still()) return false
     // a move neither found nor costly says nothing of what the player saw
-    if (idea && (w ? !w.good || !asked || asked.q.best === move : asked?.q.best === move)) {
+    if (idea && (w || answered)) {
       const how = w && !w.good ? 'missed' : goAdvice?.g === g && goAdvice.key === before ? 'shown' : asked?.hinted ? 'hint' : asked && !asked.silent ? 'asked' : 'alone'
       note((g.learnt ??= { seen: [] }), { before, idea, how, hard: !!asked })
     }
@@ -1064,14 +1067,14 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
       // the answer to a question is not met with silence
       if (asked && !asked.silent && asked.q.best === move)
         goCoached = { g, key, m: { colour: asked.q.colour, move, label: 'best', better: null }, said: 'That is where strong players would play too.', passing: true }
-      else if (asked && !asked.silent && asked.q.best !== move && (await whyReader(g).sound(g.moves)) && still())
+      else if (asked && !asked.silent && answered)
         goCoached = { g, key, m: { colour: asked.q.colour, move, label: 'good', better: null }, said: 'Not where strong players look first, but as good.', passing: true }
       return false
     }
     // a good move that few of the level would find is worth a stop
     // told in passing where it is not worth a stop: it still counts as missed
     let stop = !w.good && worthStop(g.size, w.lost ?? 0, w.fell ?? 0)
-    if (w.good && idea && asksAbout(mastery(), idea)) {
+    if (w.good && idea && asksAbout(knownOn(mastery(), g.size), idea)) {
       const earlier = Go.restore({ settings: g.settings, moves: g.moves.slice(0, -1), dead: [], counting: false, result: null })
       const r = await thinkAs(earlier, levelOf(g, w.colour) ?? REVIEW_RANK)
       if (!still()) return false
@@ -1099,10 +1102,11 @@ function drawIdeas<I extends string, B extends AnyBook>(
   ideas: Record<I, { name: string; book: B; lesson: string }>,
   named: (before: number) => string,
   show: (before: number) => void,
+  enough = `You found this in ${ENOUGH} games running, so the coach no longer asks.`,
 ) {
   $(place).hidden = !all.length
   // drawn once, so that a button pressed keeps the focus
-  const drawing = JSON.stringify([all, known, all.map((t) => t.missed.map(named))])
+  const drawing = JSON.stringify([all, known, enough, all.map((t) => t.missed.map(named))])
   if (drawing === ideasDrawn[place]) return
   ideasDrawn[place] = drawing
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, textContent: string, onclick?: () => void) => Object.assign(document.createElement(tag), { textContent }, onclick ? { onclick, type: 'button' } : {})
@@ -1112,7 +1116,7 @@ function drawIdeas<I extends string, B extends AnyBook>(
       const li = document.createElement('li')
       const counts = [found && `found\u00a0${found}`, helped && `${helped}\u00a0with\u00a0help`, missed.length && `missed\u00a0${missed.length}`].filter(Boolean).join(', ')
       li.append(make('strong', `${name}:`), ` ${counts}.`)
-      if (!asksAbout(known, idea)) li.append(` You found this in ${ENOUGH} games running, so the coach no longer asks. It will again once you miss one.`)
+      if (!asksAbout(known, idea)) li.append(` ${enough} It will again once you miss one.`)
       if (missed.length) {
         const links = document.createElement('span')
         // the position before the move, so that the player can look for it again
@@ -1127,9 +1131,9 @@ function showGoIdeas(g: Go) {
   const l = g.result ? g.learnt : undefined
   if (l && !l.settled) {
     l.settled = true
-    write('staunton.goIdeas', settleIdeas(mastery(), l, g.moves))
+    write('staunton.goIdeas', settleIdeas(mastery(), g.size, l, g.moves))
   }
-  drawIdeas('go-ideas', l ? told(l, g.moves) : [], mastery(), IDEAS, (n) => String(n + 1), goLook)
+  drawIdeas('go-ideas', l ? told(l, g.moves) : [], knownOn(mastery(), g.size), IDEAS, (n) => String(n + 1), goLook, `You have found this unaided in enough games on ${g.size}×${g.size}, so there the coach no longer asks.`)
 }
 /** the move the coach stopped the game at, and those the player stood by */
 let goCoached: { g: Go; key: string; m: Pick<GoMoveReview, 'colour' | 'move' | 'label' | 'better'> & Partial<Pick<GoMoveReview, 'lost' | 'before' | 'after'>>; said: string; why?: GoWhy; /** said in passing: the game goes on */ passing?: boolean } | null = null
