@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Go, KOMI, type GoSettings } from '../src/go'
 import type { Reading } from '../src/engine/kata'
-import { candidates, copyGame, follow, lookAhead, plant, readSoFar, readThrough, search } from '../src/gosearch'
+import { candidates, closeReader, copyGame, follow, lookAhead, plant, readSoFar, readThrough, search } from '../src/gosearch'
 
 const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
 const reading = (moves: [number | 'pass', number][], win = 0.5, lead = 0): Reading => ({
@@ -206,5 +206,29 @@ describe('reading no more than it needs', () => {
     expect(r.win).toBeCloseTo(0.7)
     expect(r.lead).toBeCloseTo(4)
     expect(r.ownership).toHaveLength(81)
+  })
+})
+
+describe('reading the positions around a move', () => {
+  const think = async (g: Go) => {
+    const free = [...g.board.keys()].filter((p) => g.legal(p)).slice(0, 3)
+    return reading([[free[0], 0.6], [free[1], 0.3], [free[2], 0.1]], 0.5, 0)
+  }
+  it('begins each with what the one before found, and reads one asked for again only further', async () => {
+    let looks = 0
+    const count = async (g: Go) => (looks++, think(g))
+    const read = closeReader(count)
+    const g = new Go(settings)
+    const before = await read(g, 40)
+    const alone = looks
+    g.play(before.moves[0].move)
+    await read(g, 40)
+    // the favourite's own tree was mostly there
+    expect(looks - alone).toBeLessThan(alone * 0.8)
+    const then = looks
+    await read(g, 40)
+    expect(looks).toBe(then)
+    await read(g, 50)
+    expect(looks - then).toBeLessThanOrEqual(12)
   })
 })

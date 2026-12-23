@@ -251,6 +251,11 @@ export async function coachLast(settings: GoSettings, moves: readonly string[], 
 
 /** the costliest moves a review reads through, at most, and how costly one must look for that */
 const CLOSELY = { most: 24, lost: 1, chances: 0.03 }
+/**
+ * Positions read for each position looked at closely: a few, which settle most moves, and all of them where the verdict
+ * would be another were the move a little better or worse than they say (by `points`, or by `chances`).
+ */
+const LOOKS = { few: 14, all: 40, points: 1, chances: 0.04 }
 /** the share of a review's time that the first pass takes, when there is a second */
 const FIRST = 0.35
 /**
@@ -266,7 +271,7 @@ export async function reviewGo(
   think: (go: Go) => Promise<Reading>,
   progress: (share: number) => void = () => {},
   signal?: AbortSignal,
-  deep?: (go: Go) => Promise<Reading>,
+  deep?: (go: Go, looks: number) => Promise<Reading>,
 ): Promise<GoReview> {
   const go = new Go(settings)
   const readings: Reading[] = []
@@ -300,22 +305,25 @@ export async function reviewGo(
       .map((c) => c.i)
       .sort((a, b) => a - b)
     const g = new Go(settings)
-    let last: { at: number; r: Reading } | null = null
-    const at = async (i: number) => {
-      signal?.throwIfAborted()
-      while (g.moves.length < i) step(g, moves[g.moves.length], g.moves.length)
-      if (last?.at !== i) last = { at: i, r: await deep(g) }
-      return last.r
+    const read = async (i: number, before: Go, after: Go, looks: number): Promise<[Reading, Reading, undefined, Reading | undefined]> => {
+      const look = (at: Go) => (signal?.throwIfAborted(), deep(at, looks))
+      const r = await look(before)
+      const top = r.moves[0]?.move ?? 'pass'
+      const other = copyGame(before)
+      const same = (top === 'pass' ? 'pass' : before.name(top)) === moves[i]
+      const rival = !same && !(top === 'pass' && moves[i - 1] === 'pass') && other.play(top) ? await look(other) : undefined
+      return [r, await look(after), undefined, rival]
+    }
+    const settled = ([r, played, , rival]: [Reading, Reading, undefined, Reading | undefined]) => {
+      const c = cost(rival ? { win: 1 - rival.win, lead: -rival.lead } : r, played)
+      return judgeGo(c.lost - LOOKS.points, c.chancesLost - LOOKS.chances) === judgeGo(c.lost + LOOKS.points, c.chancesLost + LOOKS.chances)
     }
     for (const [k, i] of doubted.entries()) {
-      const r = await at(i)
-      const top = r.moves[0]?.move ?? 'pass'
-      const other = copyGame(g)
-      const same = (top === 'pass' ? 'pass' : g.name(top)) === moves[i]
-      const played = await at(i + 1)
-      signal?.throwIfAborted()
-      const rival = !same && !(top === 'pass' && moves[i - 1] === 'pass') && other.play(top) ? await deep(other) : undefined
-      closely.set(i, [r, played, undefined, rival])
+      while (g.moves.length < i) step(g, moves[g.moves.length], g.moves.length)
+      const before = copyGame(g)
+      step(g, moves[i], i)
+      const few = await read(i, before, g, LOOKS.few)
+      closely.set(i, settled(few) ? few : await read(i, before, g, LOOKS.all))
       progress(FIRST + ((k + 1) / doubted.length) * (1 - FIRST))
     }
     if (!doubted.length) progress(1)

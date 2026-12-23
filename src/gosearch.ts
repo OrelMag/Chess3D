@@ -299,10 +299,33 @@ export async function search(
  * A reading of the position `g` stands at that has been thought through: `looks` positions deep, with the move it came
  * to first, and the chances and the points as it found them. Whose each point is stays as at the first look.
  */
-export async function readThrough(g: Go, think: (g: Go) => Promise<Reading>, looks: number, more: () => boolean = () => true): Promise<Reading> {
-  const root = await think(g)
+export async function readThrough(g: Go, think: (g: Go) => Promise<Reading>, looks: number, more: () => boolean = () => true, tree?: Tree, root?: Reading): Promise<Reading> {
+  root ??= await think(g)
+  tree ??= plant(g, root)
+  const from = tree
   // no chance in it, in the opening either: the same game should get the same review
-  const s = await search(g, root, think, (n) => n < looks && more(), () => 0)
+  const s = await search(g, root, think, () => readSoFar(from) <= looks && more(), () => 0, tree)
   const first = root.moves.find((m) => m.move === s.move)
   return { ...root, win: s.chances, lead: s.lead, moves: first ? [first, ...root.moves.filter((m) => m !== first)] : root.moves }
+}
+
+/**
+ * Readings of the positions around a move, one after another, for a review: what was read before the move is also what
+ * may follow it, so each begins with what the last few found, and one asked for again is only read further.
+ */
+export function closeReader(think: (g: Go) => Promise<Reading>, more: () => boolean = () => true): (g: Go, looks: number) => Promise<Reading> {
+  const trees: { tree: Tree; root: Reading }[] = []
+  return async (g, looks) => {
+    const key = g.moves.join(' ')
+    let at = trees.find((t) => t.tree.moves.join(' ') === key)
+    if (!at) {
+      const root = await think(g)
+      let tree: Tree | null = null
+      for (const t of trees) tree ??= follow(t.tree, g)
+      at = { tree: tree ?? plant(g, root), root }
+      // the position before a move, the two after it, and the same for the move before
+      if (trees.unshift(at) > 6) trees.pop()
+    }
+    return readThrough(g, think, looks, more, at.tree, at.root)
+  }
 }

@@ -181,15 +181,16 @@ describe('a review that reads costly moves through', () => {
   it('believes the longer reading of those moves, and leaves the others as they were', async () => {
     const asked: string[] = []
     const shares: number[] = []
-    const deep = async (g: Go) => {
-      asked.push(g.moves.join(' '))
-      return g.moves.length < 3 ? reading(0.5, 0, g.parse('A1')!) : reading(0.5, g.moves.length === 3 ? -5 : best(g) ? 5 : 10, g.parse('B2')!)
+    const deep = async (g: Go, looks: number) => {
+      asked.push(`${looks} ${g.moves.join(' ')}`)
+      return g.moves.length < 3 ? reading(0.5, 0, g.parse('A1')!) : reading(0.5, g.moves.length === 3 ? -5 : best(g) ? 5 : 9.5, g.parse('B2')!)
     }
     const plain = await reviewGo(settings, moves, glance)
     expect(plain.moves.map((m) => m.label)).toEqual(['good', 'mistake', 'good', 'mistake'])
     const r = await reviewGo(settings, moves, glance, (s) => shares.push(s), undefined, deep)
-    // before the move, after it, and after the better one
-    expect(asked).toEqual(['E5', 'E5 C3', 'E5 A1', 'E5 C3 G7', 'E5 C3 G7 C7', 'E5 C3 G7 B2'])
+    // before the move, after the better one and after it: at a few looks where that settles it, and further where the
+    // cost, five points here, is near the line between two names
+    expect(asked).toEqual(['14 E5', '14 E5 A1', '14 E5 C3', ...[14, 40].flatMap((n) => [`${n} E5 C3 G7`, `${n} E5 C3 G7 B2`, `${n} E5 C3 G7 C7`])])
     expect(r.moves.map((m) => m.label)).toEqual(['good', 'good', 'good', 'mistake'])
     expect(r.moves[3].better).toBe('B2')
     expect(r.moves[2]).toEqual(plain.moves[2])

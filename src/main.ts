@@ -31,7 +31,7 @@ import { isPawnLevel, pawnMove, PAWNS_START } from './pawns'
 import { accuracy, chance, COACH_LOOK, COACHING as CHESS_COACHING, isFault, judge, NAME, nameMove, reviewGame, tally, type Fault, type Label, type Named, type Review, type Verdict } from './review'
 import { drawReport, icon } from './ui/analysis'
 import { drawGoReport, goMoveName } from './ui/goanalysis'
-import { copyGame, follow, isThinking, lookAhead, plant, readSoFar, readThrough, search, THINKING, type Tree } from './gosearch'
+import { closeReader, copyGame, follow, isThinking, lookAhead, plant, readSoFar, readThrough, search, THINKING, type Tree } from './gosearch'
 import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endgame, type EndgameStage, type Goal } from './endgames'
 import { progressOf } from './progress'
 import { askChess, CHESS_IDEAS, chessSettle, chessTold, ideaBehind, type ChessMastery, type ChessQuestion } from './chessideas'
@@ -533,8 +533,6 @@ people.capture = katago.capture = appleMobile() ? goOnly : true
  * the card has been tried and was no good.
  */
 const readsThrough = () => prefs.effort && !appleMobile() && graphics === true && ![people, katago].some((p) => p.state === 'ready' && !p.gpu)
-/** positions read for each position a review looks at closely */
-const CLOSE_LOOKS = 40
 /**
  * The live board is set up and drawn before the network is started beside it, and then left a moment: the two at once,
  * just after chess, had the browser end the page on an iPhone (docs/iphone-gpu.md). Twelve seconds at most.
@@ -633,7 +631,7 @@ async function explainGo() {
       goExplained.byMoves.set(key, m)
     }
   } catch (e) {
-    if (go === g) say(`The move could not be explained (${e instanceof Error ? e.message : e}). Try again.`)
+    if (go === g) say(`The move could not be explained ${goTrouble(e)}`)
   } finally {
     if (goExplaining === mark) goExplaining = null
     if (go === g) showGo(false)
@@ -656,7 +654,7 @@ async function suggestGo() {
     const a = await suggestMove(g, (position) => thinkAs(position, REVIEW_RANK), inTime, goPlayer === katago && readsThrough() ? (position) => readThrough(position, (p) => katago.think(p, KATA), Infinity, inTime) : undefined)
     if (go === g && movesKey(g) === key) goAdvice = { g, key, a }
   } catch (e) {
-    if (go === g) say(`No move could be suggested (${e instanceof Error ? e.message : e}). Try again.`)
+    if (go === g) say(`No move could be suggested ${goTrouble(e)}`)
   } finally {
     if (goAdvising === mark) goAdvising = null
     if (go === g) showGo(false)
@@ -681,7 +679,7 @@ async function estimateGo() {
   } catch (e) {
     if (go === g) {
       goEstimateOn = false
-      say(`Who is ahead could not be worked out (${e instanceof Error ? e.message : e}). Try again.`)
+      say(`Who is ahead could not be worked out ${goTrouble(e)}`)
     }
   } finally {
     if (goEstimating === mark) goEstimating = null
@@ -701,7 +699,7 @@ async function goOver(settings: Go['settings'], moves: readonly string[], progre
   } catch {
     return glance()
   }
-  return katago.gpu ? reviewGo(settings, moves, think, progress, signal, (position) => readThrough(position, think, CLOSE_LOOKS, () => !signal.aborted)) : glance()
+  return katago.gpu ? reviewGo(settings, moves, think, progress, signal, closeReader(think, () => !signal.aborted)) : glance()
 }
 /** Goes over a finished game with the network, as strong players see it, then shows its last move and what it cost. */
 async function startGoReview() {
@@ -721,7 +719,7 @@ async function startGoReview() {
     goReviewOf = { g, at, review }
     goViewed = at
   } catch (e) {
-    if (!control.signal.aborted && go === g) say(`The game could not be reviewed (${e instanceof Error ? e.message : e}). Try again.`)
+    if (!control.signal.aborted && go === g) say(`The game could not be reviewed ${goTrouble(e)}`)
   } finally {
     if (goReviewing === control) goReviewing = null
     if (go === g) showGo(false)
@@ -799,6 +797,14 @@ async function askShare(g: Go, review: GoReview, i: number) {
   }
 }
 const computerName = (rank: string) => `Computer, ${rankName(rank)}`
+/** Why the computer's go did not answer, for people: mostly its network is not here yet, and there is no connection. */
+function goTrouble(e: unknown, again = 'Try again.'): string {
+  const why = e instanceof Error ? e.message : String(e)
+  if (navigator.onLine && !/fetch|request failed|stalled|cut short/i.test(why)) return `(${why}). ${again}`
+  return goPlayer === katago
+    ? 'yet: KataGo’s network has to be downloaded once, 29 MB, and the connection failed. Try again when you are online, or choose another rank: those you have played before work offline.'
+    : 'yet: its network has to be downloaded once, 27 MB, and the connection failed. Try again when you are online.'
+}
 /** Lets the computer play, when it is its turn. */
 async function goReply() {
   const g = go
@@ -869,7 +875,7 @@ async function goReply() {
   } catch (e) {
     if (go !== g) return
     goFailed = g
-    say(`The computer could not play (${e instanceof Error ? e.message : e}). Tap the board to try again.`)
+    say(`The computer could not play ${goTrouble(e, 'Tap the board to try again.')}`)
   } finally {
     if (goThinking === mark) goThinking = null
   }
