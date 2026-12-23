@@ -40,15 +40,31 @@ export interface Pictures extends Portrait {
   white: ImageBitmap
 }
 const address = (name: string) => new URL(`portrait/${name}`, location.href).href
+/** as many shapes of page as a phone has, upright and sideways, with its browser's bars and without: photographs are kept for each */
+export const SHAPES = 6
+/** Whether photographs taken for one page fit another: laid over it they lose a sliver at two edges at most. */
+export const fits = (w: number, h: number, pw: number, ph: number) => Math.abs(w / h / (pw / ph) - 1) <= 0.04
+/** The descriptions kept, the oldest first. */
+async function portraits(cache: Cache) {
+  const found: { name: string; about: Portrait }[] = []
+  for (const { url } of await cache.keys()) {
+    const name = url.match(/portrait\/about-(\d+x\d+)$/)?.[1]
+    const about = name && (await cache.match(url))
+    if (name && about) found.push({ name, about: await about.json() })
+  }
+  return found
+}
 
 /** The photographs kept for `key`, if they fit a page of this shape. */
 export async function kept(key: string, w: number, h: number): Promise<Pictures | null> {
   try {
     const cache = await caches.open(CACHE)
-    const about = (await (await cache.match(address('about')))?.json()) as Portrait | undefined
-    if (!about || about.key !== `${VERSION} ${key}` || Math.abs(about.w / about.h / (w / h) - 1) > 0.04) return null
+    const off = (p: Portrait) => Math.abs(p.w / p.h / (w / h) - 1)
+    const fit = (await portraits(cache)).filter(({ about }) => about.key === `${VERSION} ${key}` && fits(about.w, about.h, w, h)).sort((a, b) => off(a.about) - off(b.about))[0]
+    if (!fit) return null
+    const { name, about } = fit
     const [board, black, white] = await Promise.all(
-      ['board', 'black', 'white'].map(async (n) => createImageBitmap(await (await cache.match(address(n)))!.blob())),
+      ['board', 'black', 'white'].map(async (n) => createImageBitmap(await (await cache.match(address(`${n}-${name}`)))!.blob())),
     )
     return { ...about, board, black, white }
   } catch {
@@ -138,12 +154,15 @@ export async function portray(table: Table, size: GoSize, key: string, progress:
     whole.g.putImageData(bare, 0, 0)
     const about: Portrait = { key: `${VERSION} ${key}`, size, w, h, points, tilt, cell }
     const cache = await caches.open(CACHE)
+    const name = `${w}x${h}`
+    // those of other boards go, and of this one the oldest shapes
+    const same = (await portraits(cache)).filter((p) => p.about.key === about.key && p.name !== name).slice(1 - SHAPES)
+    for (const { url } of await cache.keys()) if (!same.some((p) => url.endsWith(`-${p.name}`))) await cache.delete(url)
     // the description last: pictures half kept are then not taken for whole ones
-    await cache.delete(address('about'))
-    await cache.put(address('board'), new Response(await file(whole.c, 'image/jpeg')))
-    await cache.put(address('black'), new Response(await file(cuts[0].c, 'image/png')))
-    await cache.put(address('white'), new Response(await file(cuts[1].c, 'image/png')))
-    await cache.put(address('about'), new Response(JSON.stringify(about)))
+    await cache.put(address(`board-${name}`), new Response(await file(whole.c, 'image/jpeg')))
+    await cache.put(address(`black-${name}`), new Response(await file(cuts[0].c, 'image/png')))
+    await cache.put(address(`white-${name}`), new Response(await file(cuts[1].c, 'image/png')))
+    await cache.put(address(`about-${name}`), new Response(JSON.stringify(about)))
     for (const { c } of [whole, ...cuts]) c.width = c.height = 0
   } finally {
     goban.steady = false

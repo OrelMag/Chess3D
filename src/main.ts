@@ -13,7 +13,7 @@ import { figures, FIGURES, isFigureSet } from './scene/figures'
 import { SketchLayer, toggled, type Shape } from './sketch'
 import { FlatTable } from './scene/flat'
 import { LiveTable } from './scene/live'
-import { kept as keptPictures, portray } from './scene/portrait'
+import { fits, kept as keptPictures, portray, SHAPES } from './scene/portrait'
 import { Table, type Stones } from './scene/table'
 import { nameGoMove, nameGoOpening } from './gonames'
 import { GO_BOWLS, GO_STANDS, GO_STONES, GO_WOODS, isGoBowls, isGoStand, isGoStones, isGoWood } from './scene/goban'
@@ -335,7 +335,8 @@ const pageFor = (g: Go | null): Page => {
 }
 /**
  * Set by a page drawn flat whose photographs of the 3D board are missing or of another board: the page loaded next
- * makes the scene, takes them (`portrait.ts`), and gives the game back to a flat page.
+ * makes the scene, takes them (`portrait.ts`), and gives the game back to a flat page. It holds the size of the page
+ * they are for: a phone's bars come and go, and the page that takes them may be of another height.
  */
 const PORTRAY = 'staunton.portray'
 const session = (key: string, value?: string | null) => {
@@ -348,7 +349,7 @@ const session = (key: string, value?: string | null) => {
   }
   return null
 }
-const portraying = session(PORTRAY) === 'asked'
+const portraying = session(PORTRAY)?.match(/^(\d+),(\d+)$/)?.slice(1).map(Number) ?? null
 if (portraying) session(PORTRAY, null)
 /** what this page is; decided once, as it loads */
 const page: Page = portraying ? 'full' : pageFor(go)
@@ -1311,6 +1312,11 @@ function enterGo(g: Go, animate = true) {
 const pictureKey = (g: Go) =>
   JSON.stringify([g.size, sideNear(g), prefs.goWood, prefs.goStones, prefs.goWear, prefs.goBowls, prefs.goStand, lettered(g), backdrop(), surface(), prefs.shadows, prefs.soft])
 const pageSize = () => [$('scene').clientWidth, $('scene').clientHeight] as const
+/** The shapes of page the board `key` was photographed for in the last hour, whatever came of it. */
+const portrayed = (key: string): [number, number][] => {
+  const p = read<{ key: string; at: number; shapes: [number, number][] }>('staunton.portrayed')
+  return p?.key === key && Date.now() - p.at < 3_600_000 ? p.shapes : []
+}
 /**
  * Gives the game to the page without the scene, in a process of its own: loaded again in the same one, that page died
  * 6 s later on an iPhone, the memory of the scene and its photographs not yet given back. `hop.html` lies between, as
@@ -1335,12 +1341,14 @@ const lettered = (g: Go | null) => prefs.goCoordinates || !!g?.settings.problem?
 async function takePictures(g: Go) {
   if (prefs.goView === '2d') return
   const loading = $('loading')
+  const scene = $('scene')
   try {
     side = sideNear(g)
     const key = pictureKey(g)
+    const [w, h] = portraying ?? pageSize()
+    if (await keptPictures(key, w, h)) return
     // not the tab's own storage, which may not follow it into another process
-    write('staunton.portrayed', key + pageSize())
-    if (await keptPictures(key, ...pageSize())) return
+    write('staunton.portrayed', { key, at: Date.now(), shapes: [...portrayed(key).filter((t) => !fits(...t, w, h)), [w, h]] })
     loading.classList.remove('gone')
     loading.querySelector('span')!.textContent = 'Setting up the go board'
     document.body.classList.add('go')
@@ -1352,11 +1360,17 @@ async function takePictures(g: Go) {
     // at once if they are there already
     await Promise.all([table.setBackdrop(backdrop()), table.setSurface(surface())])
     above = false
+    // behind the curtain the scene takes the size of the page that asked, which this one may not have
+    scene.style.width = `${w}px`
+    scene.style.height = `${h}px`
+    table.stage.resize()
     table.stage.focus(null)
     table.stage.view(side, 'seat', 0, false)
     await portray(table, g.size, key, (f) => loading.style.setProperty('--done', String(f)))
   } catch (e) {
     console.warn(`The 3D board could not be photographed, so it is drawn from above: ${e instanceof Error ? e.message : e}`)
+  } finally {
+    scene.style.width = scene.style.height = ''
   }
 }
 let wearing = ''
@@ -1377,17 +1391,22 @@ async function wearPictures() {
   const pictures = await keptPictures(key, ...pageSize())
   if (wearing !== wanted || go !== g) return pictures?.board.close()
   ;(table as unknown as FlatTable).dress(pictures, sideNear(g))
-  // once for each board: a browser that keeps no pictures has the board from above
-  if (pictures || read<string>('staunton.portrayed') === wanted) return
+  if (pictures) return
+  // once for each board and shape of page, and for so many shapes: a phone turned on its side once loaded the page for
+  // ever, its bars there in one page and gone in the next. Without photographs the board is drawn by hand
+  const size = pageSize()
+  const tried = portrayed(key)
+  if (tried.length >= SHAPES || tried.some((t) => fits(...t, ...size))) return
   const again = () => {
     if (wearing !== wanted || go !== g) return
     // Settings stays open until the player has chosen everything
     if (document.querySelector('dialog[open]')) return void setTimeout(again, 500)
-    session(PORTRAY, 'asked')
+    session(PORTRAY, String(size))
     keepGo()
     reloadFor('the go board is photographed')
   }
-  setTimeout(again, 600)
+  // the bars of a phone's browser move for a while after it is turned or a page has loaded
+  setTimeout(again, 1500)
 }
 /** the player's colour sits at the near edge: Black where White sits at chess */
 const sideNear = (g: Go): Color => (g.settings.problem?.lesson ? (g.settings.problem.lesson.me === 'b' ? 'w' : 'b') : g.settings.online ? (g.settings.online.me === 'b' ? 'w' : 'b') : rankFor(g, 'b') && !rankFor(g, 'w') ? 'b' : 'w')

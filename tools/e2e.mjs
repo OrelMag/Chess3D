@@ -776,9 +776,36 @@ assert.equal(await pictured(), false)
 }
 await p.evaluate(() => document.querySelector('#view').click()); await p.waitForFunction(() => staunton.table.pictured, null, { timeout: 45000 })
 assert.equal(await p.evaluate(() => window.scenes), 0, 'the page made a WebGL context')
+// turned on its side, with the browser's bars there while a page photographs and gone while one plays: this loaded the page for ever
+{
+  let loads = 0
+  const count = (f) => f === p.mainFrame() && loads++
+  p.on('framenavigated', count)
+  // done once the photographs have been worn for a while on a page of the height it should have
+  const turnTo = async (width, playing, photographing) => {
+    let height = 0, calm = 0
+    for (const end = Date.now() + 45000; calm < 25; ) {
+      assert.ok(Date.now() < end && loads < 12, `turned to ${width} wide, the page was loaded ${loads} times and shows no photographs`)
+      const s = await p.evaluate(() => ({ flat: document.body.classList.contains('flat'), worn: !!window.staunton?.table?.pictured })).catch(() => null)
+      const want = s && !s.flat ? photographing : playing
+      if (want !== height) { height = want; await p.setViewportSize({ width, height }) }
+      calm = s?.flat && s.worn ? calm + 1 : 0
+      await p.waitForTimeout(100)
+    }
+  }
+  const before = await played()
+  await turnTo(874, 402, 330)
+  assert.ok(loads <= 3, `the page was loaded ${loads} times for one turn`)
+  await p.screenshot({ path: '.shots/e-go-sideways.png' })
+  loads = 0
+  await turnTo(402, 714, 714); await turnTo(874, 402, 330); await turnTo(402, 714, 714)
+  assert.equal(loads, 0, 'turned back, the page was loaded again')
+  assert.equal(await played(), before)
+  p.off('framenavigated', count)
+}
 await p.evaluate(() => staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', time: null }))
 await on(null); await p.waitForFunction(() => window.staunton?.table.pieces.all?.length === 32)
-step('go: photographs on an iPhone’s graphics card, the board drawn by hand once turned, and chess in 3D after it')
+step('go: photographs on an iPhone’s graphics card, the board drawn by hand once turned, the phone on its side and back, and chess in 3D after it')
 }
 if (plays('library')) {
 // the library: games finished and left, chess and go, opened again, deleted and brought back, and saved as a file

@@ -46,13 +46,14 @@ class FlatStage extends View {
   resize() {
     const { w, h } = this.page()
     const before = this.camera.aspect
+    // asked first: fitting the board to a page turned on its side moves the camera
+    const there = this.atSeat
     this.camera.aspect = w / h
     this.aim(0, 0)
     this.reshape(before)
     // the seat is another for another shape
     if (this.seat && Math.abs(before - w / h) > 1e-4) {
       const { side } = this.seat
-      const there = this.atSeat
       this.seat = null
       if (there) this.view(side, 'seat', 0, false)
     }
