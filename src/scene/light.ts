@@ -224,7 +224,7 @@ export class HandBoard implements Drawn {
     document.body.append(this.canvas)
     this.table = FlatTable.open(this.canvas, 'blue') as unknown as FlatTable
     this.table.stage.resize()
-    this.table.playGo(19, { touch: () => null, place: () => {} })
+    this.table.playGo(19, { touch: () => null, place: () => {}, aim: () => false })
     this.table.stage.view('w', 'seat', 0, false)
     this.table.onframe = () => this.frames++
     const { controls } = this.table.stage
@@ -249,7 +249,7 @@ export class RealBoard implements Drawn {
     document.body.append(board.canvas)
     const table = (board.table = await LiveTable.open(board.canvas, backdrop))
     table.stage.resize()
-    table.playGo(19, { touch: () => null, place: () => {} })
+    table.playGo(19, { touch: () => null, place: () => {}, aim: () => false })
     table.stage.view('w', 'seat', 0, false)
     const { controls } = table.stage
     controls.autoRotateSpeed = 4

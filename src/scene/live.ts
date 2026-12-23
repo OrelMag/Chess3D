@@ -168,6 +168,7 @@ export class LiveTable extends GoOnly {
       if (!this.stones || Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) return // the camera was turned
       const at = this.pointUnder(e)
       if (at === null || !this.stones.touch(at)) return
+      if (e.pointerType === 'touch' && this.stones.aim(at)) return
       this.goban.hover(null, 'b')
       this.stones.place(at)
     })

@@ -81,9 +81,15 @@ body {
 .who strong {
   font: 400 23px/1.2 var(--serif);
 }
-.who span {
+.who > span {
   color: var(--soft);
   min-height: 1.45em;
+}
+/* the men one side is ahead by, in 2D */
+.lead {
+  margin-left: 9px;
+  font: 600 15px/1 var(--sans, inherit);
+  color: var(--brass);
 }
 .clock {
   font: 400 27px/1 var(--serif);
@@ -109,7 +115,10 @@ body {
   color: #1f130b;
   text-shadow: 0 0 3px rgb(240 232 218 / 0.7), 0 0 10px rgb(240 232 218 / 0.7);
 }
-.pale .who span {
+.pale .lead {
+  color: inherit;
+}
+.pale .who > span {
   color: #2a1c13;
 }
 
@@ -856,6 +865,25 @@ a {
 }
 
 /* ---- the sign beside the man that made the move on show ---- */
+/* where a stone aimed with a finger would go: a line along each of its two board lines */
+#aim i {
+  position: fixed;
+  left: 0;
+  top: 0;
+  height: 2px;
+  transform-origin: 0 50%;
+  background: #1d5a94;
+  pointer-events: none;
+}
+#aim-place {
+  position: absolute;
+  left: 50%;
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 70px));
+  translate: -50% 0;
+  min-width: 132px;
+  min-height: 46px;
+  box-shadow: 0 3px 14px rgb(0 0 0 / 0.45);
+}
 #badge {
   position: fixed;
   left: 0;

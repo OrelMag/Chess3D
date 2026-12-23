@@ -228,7 +228,8 @@ export class FlatTable extends GoOnly {
       c.style.cursor = can ? 'pointer' : ''
       this.goban.hover(can === 'b' || can === 'w' ? p : null, can === 'w' ? 'w' : 'b')
     })
-    c.addEventListener('pointerleave', () => this.goban.hover(null, 'b'))
+    // a finger leaves whenever it is lifted, and the stone it aims stays
+    c.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && this.goban.hover(null, 'b'))
     c.addEventListener('pointerup', (e) => {
       const p = press
       if (!p || p.id !== e.pointerId) return
@@ -236,6 +237,7 @@ export class FlatTable extends GoOnly {
       if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) return // the view was turned
       const point = this.pointAt(e.clientX, e.clientY)
       if (point === null || !this.stones?.touch(point)) return
+      if (e.pointerType === 'touch' && this.stones.aim(point)) return
       this.goban.hover(null, 'b')
       this.stones.place(point)
     })

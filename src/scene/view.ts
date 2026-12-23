@@ -78,7 +78,7 @@ export abstract class View {
     c.updateMatrixWorld()
     // an upright phone has no width to spare: the letters stay in the picture and the frame's rim may leave it
     const rim = this.upright ? 4.5 : 4.9
-    const wide = this.camera.aspect > 1.25 ? 6 : rim // room for the captured men, if there is any
+    const wide = this.camera.aspect > 1.25 ? (this.plan ? 5.6 : 6) : rim // room for the captured men, if there is any
     const f = this.field
     const corners = (
       f

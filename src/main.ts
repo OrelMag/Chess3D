@@ -150,6 +150,8 @@ interface Preferences {
   goCoordinates: boolean
   /** each game's board as it stands on the table, or in 2D, seen from straight above */
   chessView: '3d' | '2d'
+  /** in 2D the first tap on a crowded go board only shows where the stone would go */
+  goAim: boolean
   goView: '3d' | '2d'
   /** the list of a go game's moves in the menu */
   goMoves: boolean
@@ -186,7 +188,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -390,6 +392,44 @@ const stones: Stones = {
     if (go.board[p]) return readStones(p)
     playStone(p)
   },
+  aim: (p) => {
+    if (!go || !planned() || !prefs.goAim || stones.touch(p) !== go.turn) return aimAt(null), false
+    const [a, b] = [0, 1].map((q) => table.goban.onPage(q, table, true))
+    // points far enough apart for a finger are played at once
+    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) >= 30 || (aimed?.p === p && aimed.key === movesKey(go))) return aimAt(null), false
+    aimAt(p)
+    return true
+  },
+}
+/** the point a finger has aimed at, until the stone is placed, another is aimed at or the position changes */
+let aimed: { p: number; key: string } | null = null
+function aimAt(p: number | null) {
+  const before = aimed
+  aimed = p !== null && go ? { p, key: movesKey(go) } : null
+  button('aim-place').hidden = $('aim').hidden = !aimed
+  if (aimed && go) button('aim-place').textContent = `Place at ${go.name(aimed.p)}`
+  if (!before && !aimed) return
+  table.goban.hover(p, go?.turn ?? 'b')
+  table.stage.disturb(false)
+  placeAim()
+}
+/** Lays the two lines over the board's own, as the board is slid and zoomed. */
+function placeAim() {
+  if (!aimed || !go) return
+  const n = go.size
+  const [i, j] = [aimed.p % n, Math.floor(aimed.p / n)]
+  const ends = [[j * n, j * n + n - 1], [i, i + n * (n - 1)]]
+  document.querySelectorAll<HTMLElement>('#aim i').forEach((line, k) => {
+    const [a, b] = ends[k].map((q) => table.goban.onPage(q, table, true))
+    if (!a || !b) return
+    line.style.width = `${Math.hypot(b.x - a.x, b.y - a.y)}px`
+    line.style.transform = `translate(${a.x}px, ${a.y - 1}px) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad)`
+  })
+}
+button('aim-place').onclick = () => {
+  const p = aimed?.p
+  aimAt(null)
+  if (p !== undefined && go && stones.touch(p) === go.turn) stones.place(p)
 }
 /** the group last pressed, with the game and moves it was read in */
 let goRead: { g: Go; key: string; r: GroupRead } | null = null
@@ -1084,6 +1124,7 @@ function leaveGo() {
   prefs.game = 'chess'
   savePrefs()
   document.body.classList.remove('go')
+  aimAt(null)
   showLetters([])
   // a go problem had the camera in its corner
   table.stage.focus(null)
@@ -1106,6 +1147,7 @@ function showGo(animate: boolean) {
   const past = better ?? (goViewed !== null && goViewed < g.moves.length ? g.positionAt(goViewed) : null)
   const looking = !!past
   const key = movesKey(g)
+  if (aimed && (aimed.key !== key || looking || !planned())) aimAt(null)
   // in play, Who is ahead shows the network's guess the way the count shows the real thing
   const estimable = goEstimateOn && !g.counting && !g.result && !past
   const estimate = estimable && goEstimate?.g === g && goEstimate.key === key ? goEstimate : null
@@ -2881,8 +2923,19 @@ function refused(from: string, to: string | null) {
   const text = to ? whyNot(game.chess, from, to) : whyStuck(game.chess, from)
   if (text) rule(text)
 }
+const WORTH: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
+/** In 2D the side ahead in men has its lead beside its name, as the captured ones lie there to be counted. */
+function showLead() {
+  const men = position().chess.board().flat().reduce((sum, m) => sum + (m ? WORTH[m.type] * (m.color === 'w' ? 1 : -1) : 0), 0)
+  const me = game.settings.player
+  for (const [id, c] of [['you-lead', me], ['rival-lead', other(me)]] as const) {
+    const lead = c === 'w' ? men : -men
+    $(id).textContent = !go && planned() && lead > 0 ? `+${lead}` : ''
+  }
+}
 function refreshMarks() {
   const { chess, last } = position()
+  showLead()
   const check = chess.inCheck() && (viewed !== null || !game.result) ? chess.findPiece({ type: 'k', color: chess.turn() })[0] : null
   const arrow = arrowHere()
   const { arrows = [], squares } = lessonShows()
@@ -3714,6 +3767,7 @@ button('analysis-open').onclick = () => {
 }
 /** The sign of the reviewed move on show, beside its stone, as at chess. */
 function placeGoBadge(badge: HTMLElement, busy: boolean) {
+  placeAim()
   if (letters.length) placeLetters()
   const g = go!
   const review = goReview()
@@ -3821,6 +3875,7 @@ function showPlan(): Promise<void> {
   b.textContent = plan ? '3D' : '2D'
   b.title = plan ? 'The board as it stands on the table' : 'The board from straight above: drag to slide it, scroll or pinch to zoom'
   for (const name of ['chess', 'go'] as const) document.querySelector<HTMLInputElement>(`input[name="${name}-view"][value="${prefs[`${name}View`]}"]`)!.checked = true
+  showLead()
   // without the figures the men stay as they are, seen from above
   return table.setPlan(plan).catch((e) => console.warn(`The figures of the 2D board could not be loaded: ${e instanceof Error ? e.message : e}`))
 }
@@ -4081,6 +4136,13 @@ goNames.onchange = () => {
   prefs.goNames = goNames.checked
   savePrefs()
   if (go) showGo(false)
+}
+const goAim = $<HTMLInputElement>('go-aim')
+goAim.checked = prefs.goAim
+goAim.onchange = () => {
+  prefs.goAim = goAim.checked
+  savePrefs()
+  aimAt(null)
 }
 const goNumbers = $<HTMLInputElement>('go-numbers')
 goNumbers.checked = prefs.goNumbers

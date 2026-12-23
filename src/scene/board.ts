@@ -458,8 +458,15 @@ export class Board {
     this.ground.bear(other ? other.x : BOARD / 2, other ? other.z : BOARD / 2)
     this.varnish(this.mesh.material as MeshPhysicalMaterial, this.look)
   }
+  /** the colour of the letters in 2D, as red, green and blue: dark on a pale frame, else gold */
+  get lettering() {
+    return (BOARDS[this.look.veneers] as Veneers).letters ?? '236,196,132'
+  }
   get glossy() {
     return this.look.lacquer === 'glossy' && !(BOARDS[this.look.veneers] as Veneers).printed
+  }
+  get chosen(): BoardLook {
+    return { ...this.look }
   }
   /** Lays the board again, only if its picture changes; says whether anything did. */
   setLook(look: BoardLook): boolean {

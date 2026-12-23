@@ -1,6 +1,7 @@
 /** The thirty-two (or more) men: instanced meshes plus the hand that moves them. */
 import {
   BufferAttribute,
+  Color as Color3,
   Euler,
   Group,
   InstancedBufferAttribute,
@@ -17,7 +18,7 @@ import {
   type Object3D,
 } from 'three'
 import type { Chess, Color, PieceSymbol } from 'chess.js'
-import { centre, DESIGNS, MM, thickness, traySpot, type Design } from './layout'
+import { centre, DESIGNS, MM, flatSpot, thickness, traySpot, type Design } from './layout'
 import { occluders } from './occlusion'
 import type { Figures } from './figures'
 import { ivoryMaterial } from './ivory'
@@ -61,6 +62,12 @@ interface Motion {
 /** a figure's share of its square, and its height over the board, clear of the lacquer */
 const FIGURE = 0.94
 const OVER = 0.012
+/** Black's captured figures lie on the table, which is often dark: they are paler there */
+const PALER = 3.4
+/** how large a captured figure is against one on the board */
+const SMALL = 0.62
+/** what the men are worth, by which the captured ones are laid out */
+const WORTH: Record<PieceSymbol, number> = { q: 9, r: 5, b: 3.1, n: 3, p: 1, k: 0 }
 /** the figures are not lit by the room, and the picture's tones would grey White's: so much brighter they come out white; Black's are deeper than drawn, to stand out from walnut */
 const BRIGHT: Record<string, number> = { w: 2.1, b: 0.5 }
 
@@ -150,7 +157,7 @@ export class Pieces {
     this.flat = !!figures
     for (const mesh of this.meshes.values()) mesh.visible = !this.flat
     for (const mesh of this.figures.values()) mesh.visible = this.flat
-    this.dirty = true
+    this.retray(performance.now(), false)
   }
   /** Turns the figures with the view, which looks from `azimuth`. */
   face(azimuth: number) {
@@ -283,8 +290,8 @@ export class Pieces {
   /** Stands the captured men in their places, after a move or when the clock comes or goes. */
   retray(now: number, animate = true) {
     for (const c of ['w', 'b'] as const)
-      this.tray[c].forEach((p, i) => {
-        const [x, z] = traySpot(c, i, this.tall, this.clock?.color === c ? this.clock.reach : 0)
+      (this.flat ? [...this.tray[c]].sort((a, b) => WORTH[b.type] - WORTH[a.type]) : this.tray[c]).forEach((p, i) => {
+        const [x, z] = this.flat ? flatSpot(c, i, this.tall) : traySpot(c, i, this.tall, this.clock?.color === c ? this.clock.reach : 0)
         // the table may have come up or down under them, when the board changed
         if (Math.hypot(p.position.x - x, p.position.z - z) > 0.2) this.travel(p, new Vector3(x, -thickness.value, z), now, animate, false)
         else if (p.position.y !== -thickness.value) p.position.y = -thickness.value
@@ -298,6 +305,11 @@ export class Pieces {
     const d = from.distanceTo(to)
     if (!animate || d < 0.01) {
       piece.position.copy(to)
+      return
+    }
+    if (this.flat) {
+      // a figure slides, just clear of those it passes over
+      this.motions.push({ piece, from, to, start, length: 130 + Math.min(d, 9) * 16, arc: 0.03, hard })
       return
     }
     const hop = piece.type === 'n' || !hard || from.y < -0.1
@@ -389,20 +401,26 @@ export class Pieces {
     const at = new Vector3()
     let n = 0
     if (this.flat) {
+      const size = new Vector3()
+      const shade = new Color3()
       for (const p of this.all) {
         // a king who lost is laid on his side
         q.setFromEuler(new Euler(0, this.up - (p.fallen * Math.PI) / 2, 0))
         at.copy(p.position).y += OVER
+        size.setScalar(p.square ? 1 : SMALL)
         if (p.square) {
           // a man stands a little off the middle, as set down by hand; a drawn one is in it
           const [x, z] = centre(p.square)
           if (Math.hypot(at.x - x, at.z - z) < 0.04) at.set(x, at.y, z)
         }
-        this.figures.get(p.color + p.type)!.setMatrixAt(p.slot, m.compose(at, q, one))
+        const mesh = this.figures.get(p.color + p.type)!
+        mesh.setMatrixAt(p.slot, m.compose(at, q, size))
+        mesh.setColorAt(p.slot, shade.setScalar(!p.square && p.color === 'b' ? PALER : 1))
       }
       for (const [name, mesh] of this.figures) {
         mesh.count = this.meshes.get(name)!.count
         mesh.instanceMatrix.needsUpdate = true
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
       }
       // they lie on the board, and shade nothing
       occluders.count.value = 0

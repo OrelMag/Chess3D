@@ -86,6 +86,13 @@ export const squareAt = (x: number, z: number): string | null => {
 }
 export const centre = (square: string): [number, number] => [square.charCodeAt(0) - 97 - 3.5, 3.5 - (Number(square[1]) - 1)]
 
+/** Where the n-th captured man of a colour lies in 2D: in one close row by the player who took him. */
+export const flatSpot = (color: 'w' | 'b', n: number, tall: boolean): [number, number] => {
+  const side = color === 'b' ? 1 : -1
+  const [out, along] = [side * (BOARD / 2 + 0.45), side * (3.7 - n * 0.52)]
+  return tall ? [-along, out] : [out, along]
+}
+
 /**
  * Where the n-th captured piece of a colour stands on the table beside the board.
  * `clock` is how far the chess clock reaches each way from the middle, when it stands on this side:

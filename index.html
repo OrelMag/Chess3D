@@ -25,12 +25,13 @@
   <body>
     <canvas id="scene" tabindex="-1" aria-hidden="true"></canvas>
     <div id="go-letters" aria-hidden="true"></div>
+    <div id="aim" aria-hidden="true" hidden><i></i><i></i></div>
     <div id="badge" aria-hidden="true" hidden></div>
 
     <main id="app">
       <section class="plate rival" aria-label="Opponent">
         <div class="who">
-          <strong id="rival-name"></strong>
+          <strong><span id="rival-name"></span><small id="rival-lead" class="lead"></small></strong>
           <span id="rival-state" role="status"></span>
         </div>
         <output id="rival-clock" class="clock" hidden></output>
@@ -38,12 +39,13 @@
 
       <section class="plate you" aria-label="You">
         <div class="who">
-          <strong id="you-name">You</strong>
+          <strong><span id="you-name">You</span><small id="you-lead" class="lead"></small></strong>
           <span id="you-state" role="status"></span>
         </div>
         <output id="you-clock" class="clock" hidden></output>
       </section>
 
+      <button id="aim-place" class="primary" hidden></button>
       <p id="told" role="status" hidden></p>
       <section id="go-coach" aria-label="Coach" hidden>
         <p id="go-coach-said" role="status"></p>
@@ -692,6 +694,7 @@
           <label class="check chess"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
           <label class="check go-only"><input id="go-show-moves" type="checkbox" /><span>List of the moves</span></label>
           <label class="check go-only"><input id="go-numbers" type="checkbox" /><span>Move numbers on the stones</span></label>
+          <label class="check go-only"><input id="go-aim" type="checkbox" /><span>In 2D, aim with a first tap where the points are small</span></label>
           <label class="check go-only"><input id="go-names" type="checkbox" /><span>Names of the moves and openings</span></label>
           <label class="check go-only"><input id="go-atari" type="checkbox" /><span>Mark stones in atari, and a point closed by ko</span></label>
           <label class="check go-only" id="go-gpu-row" hidden><input id="go-gpu" type="checkbox" /><span>Graphics card for the computer’s go</span></label>

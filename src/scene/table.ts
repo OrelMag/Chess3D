@@ -14,6 +14,7 @@ import { occluders } from './occlusion'
 import type { GoSize } from '../go'
 import { centre, DESIGNS, squareAt, thickness, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
+import { Rim } from './rim'
 import { ROOMS, type RoomName } from './rooms'
 import { Stage } from './stage'
 import type { TimberName } from './wood'
@@ -30,6 +31,8 @@ export interface Hand {
 export interface Stones {
   touch(point: number): 'b' | 'w' | 'mark' | null
   place(point: number): void
+  /** a point was tapped with a finger: says whether that only showed where the stone would go */
+  aim(point: number): boolean
 }
 
 const base = import.meta.env.BASE_URL
@@ -68,6 +71,8 @@ export class Table {
     private maple: Texture,
   ) {
     this.stage = stage
+    this.look = board.chosen
+    stage.scene.add(this.rim.group)
     this.listen()
     let then = performance.now()
     const loop = () => {
@@ -77,6 +82,7 @@ export class Table {
       const pressing = clock.update(now - then)
       then = now
       pieces.face(stage.controls.getAzimuthalAngle())
+      this.letter()
       const moving = pieces.update(now)
       const stones = this.made?.update(now) ?? false
       if (this.made?.group.visible) this.made.shade()
@@ -214,7 +220,24 @@ export class Table {
     const flat = on ? await figures() : null
     if (this.plan !== on || this.playingGo || this.pieces.flat === on) return
     this.pieces.setFlat(flat)
+    this.layBoard()
     this.stage.disturb()
+  }
+  /** the board as chosen; in 2D its letters are the rim's */
+  private look: BoardLook
+  private rim = new Rim()
+  private layBoard() {
+    return this.board.setLook(this.pieces.flat ? { ...this.look, coordinates: false } : this.look)
+  }
+  /** Keeps the letters of the 2D board upright for the side at the bottom of the page. */
+  private letter() {
+    const { group } = this.rim
+    const on = this.pieces.flat && this.look.coordinates && !this.playingGo
+    if (!on && !group.visible) return
+    const turned = on && this.rim.write(Math.cos(this.stage.controls.getAzimuthalAngle()) >= 0 ? 'w' : 'b', this.board.lettering)
+    if (!turned && on === group.visible) return
+    group.visible = on
+    this.stage.disturb(false)
   }
 
   // ---- marks ---------------------------------------------------------------
@@ -294,7 +317,9 @@ export class Table {
   }
   setBoard(look: BoardLook) {
     const level = thickness.value
-    if (!this.board.setLook(look)) return
+    const lettered = this.look.coordinates !== look.coordinates
+    this.look = { ...look }
+    if (!this.layBoard() && !lettered) return
     if (thickness.value !== level) {
       // the table moved under the captured men and the clock
       this.pieces.retray(performance.now(), false)
@@ -463,6 +488,8 @@ export class Table {
       if (this.stones) {
         const at = this.goban.pointAt(this.aim(e))
         if (at !== null && this.stones.touch(at)) {
+          // a finger covers small points: the first tap only aims
+          if (e.pointerType === 'touch' && this.stones.aim(at)) return
           this.goban.hover(null, 'b')
           this.stones.place(at)
         }

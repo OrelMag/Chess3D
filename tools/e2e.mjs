@@ -368,7 +368,21 @@ const rest = await seen()
 await drag(await at('e2'), await at('e4', 0.32))
 assert.equal(await p.evaluate(() => staunton.game().history.at(-1)?.san), 'e4')
 assert.ok(Math.hypot((await seen()).x - rest.x, (await seen()).z - rest.z) < 0.05, 'the board slid under a man being dragged')
+// the men taken lie by the taker, the dearest first, and the side ahead has its lead beside its name
+await p.evaluate(() => { for (const m of 'd7d5 e4d5 d8d5 b1c3 d5a5 d1g4 c8g4'.split(' ')) staunton.perform(m) }); await p.waitForTimeout(700)
+assert.deepEqual([await p.textContent('#you-lead'), await p.textContent('#rival-lead')], ['', '+9'])
+assert.deepEqual(await p.evaluate(() => { const { pieces } = staunton.table; return [pieces.all.filter((q) => !q.square).map((q) => q.color + q.type).sort().join(), staunton.table.rim.group.visible] }), ['bp,wp,wq', true])
 step('phone: the 2D board pinched, slid and played on')
+// go in 2D: on a crowded board the first tap aims, and the button, or a second tap there, places the stone
+await p.evaluate(() => { const g = new staunton.Go({ size: 19, scoring: 'area', komi: 7.5 }); g.play('Q16'); staunton.enterGo(g, false) }); await p.waitForTimeout(600)
+if ((await p.textContent('#view')) === '2D') await p.evaluate(() => document.querySelector('#view').click())
+await p.waitForTimeout(1200); await p.waitForFunction(() => !staunton.table.stage.glide && document.querySelector('#loading').classList.contains('gone'))
+const tapGo = async (name) => { const { x, y } = await p.evaluate((name) => staunton.table.goban.onPage(staunton.go().parse(name), staunton.table, true), name); await p.touchscreen.tap(x, y); await p.waitForTimeout(250) }
+const goMoves = () => p.evaluate(() => staunton.go().moves.join(' '))
+await tapGo('D4'); assert.equal(await goMoves(), 'Q16'); assert.equal(await p.textContent('#aim-place'), 'Place at D4')
+await tapGo('E4'); await p.tap('#aim-place'); assert.equal(await goMoves(), 'Q16 E4')
+await tapGo('D16'); await tapGo('D16'); assert.equal(await goMoves(), 'Q16 E4 D16'); assert.equal(await p.isVisible('#aim-place'), false)
+step('phone: a stone aimed at first on a 19×19 board in 2D')
 
 }
 if (plays('go')) {
