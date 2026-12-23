@@ -1185,10 +1185,11 @@ function showGo(animate: boolean) {
   showCoach(g)
   if (flat) void wearPictures()
   table.goban.brisk = goHurried && watching(g)
+  table.goban.setWash((planned() && guess?.leaning) || null)
   table.goban.show(
     past
       ? { size: g.size, board: past.board, last: past.last, dead: new Set(), owner: null, taken: past.taken, ...help }
-      : { size: g.size, board: g.board, last: g.last, dead: guess?.dead ?? g.dead, owner: score?.owner ?? guess?.owner ?? null, taken: g.taken, liberties: read?.liberties.filter((p) => !read.line.includes(p)) ?? (goHinted?.g === g && goHinted.key === key ? goHinted.points : undefined), ...help },
+      : { size: g.size, board: g.board, last: g.last, dead: guess?.dead ?? g.dead, owner: score?.owner ?? (planned() ? null : guess?.owner) ?? null, taken: g.taken, liberties: read?.liberties.filter((p) => !read.line.includes(p)) ?? (goHinted?.g === g && goHinted.key === key ? goHinted.points : undefined), ...help },
     performance.now(),
     animate,
     // in a lesson the last stone bears its number
@@ -1391,7 +1392,9 @@ function guessCount(g: Go, e: { r: Reading; turn: Stone }) {
   const mine = e.turn === 'b' ? 1 : 2
   const owner = new Uint8Array(g.board.length)
   for (let p = 0; p < owner.length; p++) owner[p] = e.r.ownership[p] >= 0.5 ? mine : e.r.ownership[p] <= -0.5 ? 3 - mine : 0
-  return { owner, dead: new Set(deadStones(g, e.r)) }
+  // towards Black where above nothing: in 2D a soft tint instead of squares
+  const leaning = Float32Array.from(e.r.ownership, (v) => (e.turn === 'b' ? v : -v))
+  return { owner, leaning, dead: new Set(deadStones(g, e.r)) }
 }
 /**
  * Who leads and by how much, by the network's reckoning of the final score with komi. A count of the squares would
@@ -1402,7 +1405,7 @@ function aheadSentence(e: { r: Reading; turn: Stone }) {
   const lead = e.turn === 'b' ? e.r.lead : -e.r.lead
   const n = Math.round(Math.abs(lead))
   const who = n < 1 ? 'The game is even' : `${STONE_NAME[lead > 0 ? 'b' : 'w']} is ahead by about ${points(n)}, komi counted`
-  return `${who}. The squares show whose each point is likely to be; faint stones are likely to be taken.`
+  return `${who}. ${planned() ? 'The board is dark where it is likely to be Black’s and pale where White’s' : 'The squares show whose each point is likely to be'}; faint stones are likely to be taken.`
 }
 
 // ---- go problems -----------------------------------------------------------------

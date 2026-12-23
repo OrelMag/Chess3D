@@ -59,6 +59,7 @@ class FlatStage extends View {
     this.refresh()
   }
   view(side: 'w' | 'b', kind: 'seat' | 'top', now: number, animate = true) {
+    this.near = this.plan ? this.about : null
     // the first view is there at once: nothing was seen before it to come from
     super.view(side, kind, now, animate && this.seen)
     this.seen = true
@@ -80,8 +81,11 @@ class FlatStage extends View {
   step(now: number) {
     this.steer(now)
   }
-  // the photographs show the whole board, which a problem is seen on too
-  focus() {}
+  // the photographs show the whole board, which a problem is seen on too; in 2D it is seen from nearer
+  private about: { x: number; z: number; share: number } | null = null
+  focus(near: { x: number; z: number; share: number } | null) {
+    this.about = near
+  }
   disturb() {
     this.refresh()
   }

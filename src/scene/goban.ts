@@ -33,6 +33,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { MM } from './layout'
 import type { Lettering } from './rim'
+import { wash } from './wash'
 import { occlusionGLSL, occluders } from './occlusion'
 import { LETTERS, starPoints, type GoSize } from '../go'
 import { dye, GO_WOODS, slab, type GoWood } from './slab'
@@ -587,6 +588,23 @@ export class Goban extends Arrangement {
     this.wood = this.saw(name)
     this.paint()
   }
+  /** Tints the wood by whose it is likely to be, or not at all with null: see `wash.ts`. */
+  setWash(leaning: ArrayLike<number> | null) {
+    if (!leaning && !this.washed) return
+    this.washed ??= new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new MeshBasicMaterial({ transparent: true, depthWrite: false }))
+    const { washed } = this
+    this.group.add(washed)
+    washed.visible = !!leaning
+    washed.material.map?.dispose()
+    washed.material.map = null
+    if (!leaning) return
+    washed.material.map = new CanvasTexture(wash(leaning, this.size, true))
+    washed.material.map.colorSpace = SRGBColorSpace
+    washed.material.needsUpdate = true
+    washed.scale.set(this.size * ACROSS, 1, this.size * ALONG)
+    washed.position.y = 0.002
+  }
+  private washed?: Mesh<PlaneGeometry, MeshBasicMaterial>
   setBare(on: boolean) {
     this.bare = on
     for (const c of ['b', 'w'] as const) this.bowls[c].bowl.visible = this.bowls[c].lid.visible = this.loose[c].visible = !on

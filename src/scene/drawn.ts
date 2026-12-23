@@ -10,6 +10,7 @@ import { LETTERS, starPoints, type GoSize } from '../go'
 import { ACROSS, ALONG, Arrangement, BUILD, gobanSize, MARGIN, other, type GoStand, type GoView } from './arrangement'
 import { GO_BOWLS, GO_STONES, GO_WOODS, STONE_COLOURS, type GoBowls, type GoStones, type GoWood } from './goban'
 import { MM } from './layout'
+import { wash } from './wash'
 import { BOWL_OUTLINE, bowlScale, inBowl, inLid, lidInside, lidOutside, lidScale, STONE, stonesInSet, TAKEN_SHOWN } from './pile'
 
 type Side = 'b' | 'w'
@@ -46,6 +47,15 @@ export class HandGoban extends Arrangement {
     this.stand = stand
     this.setSize(this.size)
     return true
+  }
+  /** whose the board is likely to be, as a tint: see `wash.ts` */
+  tint: HTMLCanvasElement | null = null
+  private leaning: ArrayLike<number> | null = null
+  setWash(leaning: ArrayLike<number> | null) {
+    if (leaning === this.leaning) return
+    this.leaning = leaning
+    this.tint = leaning && wash(leaning, this.size)
+    this.dirty = true
   }
   setBare(on: boolean) {
     this.bare = on
@@ -322,12 +332,16 @@ export class Hand {
     if (!shadows) return
     const { x, z, h: tall } = goban.half
     const [sx, sz] = [-light.x / light.y, -light.z / light.y]
-    for (let i = 0; i < 8; i++) {
+    // from above, in 2D, where the shadow lies open, in finer steps
+    const steps = eye.above ? 28 : 8
+    const dark = 1 - (1 - 0.125) ** (8 / steps)
+    for (let k = 0; k < steps; k++) {
+      const i = (k * 7) / (steps - 1)
       // the shadow of a window: dark by the board and softer further out
       const [reach, wide] = [tall * (0.66 + i * 0.11), -0.02 + i * 0.055]
       const [dx, dz] = [sx * reach, sz * reach]
       const corners = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [[a * (x + wide), b * (z + wide)], [a * (x + wide) + dx, b * (z + wide) + dz]]))
-      this.face(hull(corners).map(([u, v]) => eye.see(u, -tall, v)), 'rgba(4, 6, 12, 0.125)')
+      this.face(hull(corners).map(([u, v]) => eye.see(u, -tall, v)), `rgba(4, 6, 12, ${dark.toFixed(4)})`)
     }
     if (goban.bare) return
     for (const of of ['b', 'w'] as const)
@@ -392,13 +406,17 @@ export class Hand {
     }
     const { w } = gobanSize(n)
     // broad bands of paler and darker wood, the same on every visit
+    const bands = eye.above ? g.createLinearGradient(top[0].x, top[0].y, top[1].x, top[1].y) : null
     for (let i = 0, k = 3; i < w; k++) {
       const wide = Math.min(w - i, 0.25 + ((k * 7919) % 101) / 120)
       const tone = ((k * 4513) % 97) / 97 - 0.5
-      const [a, b, c, d] = [eye.see(-x + i, 0, -z), eye.see(-x + i + wide, 0, -z), eye.see(-x + i + wide, 0, z), eye.see(-x + i, 0, z)]
-      this.face([a, b, c, d], tone > 0 ? `rgba(255, 236, 178, ${(tone * 0.3).toFixed(3)})` : `rgba(214, 138, 48, ${(-tone * 0.34).toFixed(3)})`)
+      const colour = tone > 0 ? `rgba(255, 236, 178, ${(tone * 0.3).toFixed(3)})` : `rgba(214, 138, 48, ${(-tone * 0.34).toFixed(3)})`
+      // from above, where nothing hides their edges, they run into one another as in the wood
+      if (bands) bands.addColorStop(Math.min(1, (i + wide / 2) / w), colour)
+      else this.face([eye.see(-x + i, 0, -z), eye.see(-x + i + wide, 0, -z), eye.see(-x + i + wide, 0, z), eye.see(-x + i, 0, z)], colour)
       i += wide
     }
+    if (bands) this.face(top, bands)
     // straight grain from player to player: a few strengths, each drawn in one go
     for (const [every, strength, width] of [[0.07, 0.07, 0.7], [0.173, 0.07, 1.2], [0.61, 0.05, 3]] as const) {
       g.strokeStyle = `rgba(${GO_WOODS[goban.wood].grain}, ${strength})`
@@ -407,12 +425,22 @@ export class Hand {
       for (let i = every * 0.6, k = 1; i < w; i += every * (0.6 + ((k++ * 7919) % 97) / 97)) line(-x + i, -z, -x + i, z)
       g.stroke()
     }
+    if (eye.above) this.years(eye, x, z)
     // the edge catches the light
     g.strokeStyle = 'rgba(255, 240, 210, 0.35)'
     g.lineWidth = 1
     g.beginPath()
     for (const p of [...top, top[0]]) g.lineTo(p.x, p.y)
     g.stroke()
+    if (goban.tint && eye.above) {
+      const [wide, long] = [n * ACROSS, n * ALONG]
+      g.save()
+      g.transform(...eye.plane(0, 0, 0, 1))
+      // the picture is the board's, whichever side is near
+      g.scale(eye.behind, eye.behind)
+      g.drawImage(goban.tint, -wide / 2, -long / 2, wide, long)
+      g.restore()
+    }
     const end = (n - 1) / 2
     g.strokeStyle = g.fillStyle = GO_WOODS[goban.wood].ink
     const step = eye.see(ACROSS / 2, 0, 0).x - eye.see(-ACROSS / 2, 0, 0).x
@@ -457,6 +485,31 @@ export class Hand {
         write(LETTERS[i], (i - end) * ACROSS, s * (end * ALONG + out))
         write(String(i + 1), s * (end * ACROSS + out), (end - i) * ALONG)
       }
+  }
+
+  /** Long years that wander a little, neighbours alike, so that they never cross. */
+  private years(eye: Eye, x: number, z: number) {
+    const { g, goban } = this
+    g.save()
+    g.beginPath()
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const p = eye.see(a * x, 0, b * z)
+      g.lineTo(p.x, p.y)
+    }
+    g.clip()
+    g.strokeStyle = `rgba(${GO_WOODS[goban.wood].grain}, 0.1)`
+    g.lineWidth = Math.max(0.8, eye.see(0, 0, 0).k * 0.012)
+    g.beginPath()
+    for (let i = 0; i < 26; i++) {
+      const at = -x + ((i * 0.618) % 1) * 2 * x
+      for (let s = 0; s <= 12; s++) {
+        const p = eye.see(at + Math.sin(at * 0.7 + s * 0.42) * 0.09, 0, -z + (s / 12) * 2 * z)
+        if (s) g.lineTo(p.x, p.y)
+        else g.moveTo(p.x, p.y)
+      }
+    }
+    g.stroke()
+    g.restore()
   }
 
   /** A turned thing from its outline in millimetres: rings laid one on another from the table up. */
