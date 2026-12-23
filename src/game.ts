@@ -5,6 +5,7 @@ import { ENGINE_LEVEL } from './engine/levels.ts'
 import { pawnsName } from './pawns.ts'
 import type { Setup } from './setup'
 import { Chess, DEFAULT_POSITION, type Color, type Move, type PieceSymbol } from 'chess.js'
+import type { ChessLearnt } from './chessideas'
 
 export type { Color, Move, PieceSymbol }
 export type EndReason = 'checkmate' | 'stalemate' | 'repetition' | 'fifty-move rule' | 'insufficient material' | 'resignation' | 'time' | 'agreement' | 'promotion' | 'unrecorded'
@@ -64,6 +65,8 @@ export interface SavedGame {
   moves: string[]
   clock: Record<Color, number> | null
   result: Result | null
+  /** what the coach saw the player find and miss, in a guided game */
+  learnt?: ChessLearnt
 }
 
 export const other = (c: Color): Color => (c === 'w' ? 'b' : 'w')
@@ -87,6 +90,8 @@ export class Game {
   readonly chess: Chess
   private made: Move[] = []
   result: Result | null = null
+  /** kept with the game, and of no weight in it (`chessideas.ts`) */
+  learnt?: ChessLearnt
   /** an online game's friend is not connected, so nobody may move until they are */
   away = false
   /** milliseconds left */
@@ -287,7 +292,7 @@ export class Game {
 
   save(): SavedGame {
     this.tick()
-    return { settings: this.settings, moves: this.history.map((m) => m.lan), clock: this.clock, result: this.result }
+    return { settings: this.settings, moves: this.history.map((m) => m.lan), clock: this.clock, result: this.result, ...(this.learnt ? { learnt: this.learnt } : {}) }
   }
 
   /** Goes on from a loaded position or game, with full clocks. */
@@ -301,6 +306,7 @@ export class Game {
     for (const m of s.moves) g.push(m)
     g.clock = s.clock
     g.result = s.result
+    if (Array.isArray(s.learnt?.seen)) g.learnt = s.learnt
     g.resume()
     return g
   }

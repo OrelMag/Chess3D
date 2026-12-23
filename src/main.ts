@@ -34,6 +34,8 @@ import { drawGoReport, goMoveName } from './ui/goanalysis'
 import { copyGame, follow, isThinking, lookAhead, plant, readSoFar, readThrough, search, THINKING, type Tree } from './gosearch'
 import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endgame, type EndgameStage, type Goal } from './endgames'
 import { progressOf } from './progress'
+import { askChess, CHESS_IDEAS, chessSettle, chessTold, ideaBehind, type ChessMastery, type ChessQuestion } from './chessideas'
+import type { Told } from './ideas'
 import { asksAbout, ENOUGH, IDEAS, note, settle as settleIdeas, told, type Mastery } from './goideas'
 import { coachLast, COACHING, explainLast, isCoaching, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
@@ -986,39 +988,46 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
 }
 /** what the player finds without being asked, from earlier guided games */
 const mastery = () => read<Mastery>('staunton.goIdeas') ?? {}
-/** After a guided game: the ideas it turned on, which of them were seen, and a lesson for those that were not. */
-let goIdeasDrawn = ''
-function showGoIdeas(g: Go) {
-  const l = g.learnt
-  const all = l && g.result ? told(l, g.moves) : []
-  $('go-ideas').hidden = !all.length
-  if (!l || !g.result) return
-  if (!l.settled) {
-    l.settled = true
-    write('staunton.goIdeas', settleIdeas(mastery(), l, g.moves))
-  }
-  const known = mastery()
+/** After a guided game, at chess or at go: the ideas it turned on, which of them were seen, and a lesson for those that were not. */
+const ideasDrawn: Record<string, string> = {}
+function drawIdeas<I extends string, B extends AnyBook>(
+  place: 'go-ideas' | 'chess-ideas',
+  all: Told<I>[],
+  known: Partial<Record<I, number>>,
+  ideas: Record<I, { name: string; book: B; lesson: string }>,
+  named: (before: number) => string,
+  show: (before: number) => void,
+) {
+  $(place).hidden = !all.length
   // drawn once, so that a button pressed keeps the focus
-  const drawing = JSON.stringify([all, known])
-  if (drawing === goIdeasDrawn) return
-  goIdeasDrawn = drawing
+  const drawing = JSON.stringify([all, known, all.map((t) => t.missed.map(named))])
+  if (drawing === ideasDrawn[place]) return
+  ideasDrawn[place] = drawing
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, textContent: string, onclick?: () => void) => Object.assign(document.createElement(tag), { textContent }, onclick ? { onclick, type: 'button' } : {})
-  $('go-ideas-list').replaceChildren(
+  $(`${place}-list`).replaceChildren(
     ...all.map(({ idea, found, helped, missed }) => {
-      const { name, book, lesson } = IDEAS[idea]
+      const { name, book, lesson } = ideas[idea]
       const li = document.createElement('li')
-      const counts = [found && `found ${found}`, helped && `${helped} with help`, missed.length && `missed ${missed.length}`].filter(Boolean).join(', ')
+      const counts = [found && `found\u00a0${found}`, helped && `${helped}\u00a0with\u00a0help`, missed.length && `missed\u00a0${missed.length}`].filter(Boolean).join(', ')
       li.append(make('strong', `${name}:`), ` ${counts}.`)
       if (!asksAbout(known, idea)) li.append(` You found this in ${ENOUGH} games running, so the coach no longer asks. It will again once you miss one.`)
       if (missed.length) {
         const links = document.createElement('span')
         // the position before the move, so that the player can look for it again
-        links.append(...missed.slice(0, 3).map((n) => make('button', `Before move ${n + 1}`, () => goLook(n))), make('button', `Lesson: ${lesson}`, () => startCourse(book, GO_BOOKS[book].steps().findIndex((s) => s.title === lesson))))
+        links.append(...missed.slice(0, 3).map((n) => make('button', `Before move ${named(n)}`, () => show(n))), make('button', `Lesson: ${lesson}`, () => startCourse(book, bookOf(book).steps().findIndex((s) => s.title === lesson))))
         li.append(links)
       }
       return li
     }),
   )
+}
+function showGoIdeas(g: Go) {
+  const l = g.result ? g.learnt : undefined
+  if (l && !l.settled) {
+    l.settled = true
+    write('staunton.goIdeas', settleIdeas(mastery(), l, g.moves))
+  }
+  drawIdeas('go-ideas', l ? told(l, g.moves) : [], mastery(), IDEAS, (n) => String(n + 1), goLook)
 }
 /** the move the coach stopped the game at, and those the player stood by */
 let goCoached: { g: Go; key: string; m: Pick<GoMoveReview, 'colour' | 'move' | 'label' | 'better'>; said: string; why?: GoWhy; /** said in passing: the game goes on */ passing?: boolean } | null = null
@@ -1081,6 +1090,7 @@ function showCoach(g: Go) {
   button('coach-show').hidden = !c.m.better || c.m.better === 'pass'
 }
 button('coach-hint').onclick = () => {
+  if (!go) return chessCoach.hint()
   if (!goAsked || go !== goAsked.g) return
   goAsked.hinted = true
   showGo(false)
@@ -3064,14 +3074,100 @@ const chessLook = (fen: string, { past }: Pick<SearchOptions, 'past'>): Promise<
   }
   return l
 }
+const chessMastery = () => read<ChessMastery>('staunton.chessIdeas') ?? {}
+/** After a guided game of chess, as `showGoIdeas`. */
+function showChessIdeas() {
+  const g = game
+  const l = g.result ? g.learnt : undefined
+  const moves = g.history.map((m) => m.lan)
+  if (l && !l.settled) {
+    l.settled = true
+    write('staunton.chessIdeas', chessSettle(chessMastery(), l, moves))
+  }
+  const first = g.opening()
+  const named = (n: number) => {
+    const half = 2 * (first.moveNumber() - 1) + (first.turn() === 'b' ? 1 : 0) + n
+    return `${Math.floor(half / 2) + 1}${half % 2 ? '…' : ''}`
+  }
+  drawIdeas('chess-ideas', l ? chessTold(l, moves) : [], chessMastery(), CHESS_IDEAS, named, look)
+}
 const chessCoach = {
   /** the move the game was stopped at, and those the player stood by */
   held: null as { game: Game; key: string; named: Named } | null,
   stood: new WeakMap<Game, Set<string>>(),
+  /** the question before the player's move, and whether the hint was asked for; `silent` where the player finds such moves by now */
+  asked: null as { game: Game; key: string; q: ChessQuestion; hinted: boolean; silent: boolean } | null,
+  /** a word on the answer to it, while the game goes on */
+  passed: null as { game: Game; key: string; label: Label; san: string; said: string } | null,
+  /** the position a question is looked for in */
+  asking: null as { game: Game; key: string; control: AbortController } | null,
   here: (g: Game) => isCoaching(prefs.coach) && prefs.coach !== 'off' && againstComputer(g) && !g.clock,
   /** While the player thinks, the coach looks at the position already. */
   looks() {
-    if (started && this.here(game) && game.playersTurn) void chessLook(game.chess.fen(), { past: pastOf(game.history) }).catch(() => undefined)
+    const on = started && !go && this.here(game) && game.playersTurn
+    const key = playedKey(game.ply)
+    if (this.asking && (!on || this.asking.game !== game || this.asking.key !== key)) {
+      this.asking.control.abort()
+      this.asking = null
+    }
+    if (!on) return
+    if (prefs.coach !== 'why') return void chessLook(game.chess.fen(), { past: pastOf(game.history) }).catch(() => undefined)
+    if (!this.asking) {
+      this.asking = { game, key, control: new AbortController() }
+      void this.ask(this.asking)
+    }
+  },
+  /** Looks for a question to put before the move, seen beside what players as strong as the opponent would play. */
+  async ask({ game: g, key, control: { signal } }: { game: Game; key: string; control: AbortController }) {
+    try {
+      const fen = g.chess.fen()
+      if (this.asked?.game === g && this.asked.key === key) return
+      // in the opening book there is nothing to miss, but the move after is measured against this look
+      const known = !!g.ply && !!book?.has(positionKey(fen))
+      const elo = Math.min(g.settings.elo, MAX_HUMAN_ELO)
+      const q = known
+        ? (await chessLook(fen, { past: pastOf(g.history) }), null)
+        : await askChess(fen, g.history.slice(), {
+            look: (f, past) => chessLook(f, { past }),
+            deeper: (f, past) => adviser.search(f, { depth: 18, movetime: 2000, past, signal }).then((l) => (signal.aborted ? [] : l)),
+            level: async (f) => (await minds.predict(f, elo, elo)).policy,
+          })
+      if (!q || signal.aborted || game !== g || go) return
+      this.asked = { game: g, key, q, hinted: false, silent: !asksAbout(chessMastery(), q.idea) }
+      this.draw()
+    } catch {
+      // the game goes on without a question
+    }
+  },
+  /** the question on the position as it stands; a move shown needs none */
+  askedNow() {
+    const a = this.asked
+    return a && !a.silent && a.game === game && !go && !game.result && viewed === null && prefs.coach === 'why' && this.here(game) && game.playersTurn && a.key === playedKey(game.ply) && !this.shown(a.key, game.ply) ? a : null
+  },
+  /** whether a hint had the move before it pointed out */
+  shown: (key: string, ply: number) => hinted?.game === game && hinted.ply === ply && (hinted.key ?? key) === key,
+  /** Notes what became of the position before the player's move, for the list after the game. */
+  async notes(g: Game, named: Named, signal: AbortSignal) {
+    const moves = g.history.slice()
+    const m = moves[moves.length - 1]
+    const earlier = moves.slice(0, -1)
+    const before = playedKey(g.ply - 1)
+    const a = this.asked?.game === g && this.asked.key === before ? this.asked : null
+    const costly = (CHESS_COACHING.why as readonly string[]).includes(named.label)
+    const found = !costly && !isFault(named.label)
+    // neither found nor costly: it says nothing of what the player saw
+    if (!costly && !found) return
+    // these looks were taken for the name already
+    const [top] = await chessLook(m.before, { past: pastOf(earlier) })
+    const [reply] = costly && !g.chess.isGameOver() ? await chessLook(m.after, { past: pastOf(moves) }) : []
+    if (!top || signal.aborted || game !== g) return
+    const idea = a?.q.idea ?? ideaBehind(m, top, reply, costly, earlier.at(-1))
+    if (!idea) return
+    const how = costly ? 'missed' : this.shown(before, g.ply - 1) ? 'shown' : a?.hinted ? 'hint' : a && !a.silent ? 'asked' : 'alone'
+    note((g.learnt ??= { seen: [] }), { before, idea, how, hard: !!a })
+    // the answer to a question is not met with silence
+    if (a && !a.silent && found && how !== 'shown')
+      this.passed = { game: g, key: playedKey(g.ply), label: named.label, san: m.san, said: (m.lan === top.uci && goodOf(m, movesOf(m.before, top.pv), top.score, earlier.at(-1))) || 'That is a good answer.' }
   },
   /** Looks at the player's last move before the computer answers it; true when it was bad enough to stop at. */
   async holds(g: Game, signal: AbortSignal): Promise<boolean> {
@@ -3079,7 +3175,10 @@ const chessCoach = {
     if (!this.here(g) || !g.ply || g.history[g.ply - 1].color !== g.settings.player || g.ply <= (g.settings.given ?? 0) || this.stood.get(g)?.has(key)) return false
     try {
       const named = await nameMove(g.history.slice(), g.ply, null, chessLook, signal, book ? (fen) => book!.has(positionKey(fen)) : undefined)
-      if (!named?.fault || signal.aborted || game !== g || !(CHESS_COACHING[prefs.coach as keyof typeof CHESS_COACHING] as readonly string[]).includes(named.label)) return false
+      if (!named || signal.aborted || game !== g) return false
+      if (prefs.coach === 'why') await this.notes(g, named, signal)
+      if (signal.aborted || game !== g) return false
+      if (!named.fault || !(CHESS_COACHING[prefs.coach as keyof typeof CHESS_COACHING] as readonly string[]).includes(named.label)) return false
       this.held = { game: g, key, named }
       return true
     } catch {
@@ -3092,10 +3191,28 @@ const chessCoach = {
     const h = this.held
     return h && !go && h.game === game && !game.result && viewed === null && h.key === playedKey(game.ply) && !this.stood.get(game)?.has(h.key) ? h : null
   },
+  /** the word on an answer, until the player's next move */
+  passing() {
+    const p = this.passed
+    return p && !go && p.game === game && !game.result && viewed === null && (p.key === playedKey(game.ply) || p.key === playedKey(game.ply - 1)) ? p : null
+  },
   draw() {
     this.looks()
     const h = this.now()
-    $('coach').hidden = !h
+    const a = h ? null : this.askedNow()
+    const p = h || a ? null : this.passing()
+    $('coach').hidden = !h && !a && !p
+    // the card is shared with go, where a good move has other buttons
+    $('coach').classList.toggle('passing', !!p)
+    button('coach-line').hidden = true
+    button('coach-hint').hidden = !a || a.hinted
+    button('coach-back').hidden = button('coach-on').hidden = !h
+    button('coach-show').hidden = !!p
+    button('coach-show').textContent = a ? 'Show me the move' : 'Show a better move'
+    button('coach-on').textContent = 'Play on'
+    button('coach-on').classList.remove('primary')
+    if (a) $('coach-said').textContent = `${a.q.text}${a.hinted ? ` ${a.q.hint}` : ''}`
+    if (p) $('coach-said').replaceChildren(icon(p.label), Object.assign(document.createElement('strong'), { textContent: ` ${p.san}.` }), ` ${p.said}`)
     if (!h) return
     const { label, fault, before, after } = h.named
     const sign = game.settings.player === 'w' ? 1 : -1
@@ -3105,15 +3222,12 @@ const chessCoach = {
       Object.assign(document.createElement('strong'), { textContent: ` ${fault!.san}.` }),
       ` ${fault!.why?.told ?? 'There was something better.'} Your winning chances go from ${odds[0]}% to ${odds[1]}%.`,
     )
-    button('coach-show').hidden = false
-    // the card is shared with go, where a good move has other buttons
-    $('coach').classList.remove('passing')
-    button('coach-back').hidden = false
-    button('coach-line').hidden = button('coach-hint').hidden = true
-    button('coach-on').hidden = false
-    button('coach-show').textContent = 'Show a better move'
-    button('coach-on').textContent = 'Play on'
-    button('coach-on').classList.remove('primary')
+  },
+  hint() {
+    const a = this.askedNow()
+    if (!a) return
+    a.hinted = true
+    this.draw()
   },
   back() {
     if (!this.now()) return
@@ -3121,13 +3235,24 @@ const chessCoach = {
     say('Look again.')
   },
   show() {
+    const a = this.askedNow()
+    if (a) {
+      const m = game.movesFrom(a.q.best.slice(0, 2)).find((x) => x.lan === a.q.best)
+      if (!m) return
+      hinted = { game, ply: game.ply, uci: a.q.best, key: a.key }
+      const why = goodOf(m, [m], null, game.history.at(-1))
+      rule(`${m.san} is the move.${why ? ` ${why}` : ''}`)
+      return sync()
+    }
     const h = this.now()
     if (!h) return
     const { better, why } = h.named.fault!
     rewrite(() => game.takeBack())
-    hinted = { game, ply: game.ply, uci: better.uci }
+    hinted = { game, ply: game.ply, uci: better.uci, key: playedKey(game.ply) }
     // said over the board too, where the menu is closed
     rule(`${better.san} was better.${why?.better ? ` ${why.better}` : ''}`)
+    // the question, where there was one, is answered with that
+    this.draw()
     refreshMarks()
   },
   on() {
@@ -3331,7 +3456,7 @@ async function hint() {
     if (game !== mine || game.ply !== ply || !best) return
     const m = game.movesFrom(best.uci.slice(0, 2)).find((x) => x.lan === best.uci)
     if (!m) return
-    hinted = { game, ply, uci: best.uci }
+    hinted = { game, ply, uci: best.uci, key: playedKey(ply) }
     game.settings.endgame?.missed.push(ply + 1)
     table.select(m.from)
     const why = goodOf(m, movesOf(m.before, best.pv), best.score, game.history.at(-1))
@@ -3418,7 +3543,7 @@ function refreshMarks() {
   table.mark({ last: prefs.lastMove && last ? [last.from, last.to] : undefined, check, arrows: arrow ? [arrow] : arrows.map((a) => ({ from: a.slice(0, 2), to: a.slice(3) })), shown: squares, loose })
 }
 /** the move a hint found, until another is made */
-let hinted: { game: Game; ply: number; uci: string } | null = null
+let hinted: { game: Game; ply: number; uci: string; /** the moves before it */ key?: string } | null = null
 /** The move to point out on the board: a hint's, or the better one in place of a mistake on show. */
 function arrowHere(): { from: string; to: string } | null {
   let uci: string | undefined
@@ -3569,6 +3694,7 @@ function sync() {
   button('first').disabled = button('earlier').disabled = shown() === 0
   button('later').disabled = button('latest').disabled = viewed === null
   showReview()
+  showChessIdeas()
   showExplained()
 
   $('typed').hidden = watch || !!game.result || (!!game.settings.puzzle && stage() === 'solved') || drillStage() === 'over'
@@ -5983,7 +6109,7 @@ async function open() {
   if (!go) await showPlan()
   lookFrom(false, false)
   sync()
-  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, katago, goReview, asked: () => goAsked, goTree: () => goTree && readSoFar(goTree.tree) } })
+  if (import.meta.env.DEV || /^#(.*&)?debug$/.test(location.hash)) Object.assign(window, { staunton: { table, maia, game: () => game, perform, begin, go: () => go, enterGo, Go, goPlayer, stones, problemOf, strongest, katago, goReview, asked: () => (go ? goAsked : chessCoach.asked), goTree: () => goTree && readSoFar(goTree.tree) } })
   // gpu-test.html links here: the go network reads on the card beside the site itself (`sitetest.ts`)
   if (/^#site-test/.test(location.hash)) void import('./sitetest').then((t) => t.siteTest({ table, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   // the test's link opened in a tab that already shows the site only changes the address's end, and the test needs a fresh page

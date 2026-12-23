@@ -251,8 +251,8 @@ export function accuracy(scores: number[], first: Color): Record<Color, number |
   return { w: game(per.w), b: game(per.b) }
 }
 
-/** When the coach speaks up. */
-export const COACHING = { off: [], big: ['blunder', 'miss'], all: ['blunder', 'miss', 'mistake'] } satisfies Record<string, Label[]>
+/** When the coach speaks up. `why` also asks before a move that is easily missed (`chessideas.ts`). */
+export const COACHING = { off: [], big: ['blunder', 'miss'], all: ['blunder', 'miss', 'mistake'], why: ['blunder', 'miss', 'mistake'] } satisfies Record<string, Label[]>
 export type Coaching = keyof typeof COACHING
 export const isCoaching = (s: string): s is Coaching => Object.hasOwn(COACHING, s)
 /** The coach need not agree with the review to the last name, and nobody waits long for a word during play. */

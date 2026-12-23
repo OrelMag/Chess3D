@@ -84,6 +84,11 @@
           <button id="latest" aria-label="Latest position">»</button>
         </div>
         <button id="play-on" class="chess" hidden>Play on from here</button>
+        <section id="chess-ideas" class="ideas chess" aria-labelledby="chess-ideas-title" hidden>
+          <h2 id="chess-ideas-title">What this game turned on</h2>
+          <ul id="chess-ideas-list"></ul>
+          <p class="note">Only what the coach was sure of. Your first try counts, also where you took it back.</p>
+        </section>
         <div id="evaluation" class="chess" hidden>
           <div class="bar"><i></i></div>
           <span></span>
@@ -124,7 +129,7 @@
             <tbody></tbody>
           </table>
         </div>
-        <section id="go-ideas" class="go-only" aria-labelledby="go-ideas-title" hidden>
+        <section id="go-ideas" class="ideas go-only" aria-labelledby="go-ideas-title" hidden>
           <h2 id="go-ideas-title">What this game turned on</h2>
           <ul id="go-ideas-list"></ul>
           <p class="note">Only the moves the coach was sure of. Your first try counts, also where you took it back.</p>
@@ -537,8 +542,9 @@
           <label><input type="radio" name="coach" value="off" checked /><span>Off</span></label>
           <label><input type="radio" name="coach" value="big" /><span>Big mistakes</span></label>
           <label><input type="radio" name="coach" value="all" /><span>Every mistake</span></label>
+          <label><input type="radio" name="coach" value="why" /><span>With questions</span></label>
         </fieldset>
-        <p id="coaching-note" class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. In games without a clock.</p>
+        <p id="coaching-note" class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. With questions, it also asks before a move that players at this level often get wrong, and after the game lists what you saw and missed, with lessons that fit; what you find in three games running it no longer asks about. In games without a clock.</p>
         <details id="setup">
           <summary>Start from a position or a game</summary>
           <label class="sr" for="setup-text">Position (FEN) or game (PGN)</label>
