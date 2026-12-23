@@ -624,6 +624,9 @@
           <fieldset id="black-woods" class="chess">
             <legend>Black pieces</legend>
           </fieldset>
+          <fieldset id="figure-sets" class="chess">
+            <legend>Figures in 2D</legend>
+          </fieldset>
           <fieldset id="condition-choice" class="chess">
             <legend>Condition</legend>
             <label><input type="radio" name="condition" value="new" /><span>New</span></label>
@@ -659,6 +662,9 @@
           <fieldset id="boards" class="chess">
             <legend>Board</legend>
           </fieldset>
+          <fieldset id="plain-boards" class="chess">
+            <legend>Board in 2D</legend>
+          </fieldset>
           <fieldset id="border-choice" class="chess">
             <legend>Board border</legend>
             <label><input type="radio" name="border" value="inlaid" /><span>Inlaid</span></label>
@@ -681,6 +687,7 @@
             <legend>Go board</legend>
           </fieldset>
           <label class="check chess"><input id="coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
+          <label class="check go-only"><input id="go-bare" type="checkbox" /><span>In 2D, put the bowls away and count the stones taken by the names</span></label>
           <label class="check go-only"><input id="go-coordinates" type="checkbox" /><span>Letters and numbers around the board</span></label>
         </section>
         <section role="tabpanel" id="set-room" aria-labelledby="tab-room">

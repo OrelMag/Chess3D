@@ -27,6 +27,8 @@ export interface Veneers {
   letters?: string
   /** a thin vinyl board printed in these two colours, which lies flat on the table */
   printed?: boolean
+  /** the colour around the squares of a plain board, which has no grain at all */
+  around?: string
 }
 /** The boards to choose from.  Settings are built from this list. */
 export const BOARDS = {
@@ -40,9 +42,21 @@ export const BOARDS = {
 export type BoardName = keyof typeof BOARDS
 export const isBoard = (s: string): s is BoardName => Object.hasOwn(BOARDS, s)
 
+/** The plain boards for 2D, as on a screen. Settings are built from this list. */
+export const PLAINS = {
+  green: { name: 'Green', dark: [[104, 142, 74], 1], light: [[236, 236, 206], 1], letters: '236,236,206', around: '#33472a', printed: true },
+  brown: { name: 'Brown', dark: [[176, 130, 94], 1], light: [[240, 218, 182], 1], letters: '240,218,182', around: '#4b3425', printed: true },
+  blue: { name: 'Blue', dark: [[108, 142, 170], 1], light: [[226, 233, 238], 1], letters: '226,233,238', around: '#2c3f50', printed: true },
+  grey: { name: 'Grey', dark: [[136, 136, 136], 1], light: [[226, 226, 224], 1], letters: '226,226,224', around: '#3a3a3a', printed: true },
+} satisfies Record<string, Veneers>
+export type PlainName = keyof typeof PLAINS
+export const isPlain = (s: string): s is PlainName => Object.hasOwn(PLAINS, s)
+
 /** Everything about the board that can be chosen. */
 export interface BoardLook {
   veneers: BoardName
+  /** in 2D, a plain board in place of the wooden one */
+  plain?: PlainName
   /** letters and numbers in the frame */
   coordinates: boolean
   /** inlaid has a line of boxwood between two of ebony around the squares */
@@ -52,7 +66,8 @@ export interface BoardLook {
 }
 /** A roll-up board is about 2 mm of vinyl. */
 const ROLL_H = 0.035
-const depthOf = (l: BoardLook) => (BOARDS[l.veneers] as Veneers).printed ? ROLL_H : BOARD_H
+const veneersOf = (l: BoardLook): Veneers => (l.plain ? PLAINS[l.plain] : BOARDS[l.veneers])
+const depthOf = (l: BoardLook) => veneersOf(l).printed ? ROLL_H : BOARD_H
 
 /** The board's slab, with the sides borrowing the picture of the margin beside them. */
 function slab(h: number) {
@@ -71,7 +86,7 @@ function slab(h: number) {
 }
 
 /** The parts of a look that are painted into the board's picture. */
-const painted = (l: BoardLook) => `${l.veneers} ${l.coordinates} ${l.border}`
+const painted = (l: BoardLook) => `${l.plain ?? l.veneers} ${l.coordinates} ${l.border}`
 
 type Picture = CanvasImageSource & { width: number; height: number }
 
@@ -113,7 +128,7 @@ function dye(leaf: Picture, [R, G, B]: number[], contrast: number): HTMLCanvasEl
 
 /** Draws the veneers as a marquetry picture seen from above, White at the bottom. */
 function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLook): HTMLCanvasElement {
-  const veneers: Veneers = BOARDS[look.veneers]
+  const veneers = veneersOf(look)
   if (veneers.printed) return print(size, look, veneers)
   const gold = veneers.letters ?? '205,160,95'
   const dark = dye(walnut, ...veneers.dark)
@@ -214,19 +229,20 @@ function marquetry(walnut: Picture, maple: Picture, size: number, look: BoardLoo
 }
 
 /** A tournament roll-up: squares printed on off-white vinyl, with the coordinates in the green of the dark squares. */
-function print(size: number, look: BoardLook, { dark, light, letters }: Veneers): HTMLCanvasElement {
+function print(size: number, look: BoardLook, { dark, light, letters, around }: Veneers): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = c.height = size
   const g = inPage(c)
   const u = size / BOARD
   const f = FRAME * u
-  g.fillStyle = '#efece3'
+  g.fillStyle = around ?? '#efece3'
   g.fillRect(0, 0, size, size)
   for (let r = 0; r < 8; r++)
     for (let k = 0; k < 8; k++) {
       g.fillStyle = `rgb(${((r + k) % 2 ? dark : light)[0]})`
       g.fillRect(f + k * u, f + r * u, u, u)
     }
+  if (around) return c
   g.strokeStyle = `rgb(${letters})`
   g.lineWidth = 0.03 * u
   const o = f - 0.09 * u
@@ -437,10 +453,10 @@ export class Board {
   }
   /** A matt board is waxed wood with nothing to mirror; the stage then skips drawing the men upside down. */
   private varnish(material: MeshPhysicalMaterial, look: BoardLook) {
-    const printed = !!(BOARDS[look.veneers] as Veneers).printed
+    const { printed, around } = veneersOf(look)
     const glossy = look.lacquer === 'glossy' && !printed
     // vinyl has a soft sheen of its own, and no lacquer
-    material.roughness = glossy ? 0.48 : printed ? 0.52 : 0.66
+    material.roughness = glossy ? 0.48 : around ? 0.95 : printed ? 0.52 : 0.66
     if (printed) this.ink.value.set(0.02, 0.05, 0.02, 0.97)
     else this.ink.value.set(0.2, 0.33, 0.12, 0.8)
     material.clearcoat = glossy ? 0.5 : 0
@@ -461,7 +477,7 @@ export class Board {
   }
   /** What the rim says of this board in 2D: along the bottom and the left of the page, dark on a pale frame, else in gold. */
   lettering(side: 'w' | 'b'): { key: string; of: () => Lettering } {
-    const colour = `rgb(${(BOARDS[this.look.veneers] as Veneers).letters ?? '236,196,132'})`
+    const colour = `rgb(${veneersOf(this.look).letters ?? '236,196,132'})`
     const near = side === 'w' ? 1 : -1
     const out = 4 + FRAME / 2
     const of = (): Lettering => ({
@@ -475,7 +491,7 @@ export class Board {
     return { key: `chess ${colour}`, of }
   }
   get glossy() {
-    return this.look.lacquer === 'glossy' && !(BOARDS[this.look.veneers] as Veneers).printed
+    return this.look.lacquer === 'glossy' && !veneersOf(this.look).printed
   }
   get chosen(): BoardLook {
     return { ...this.look }

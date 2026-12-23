@@ -537,7 +537,7 @@ export class Goban extends Arrangement {
   /** The bowls' and lids' shade on the table. Written every frame: the chessmen share the list and may have cleared it. */
   shade() {
     let n = 0
-    for (const c of ['b', 'w'] as const) {
+    if (!this.bare) for (const c of ['b', 'w'] as const) {
       const { bowl, lid } = this.bowls[c]
       occluders.list.value[n++].set(bowl.position.x, bowl.position.z, -this.bowlR * 0.9, BOWL_H * bowlScale(this.size))
       occluders.list.value[n++].set(lid.position.x, lid.position.z, -this.lidR * 0.85, 23 * MM * lidScale(this.size))
@@ -586,6 +586,10 @@ export class Goban extends Arrangement {
     this.woodName = name
     this.wood = this.saw(name)
     this.paint()
+  }
+  setBare(on: boolean) {
+    this.bare = on
+    for (const c of ['b', 'w'] as const) this.bowls[c].bowl.visible = this.bowls[c].lid.visible = this.loose[c].visible = !on
   }
   /** Turns the bowls from another wood; what lies in them stays. */
   setBowlWood(name: GoBowls) {

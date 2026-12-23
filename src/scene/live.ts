@@ -16,7 +16,7 @@ import { thickness } from './layout'
 import { ROOMS } from './rooms'
 import { Stage } from './stage'
 import { lay, SURFACES, type Surface, type SurfaceName } from './surfaces'
-import { enter, type Stones, type Table } from './table'
+import { enter, type Plan, type Stones, type Table } from './table'
 
 const base = import.meta.env.BASE_URL
 /** pixels of the board's picture to a unit of the board, some 1200 across, and how finely slanting pictures are read */
@@ -96,15 +96,18 @@ export class LiveTable extends GoOnly {
     this.tall = tall
     this.goban.placeBowls(tall)
     // an upright screen has no room beside the board: the bowls there are seen only in part
-    this.stage.frameAlso(tall ? [] : this.goban.bowlCorners())
+    this.stage.frameAlso(tall || this.goban.bare ? [] : this.goban.bowlCorners())
     this.stage.disturb()
     return true
   }
   private tall: boolean | null = null
 
   /** As `Table.setPlan`. */
-  setPlan(on: boolean) {
-    this.stage.setPlan(on)
+  setPlan(plan: Plan | null) {
+    this.stage.setPlan(!!plan)
+    this.goban.setBare(!!plan?.bare)
+    this.tall = null
+    this.setBowls()
     return Promise.resolve()
   }
 

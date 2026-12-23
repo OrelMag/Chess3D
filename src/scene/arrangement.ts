@@ -137,6 +137,8 @@ export abstract class Arrangement {
   protected left = { b: 0, w: 0 }
   /** stones each side has taken, shown in their lid */
   protected taken = { b: 0, w: 0 }
+  /** the bowls and lids are put away: stones only drop onto their points, and are gone when taken */
+  bare = false
   /** the bowls stand before and behind the board on an upright screen, beside it otherwise */
   protected tall = false
 
@@ -273,7 +275,7 @@ export abstract class Arrangement {
 
     // one move: a stone is brought, and those it takes are carried off; more at once is a jump through the game
     const one = animate && come.length === 1 && come[0] === view.last
-    const calm = !this.brisk && !this.still
+    const calm = !this.brisk && !this.still && !this.bare
     for (const p of come) {
       const rnd = this.steady ? randoms(p * 7919 + 11) : Math.random
       const colour = view.board[p] as 1 | 2

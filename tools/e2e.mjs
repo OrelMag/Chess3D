@@ -555,8 +555,16 @@ assert.equal(await stones(), 'E5'); assert.equal(await p.locator('#sketch polygo
 await whole(goWhole); await p.screenshot({ path: '.shots/e-go-2d.png' })
 await p.reload(); await p.waitForFunction(() => window.staunton?.go()); await p.waitForTimeout(500)
 assert.ok((await eye()).polar < 0.01, 'the 2D board is not kept over a reload')
+// without its bowls the board is larger, the stones taken are counted by the names, and a stone still comes down on its point
+const pick = async (tab, input) => { await p.click('#settings-open'); await p.click(`#tab-${tab}`); await p.check(input); await p.evaluate(() => document.querySelector('#settings').close()); await p.waitForTimeout(1300) }
+const roomy = (await eye()).far
+await pick('board', '#go-bare')
+assert.ok((await eye()).far < roomy, 'the board without bowls is no larger'); assert.equal(await p.textContent('#you-lead'), '0 taken')
+assert.equal(await p.evaluate(() => staunton.table.goban.bowls.b.bowl.visible), false)
+await p.mouse.click(...(await spot('E6'))); await p.waitForTimeout(600); assert.equal(await stones(), 'E5 E6'); await p.click('#go-back'); await p.waitForTimeout(400)
 await p.click('#view'); await p.waitForTimeout(1200)
 assert.ok((await eye()).polar > 0.3); assert.equal(await stones(), 'E5')
+assert.equal(await p.evaluate(() => staunton.table.goban.bowls.b.bowl.visible), true)
 step('go: the 2D board slides and zooms, and the 3D one comes back with the game kept')
 // chess has a choice of its own: flat figures, clicked and dragged to their squares, upright from either side
 await p.evaluate(() => staunton.begin({ elo: 600, playerElo: 600, player: 'w', local: true, time: { minutes: 5, increment: 0 } })); await p.waitForTimeout(1200)
@@ -582,6 +590,10 @@ assert.match(chessPicture.suggestedFilename(), /^chess-diagram-0\.png$/); await 
 await click('e2'); await click('e4'); assert.equal(await plies(), 1)
 await p.waitForTimeout(1500)
 await whole(chessWhole)
+// other figures, and a plain board that gives way to the wooden one in 3D
+await pick('pieces', 'input[name=figure-set][value=governor]'); await pick('board', 'input[name=plain-board][value=green]')
+assert.deepEqual(await p.evaluate(() => [staunton.table.board.look.plain, staunton.table.board.glossy, staunton.table.pieces.flat]), ['green', false, true])
+await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-chess-plain.png' })
 // two people share the board, which turns to the one to move: the figures stand upright for Black
 await p.waitForFunction(() => Math.abs(Math.abs(staunton.table.stage.controls.getAzimuthalAngle()) - Math.PI) < 0.01)
 assert.ok(await p.evaluate(() => Math.abs(staunton.table.pieces.up - staunton.table.stage.controls.getAzimuthalAngle()) < 0.01))
@@ -589,7 +601,7 @@ await p.mouse.move(...(await at('e7'))); await p.mouse.down(); await p.mouse.mov
 assert.equal(await p.evaluate(() => staunton.game().history.at(-1).san), 'e5')
 await p.waitForTimeout(2500); await p.screenshot({ path: '.shots/e-chess-2d.png' })
 await p.click('#view'); await p.waitForTimeout(1200)
-assert.deepEqual(await p.evaluate(() => [staunton.table.pieces.flat, staunton.table.clock.group.visible, staunton.game().ply]), [false, true, 2])
+assert.deepEqual(await p.evaluate(() => [staunton.table.pieces.flat, staunton.table.clock.group.visible, staunton.game().ply, staunton.table.board.look.plain ?? 'wood', staunton.table.board.glossy]), [false, true, 2, 'wood', true])
 await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7.5 }); g.play('E5'); staunton.enterGo(g) }); await p.waitForTimeout(1200)
 step('chess: the 2D board with flat figures, slid, zoomed, turned and played on')
 

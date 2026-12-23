@@ -47,6 +47,10 @@ export class HandGoban extends Arrangement {
     this.setSize(this.size)
     return true
   }
+  setBare(on: boolean) {
+    this.bare = on
+    this.dirty = true
+  }
   protected mark() {}
   protected fill() {
     for (const c of ['b', 'w'] as const) {
@@ -325,6 +329,7 @@ export class Hand {
       const corners = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [[a * (x + wide), b * (z + wide)], [a * (x + wide) + dx, b * (z + wide) + dz]]))
       this.face(hull(corners).map(([u, v]) => eye.see(u, -tall, v)), 'rgba(4, 6, 12, 0.125)')
     }
+    if (goban.bare) return
     for (const of of ['b', 'w'] as const)
       for (const kind of ['bowl', 'lid'] as const) {
         const { at, k } = goban.vessel(of, kind)
@@ -569,7 +574,7 @@ export class Hand {
   paint(eye: Eye, palette: Palette, w: number, h: number, light: Vector3, shadows: boolean, marks: (p: number) => void) {
     const { g, goban } = this
     this.ground(eye, palette, w, h, light, shadows)
-    const vessels = (['b', 'w'] as const).flatMap((of) => (['bowl', 'lid'] as const).map((kind) => ({ of, kind, at: goban.vessel(of, kind).at })))
+    const vessels = (goban.bare ? [] : (['b', 'w'] as const)).flatMap((of) => (['bowl', 'lid'] as const).map((kind) => ({ of, kind, at: goban.vessel(of, kind).at })))
     const deep = (v: Vector3) => eye.see(v.x, v.y, v.z).deep
     const middle = eye.see(0, -goban.half.h, 0).deep
     vessels.sort((a, b) => deep(b.at) - deep(a.at))

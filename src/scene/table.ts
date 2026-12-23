@@ -5,10 +5,10 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import type { Chess, Color, Move } from 'chess.js'
 import { BACKDROPS, type BackdropName } from './backdrop'
-import { Board, type BoardLook, type Marks } from './board'
+import { Board, type BoardLook, type Marks, type PlainName } from './board'
 import { SURFACES, lay, type Surface, type SurfaceName } from './surfaces'
 import { Clock, CLOCK_REACH, type ClockState } from './clock'
-import { figures } from './figures'
+import { figures, type FigureSet } from './figures'
 import { Goban, type GoStand } from './goban'
 import { occluders } from './occlusion'
 import type { GoSize } from '../go'
@@ -33,6 +33,13 @@ export interface Stones {
   place(point: number): void
   /** a point was tapped with a finger: says whether that only showed where the stone would go */
   aim(point: number): boolean
+}
+
+/** What the boards in 2D look like: the chess figures and, if chosen, a plain board; whether the go bowls are put away. */
+export interface Plan {
+  figures: FigureSet
+  plain: PlainName | undefined
+  bare: boolean
 }
 
 const base = import.meta.env.BASE_URL
@@ -209,25 +216,30 @@ export class Table {
     this.bowlsTall = tall
     this.goban.placeBowls(tall)
     // an upright screen has no room beside the board: the bowls there are seen only in part
-    this.stage.frameAlso(tall ? [] : this.goban.bowlCorners())
+    this.stage.frameAlso(tall || this.goban.bare ? [] : this.goban.bowlCorners())
     this.stage.disturb()
     return true
   }
   private bowlsTall: boolean | null = null
 
   // ---- 2D --------------------------------------------------------------------
-  private plan = false
+  private plan: Plan | null = null
   /**
    * The board in 2D, whichever stands there: seen from straight above, the chessmen as flat figures; call it after
    * `playGo`. The next view goes there. It is done once the figures are there; should they not come, the men stay.
    */
-  async setPlan(on: boolean) {
-    this.plan = on
-    this.stage.setPlan(on)
-    this.made?.setRimmed(on)
-    if (this.playingGo) return
-    const flat = on ? await figures() : null
-    if (this.plan !== on || this.playingGo || this.pieces.flat === on) return
+  async setPlan(plan: Plan | null) {
+    this.plan = plan
+    this.stage.setPlan(!!plan)
+    this.made?.setRimmed(!!plan)
+    if (this.playingGo) {
+      this.goban.setBare(!!plan?.bare)
+      this.bowlsTall = null
+      this.setBowls()
+      return
+    }
+    const flat = plan ? await figures(plan.figures) : null
+    if (this.plan !== plan || this.playingGo || (!flat && !this.pieces.flat)) return
     this.pieces.setFlat(flat)
     this.layBoard()
     this.stage.disturb()
@@ -236,7 +248,14 @@ export class Table {
   private look: BoardLook
   private rim = new Rim()
   private layBoard() {
-    return this.board.setLook(this.pieces.flat ? { ...this.look, coordinates: false } : this.look)
+    const level = thickness.value
+    const changed = this.board.setLook(this.pieces.flat ? { ...this.look, plain: this.plan?.plain, coordinates: false } : this.look)
+    if (thickness.value !== level) {
+      // the table moved under the captured men and the clock
+      this.pieces.retray(performance.now(), false)
+      this.clock.group.position.y = -thickness.value
+    }
+    return changed
   }
   /** Keeps the letters of the 2D board upright for the side at the bottom of the page. */
   private letter() {
@@ -326,15 +345,9 @@ export class Table {
     this.stage.disturb(false)
   }
   setBoard(look: BoardLook) {
-    const level = thickness.value
     const lettered = this.look.coordinates !== look.coordinates
     this.look = { ...look }
     if (!this.layBoard() && !lettered) return
-    if (thickness.value !== level) {
-      // the table moved under the captured men and the clock
-      this.pieces.retray(performance.now(), false)
-      this.clock.group.position.y = -thickness.value
-    }
     this.stage.disturb(false)
   }
   /** Takes a moment when the set has to be downloaded first; the last choice wins. */

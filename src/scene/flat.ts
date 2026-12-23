@@ -16,7 +16,7 @@ import { GoOnly } from './goonly'
 import { STONE } from './pile'
 import { DENSITY, type Pictures } from './portrait'
 import { ROOMS } from './rooms'
-import type { Stones, Table } from './table'
+import type { Plan, Stones, Table } from './table'
 import { View } from './view'
 
 /** how long the photographs take to come back over the drawing, in milliseconds */
@@ -163,8 +163,11 @@ export class FlatTable extends GoOnly {
     this.goban.touch()
   }
   /** As `Table.setPlan`: the board in 2D is the drawn one, seen from straight above. */
-  setPlan(on: boolean) {
-    this.stage.setPlan(on)
+  setPlan(plan: Plan | null) {
+    this.stage.setPlan(!!plan)
+    this.goban.setBare(!!plan?.bare)
+    this.tall = null
+    this.setBowls()
     this.goban.touch()
     return Promise.resolve()
   }
@@ -441,7 +444,7 @@ export class FlatTable extends GoOnly {
     if (!this.stones || this.tall === tall) return false
     this.tall = tall
     this.goban.placeBowls(tall)
-    this.stage.frameAlso(tall ? [] : this.goban.bowlCorners())
+    this.stage.frameAlso(tall || this.goban.bare ? [] : this.goban.bowlCorners())
     this.goban.touch()
     return true
   }

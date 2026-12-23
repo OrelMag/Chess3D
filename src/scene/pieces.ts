@@ -154,6 +154,8 @@ export class Pieces {
         this.group.add(mesh)
       }
     }
+    // another set of figures
+    if (figures) for (const [name, map] of figures) (this.figures.get(name)!.material as MeshBasicMaterial).map = map
     this.flat = !!figures
     for (const mesh of this.meshes.values()) mesh.visible = !this.flat
     for (const mesh of this.figures.values()) mesh.visible = this.flat

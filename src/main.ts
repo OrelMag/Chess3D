@@ -5,11 +5,11 @@ import { browserStockfish, isMate, mateIn } from './engine/stockfish'
 import { Chess, type Move, type Square } from 'chess.js'
 import { Game, ONLINE_GRACE, other, type Color, type Result, type SavedGame, type Settings, type TimeControl } from './game'
 import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
-import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
+import { BOARDS, isBoard, isPlain, PLAINS, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type Surface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
 import { drawChess, drawGo } from './diagram'
-import { figures } from './scene/figures'
+import { figures, FIGURES, isFigureSet } from './scene/figures'
 import { SketchLayer, toggled, type Shape } from './sketch'
 import { FlatTable } from './scene/flat'
 import { LiveTable } from './scene/live'
@@ -153,6 +153,10 @@ interface Preferences {
   goCoordinates: boolean
   /** each game's board as it stands on the table, or in 2D, seen from straight above */
   chessView: '3d' | '2d'
+  /** the chessmen in 2D, their board (`wood` for the one of 3D, or a plain one), and the go bowls put away there */
+  figures: string
+  plain: string
+  goBare: boolean
   /** in 2D the first tap on a crowded go board only shows where the stone would go */
   goAim: boolean
   goView: '3d' | '2d'
@@ -191,7 +195,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -1042,7 +1046,7 @@ async function takePictures(g: Go) {
     table.setClock(null, 'w')
     table.playGo(g.size, stones)
     // chess may have been in 2D
-    void table.setPlan(false)
+    void table.setPlan(null)
     dressGo()
     // at once if they are there already
     await Promise.all([table.setBackdrop(backdrop()), table.setSurface(surface())])
@@ -1134,6 +1138,7 @@ function leaveGo() {
   table.playGo(null)
   showPlan()
 }
+let goTaken = { b: 0, w: 0 }
 /** what stands on the go board now, for a diagram */
 let goOnShow: { board: ArrayLike<number>; last: number; numbers: ArrayLike<number> | null } | null = null
 const points = (n: number) => `${n} point${n === 1 ? '' : 's'}`
@@ -1191,6 +1196,8 @@ function showGo(animate: boolean) {
   )
   const numbers = prefs.goNumbers ? (better ? moveNumbers(better, better.moves.length, better.board) : moveNumbers(g, past ? goViewed! : g.moves.length, onBoard)) : null
   table.goban.showNumbers(numbers, nearStone() === 'w')
+  goTaken = past?.taken ?? g.taken
+  showLead()
   goOnShow = { board: onBoard, last: past?.last ?? g.last, numbers }
   tendSketch()
   $('app').classList.toggle('past', looking)
@@ -2934,11 +2941,17 @@ function refused(from: string, to: string | null) {
 const WORTH: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
 /** In 2D the side ahead in men has its lead beside its name, as the captured ones lie there to be counted. */
 function showLead() {
+  if (go) {
+    // with the bowls put away, the stones taken are counted by the names
+    const near = nearStone()
+    for (const [id, c] of [['you-lead', near], ['rival-lead', otherStone(near)]] as const) $(id).textContent = planned() && prefs.goBare ? `${goTaken[c]} taken` : ''
+    return
+  }
   const men = position().chess.board().flat().reduce((sum, m) => sum + (m ? WORTH[m.type] * (m.color === 'w' ? 1 : -1) : 0), 0)
   const me = game.settings.player
   for (const [id, c] of [['you-lead', me], ['rival-lead', other(me)]] as const) {
     const lead = c === 'w' ? men : -men
-    $(id).textContent = !go && planned() && lead > 0 ? `+${lead}` : ''
+    $(id).textContent = planned() && lead > 0 ? `+${lead}` : ''
   }
 }
 function refreshMarks() {
@@ -3887,8 +3900,9 @@ function showPlan(): Promise<void> {
   for (const name of ['chess', 'go'] as const) document.querySelector<HTMLInputElement>(`input[name="${name}-view"][value="${prefs[`${name}View`]}"]`)!.checked = true
   showLead()
   // without the figures the men stay as they are, seen from above
-  return table.setPlan(plan).catch((e) => console.warn(`The figures of the 2D board could not be loaded: ${e instanceof Error ? e.message : e}`))
+  return table.setPlan(plan ? { figures: figureSet(), plain: isPlain(prefs.plain) ? prefs.plain : undefined, bare: prefs.goBare } : null).catch((e) => console.warn(`The figures of the 2D board could not be loaded: ${e instanceof Error ? e.message : e}`))
 }
+const figureSet = () => (isFigureSet(prefs.figures) ? prefs.figures : 'staunty')
 function chooseView(of: 'chess' | 'go', view: string) {
   prefs[`${of}View`] = view === '2d' ? '2d' : '3d'
   savePrefs()
@@ -3974,6 +3988,11 @@ document.addEventListener('pointercancel', (e) => {
 })
 $('scene').addEventListener('contextmenu', (e) => e.preventDefault())
 
+/** a diagram wears the plain board chosen for 2D, or the brown of printed ones */
+const diagramColours = () => {
+  const { dark, light } = PLAINS[isPlain(prefs.plain) ? prefs.plain : 'brown']
+  return { dark: `rgb(${dark[0]})`, light: `rgb(${light[0]})` }
+}
 /** The position on show as a clean picture, in 2D or 3D. */
 async function saveDiagram() {
   const place = (s: string) => (Number(s[1]) - 1) * 8 + s.charCodeAt(0) - 97
@@ -3985,8 +4004,8 @@ async function saveDiagram() {
   } else {
     const { chess, last } = position()
     const men = new Map(chess.board().flat().flatMap((m) => (m ? [[place(m.square), m.color + m.type] as const] : [])))
-    const drawn = new Map([...(await figures())].map(([name, t]) => [name, t.image as HTMLCanvasElement] as const))
-    picture = drawChess({ men, figures: drawn, last: prefs.lastMove && last ? [place(last.from), place(last.to)] : [], turned: side === 'b', shapes, lettered: prefs.coordinates, colours: { dark: '#b58863', light: '#f0d9b5' } })
+    const drawn = new Map([...(await figures(figureSet()))].map(([name, t]) => [name, t.image as HTMLCanvasElement] as const))
+    picture = drawChess({ men, figures: drawn, last: prefs.lastMove && last ? [place(last.from), place(last.to)] : [], turned: side === 'b', shapes, lettered: prefs.coordinates, colours: diagramColours() })
   }
   const file = await new Promise<Blob | null>((done) => picture.toBlob(done, 'image/png'))
   if (!file) throw new Error('The picture could not be made')
@@ -4186,6 +4205,26 @@ offer('go-stands', 'go-stand', Object.entries(GO_STANDS).map(([value, w]) => [va
     lookFrom(above)
   }
 })
+offer('figure-sets', 'figure-set', Object.entries(FIGURES).map(([value, f]) => [value, f.name]), prefs.figures, (value) => {
+  prefs.figures = value
+  savePrefs()
+  if (!go) void showPlan()
+})
+offer('plain-boards', 'plain-board', [['wood', 'As in 3D'], ...Object.entries(PLAINS).map(([value, b]): [string, string, string] => [value, b.name, `conic-gradient(rgb(${b.dark[0]}) 25%, rgb(${b.light[0]}) 0 50%, rgb(${b.dark[0]}) 0 75%, rgb(${b.light[0]}) 0)`])], prefs.plain, (value) => {
+  prefs.plain = value
+  savePrefs()
+  if (!go) void showPlan()
+})
+const goBare = $<HTMLInputElement>('go-bare')
+goBare.checked = prefs.goBare
+goBare.onchange = () => {
+  prefs.goBare = goBare.checked
+  savePrefs()
+  if (!go) return
+  void showPlan()
+  showGo(false)
+  lookFrom(false)
+}
 offer('go-bowls', 'go-bowl', Object.entries(GO_BOWLS).map(([value, w]) => [value, w.name]), prefs.goBowls, (value) => {
   prefs.goBowls = value
   savePrefs()
