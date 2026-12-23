@@ -262,11 +262,24 @@ export async function reviewGo(
 ): Promise<GoReview> {
   const go = new Go(settings)
   const readings: Reading[] = []
+  // after the better move, where a move seems to be a fault: the two are weighed against each other, as the coach does
+  const rivals: (Reading | undefined)[] = []
+  let before = go
+  const rivalOf = async (i: number) => {
+    const top = readings[i].moves[0]?.move ?? 'pass'
+    const c = cost(readings[i], readings[i + 1])
+    if ((top === 'pass' ? 'pass' : before.name(top)) === moves[i] || !isGoFault(judgeGo(c.lost, c.chancesLost))) return
+    // a second pass would end the game: there is nothing to read after it
+    if (top === 'pass' && moves[i - 1] === 'pass') return
+    return before.play(top) ? think(before) : undefined
+  }
   for (let i = 0; ; i++) {
     signal?.throwIfAborted()
     readings.push(await think(go))
+    if (i) rivals.push(await rivalOf(i - 1))
     progress((i + 1) / (moves.length + 1))
     if (i === moves.length) break
+    before = copyGame(go)
     step(go, moves[i], i)
   }
   // the facts of each move are read from a second replay, now that every reading is known
@@ -276,7 +289,7 @@ export async function reviewGo(
   for (let i = 0; i <= moves.length; i++) {
     white.push(g.turn === 'w' ? readings[i].win : 1 - readings[i].win)
     if (i === moves.length) break
-    out.push(judgeMove(g, moves[i], i, readings[i], readings[i + 1]))
+    out.push(judgeMove(g, moves[i], i, readings[i], readings[i + 1], undefined, rivals[i]))
   }
   return { white, moves: out }
 }

@@ -88,11 +88,12 @@ describe('a review of a whole game', () => {
     const moves = ['E5', 'C3', 'G7', 'pass', 'pass']
     const go = new Go(settings)
     // Black's E5 is the first choice; White's C3 gives away 8 points; the rest keep the balance
-    const script = [reading(0.5, 0, go.parse('E5')!), reading(0.45, -1, go.parse('G3')!), reading(0.9, 9, go.parse('G7')!), reading(0.1, -9), reading(0.9, 9), reading(0.1, -9)]
+    const script = [reading(0.5, 0, go.parse('E5')!), reading(0.45, -1, go.parse('G3')!), reading(0.9, 9, go.parse('G7')!), reading(0.55, 1), reading(0.1, -9), reading(0.9, 9), reading(0.1, -9)]
     const seen: number[] = []
     let i = 0
     const r = await reviewGo(settings, moves, async (g) => (seen.push(g.moves.length), script[i++]), () => {})
-    expect(seen).toEqual([0, 1, 2, 3, 4, 5])
+    // White's second move seems a mistake, so the better one is looked at as well
+    expect(seen).toEqual([0, 1, 2, 2, 3, 4, 5])
     expect(r.white).toHaveLength(6)
     expect(r.white[0]).toBeCloseTo(0.5)
     // after Black's E5, White is to move and has 45%
@@ -103,6 +104,14 @@ describe('a review of a whole game', () => {
     expect(goCounts(r, 'w').blunder).toBe(1)
     expect(pointsLost(r, 'w')).toBeCloseTo(4)
     expect(goMoments(r)).toEqual([1])
+  })
+
+  it('weighs a seeming fault against the better move, as the coach does', async () => {
+    const g3 = new Go(settings).parse('G3')!
+    const script = [reading(0.5, 0, g3), reading(0.6, 3), reading(0.6, 3)]
+    let i = 0
+    const r = await reviewGo(settings, ['E5'], async () => script[i++])
+    expect(r.moves[0]).toMatchObject({ label: 'good', better: 'G3' })
   })
 
   it('calls strong players’ first choice best, whatever the next look makes of it', async () => {

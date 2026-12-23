@@ -1178,9 +1178,10 @@ if (await p.waitForSelector('#coach-hint:not([hidden])', { timeout: 30000 }).cat
   step('go: the coach asks before a move that is easily missed')
 }
 await stone('B2'); await p.waitForSelector('#coach:not([hidden])', { timeout: 90000 })
-const said = await p.textContent('#coach-said'); assert.match(said, /B2\. .*with the best move\./); assert.doesNotMatch(said, /G5/)
+const said = await p.textContent('#coach-said'); assert.match(said, /B2\. /)
 // a device too slow to play both choices on has the plain coach instead
 if (await p.isVisible('#coach-line')) {
+assert.match(said, /with the best move\./); assert.doesNotMatch(said, /G5/)
 await p.click('#coach-line'); assert.ok(await p.locator('#go-letters i').count() > 3); await p.screenshot({ path: '.shots/e-why.png' })
 await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-why-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
 await p.click('#coach-back'); await p.waitForFunction(() => staunton.go().moves.length === 13 && !document.querySelector('#go-letters i'))
@@ -1191,6 +1192,27 @@ assert.match(await p.textContent('#coach-said'), /G5\. .*Had you played elsewher
 await p.click('#coach-line'); await p.waitForTimeout(800); await p.screenshot({ path: '.shots/e-why-elsewhere.png' })
 await p.click('#coach-on'); await p.waitForFunction(() => staunton.go().moves.length === 15, null, { timeout: 60000 })
 step('go: the coach gives reasons, for a costly move and for a good one')
+// the game over, the first try is told of though it was taken back, also after a reload, with a lesson that fits
+await p.click('#go-resign'); await p.waitForSelector('#go-ideas:not([hidden])')
+// where the question came too late, it is told by what the move gave away
+assert.match(await p.textContent('#go-ideas'), /(Answering, or playing elsewhere: missed 1\.Before move 14Lesson: Sente|Areas still open: missed 1\.Before move 14Lesson: A base at the side)/)
+await p.waitForTimeout(600); await p.screenshot({ path: '.shots/e-ideas.png' })
+await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-ideas-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
+await p.reload(); await p.waitForFunction(() => window.staunton?.go()?.result); await p.waitForSelector('#go-ideas:not([hidden])')
+await p.click('#go-ideas >> text=Before move 14'); await p.waitForTimeout(300); assert.match(await p.textContent('#go-moves [aria-current]').catch(() => ''), /C2|13/)
+const fits = p.locator('#go-ideas button', { hasText: 'Lesson: ' }).first(), lesson = (await fits.textContent()).slice(8)
+await fits.click(); await p.waitForSelector('#course:not([hidden])'); assert.equal(await p.textContent('#course-title'), lesson)
+step('go: after the game, the ideas missed and the lesson that fits')
+// what was found in three games running is no longer asked, but still noted
+await p.evaluate(() => localStorage.setItem('staunton.goIdeas', JSON.stringify({ answer: 3 }))); await big()
+// worked out all the same, once the network is there again; not where it now runs too slowly for reasons
+if (await p.waitForFunction(() => staunton.asked()?.g === staunton.go(), null, { timeout: 45000 }).catch(() => null)) {
+await p.waitForTimeout(500); assert.equal(await p.isVisible('#coach'), false, 'the coach asks what the player knows')
+await stone('G5'); await p.waitForFunction(() => staunton.go().moves.length === 15, null, { timeout: 60000 })
+assert.deepEqual(await p.evaluate(() => staunton.go().learnt.seen.map((s) => [s.idea, s.how, s.hard])), [['answer', 'alone', true]])
+await p.click('#go-resign'); assert.match(await p.textContent('#go-ideas'), /found 1\..*no longer asks/)
+step('go: help fades where it is no longer needed')
+} else step('go: too slow here to see help fade')
 } else step('go: too slow here for reasons, so the coach only stops at costly moves')
 }
 

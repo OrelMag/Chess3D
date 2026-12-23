@@ -6,6 +6,7 @@
  */
 import { Go, otherStone, type GoSettings, type Stone } from './go'
 import type { Reading } from './engine/kata'
+import type { Idea } from './goideas'
 import { explain, explainLast, judgeGo, NAME, type GoLabel } from './goreview'
 
 /** How far a line is played on. Twenty moves was what the reasons were checked with; under a dozen settles little. */
@@ -50,6 +51,7 @@ export interface GoWhy {
 export interface GoQuestion {
   colour: Stone
   best: string
+  idea: Idea
   /** the empty points it is about, to be marked with the hint */
   points: number[]
   text: string
@@ -108,19 +110,19 @@ const apart = (go: Go, p: number, q: number) => {
   return Math.max(Math.abs(ax - bx), Math.abs(ay - by))
 }
 /** The question for a position, from what the better move wins over the one the level would play; null where there is nothing sure to ask. */
-function question(go: Go, best: number, usual: number, found: ReturnType<typeof between>): string | null {
+function question(go: Go, best: number, usual: number, found: ReturnType<typeof between>): { idea: Idea; text: string } | null {
   const them = NAME[otherStone(go.turn)]
-  if (found?.kind === 'own stones') return 'Some of your stones are in danger. Which, and how do you help them?'
-  if (found?.kind === 'their stones') return `Some of ${them}’s stones are weak. Which, and where do you play against them?`
-  if (go.last >= 0 && apart(go, usual, go.last) <= 2 && apart(go, best, go.last) > 3) return `Must you answer ${them}’s last move, or is there something bigger?`
-  if (found) return 'A part of the board is still open to both. Where, and who gets there first?'
+  if (found?.kind === 'own stones') return { idea: 'own stones', text: 'Some of your stones are in danger. Which, and how do you help them?' }
+  if (found?.kind === 'their stones') return { idea: 'their stones', text: `Some of ${them}’s stones are weak. Which, and where do you play against them?` }
+  if (go.last >= 0 && apart(go, usual, go.last) <= 2 && apart(go, best, go.last) > 3) return { idea: 'answer', text: `Must you answer ${them}’s last move, or is there something bigger?` }
+  if (found) return { idea: 'area', text: 'A part of the board is still open to both. Where, and who gets there first?' }
   if (go.moves.length >= OPENING) return null
   // the opening, where nothing changes hands yet: what sets the two moves apart on the board
   const height = (p: number) => Math.min(...go.xy(p).flatMap((v) => [v, go.size - 1 - v])) + 1
-  if (height(usual) <= 2 && height(best) >= 3) return 'Low stones gain little this early. Where does one stand higher?'
+  if (height(usual) <= 2 && height(best) >= 3) return { idea: 'height', text: 'Low stones gain little this early. Where does one stand higher?' }
   const room = (p: number) => Math.min(...[...go.board.keys()].filter((q) => go.board[q]).map((q) => apart(go, p, q)))
-  if (room(best) > room(usual)) return 'Where is there more room, further from the stones?'
-  if (room(best) < room(usual)) return 'This is no time to play far away. Where do the stones meet?'
+  if (room(best) > room(usual)) return { idea: 'room', text: 'Where is there more room, further from the stones?' }
+  if (room(best) < room(usual)) return { idea: 'contact', text: 'This is no time to play far away. Where do the stones meet?' }
   return null
 }
 
@@ -235,10 +237,10 @@ export class WhyReader {
     const chances = (l: Line) => (go.turn === 'b' ? l.first.win : 1 - l.first.win)
     if (judgeGo(s * (good.first.lead - other.first.lead), chances(good) - chances(other)) === 'good' || s * (good.last.lead - other.last.lead) < 1) return null
     const found = between(go, go.turn, good, other)
-    const text = question(go, point, usual, found)
-    if (!text) return null
+    const asked = question(go, point, usual, found)
+    if (!asked) return null
     const hint = found ? `Look around ${middle(go, found.points)}.` : `Strong players would play somewhere on the ${best[0]} line.`
-    return { colour: go.turn, best, points: found?.points.filter((p) => !go.board[p]) ?? [], text, hint }
+    return { colour: go.turn, best, points: found?.points.filter((p) => !go.board[p]) ?? [], ...asked, hint }
   }
 
   /** What there is to say of the last of `moves`: its cost, and the reason where one holds. Null where nothing is sure. */

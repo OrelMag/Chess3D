@@ -11,6 +11,7 @@
  * also leave uncounted, are counted here as territory.
  */
 import { GoClock, type GoClockState, type GoTime } from './goclock'
+import type { Learnt } from './goideas'
 export type Stone = 'b' | 'w'
 export type Scoring = 'area' | 'territory'
 export type GoSize = 9 | 13 | 19
@@ -97,6 +98,8 @@ export interface SavedGo {
   clock?: GoClockState | null
   /** the result a file gives for its game, which was counted elsewhere */
   recorded?: GoResult | null
+  /** what the coach saw the player find and miss, in a guided game */
+  learnt?: Learnt
 }
 
 export const otherStone = (s: Stone): Stone => (s === 'b' ? 'w' : 'b')
@@ -163,6 +166,8 @@ interface Ply {
 export class Go {
   readonly size: GoSize
   readonly moves: string[] = []
+  /** kept with the game, and of no weight in it (`goideas.ts`) */
+  learnt?: Learnt
   /** points whose stones are marked dead, while counting and once counted */
   readonly dead = new Set<number>()
   counting = false
@@ -527,7 +532,7 @@ export class Go {
 
   // ---- keeping -----------------------------------------------------------
   save(): SavedGo {
-    return { settings: this.settings, moves: [...this.moves], dead: [...this.dead].map((p) => this.name(p)), counting: this.counting, result: this.result, ...(this.clock ? { clock: this.clock.save() } : {}) }
+    return { settings: this.settings, moves: [...this.moves], dead: [...this.dead].map((p) => this.name(p)), counting: this.counting, result: this.result, ...(this.clock ? { clock: this.clock.save() } : {}), ...(this.learnt ? { learnt: this.learnt } : {}) }
   }
   static restore(s: SavedGo): Go {
     if (!SIZES.includes(s.settings.size)) throw new Error(`No go board is ${s.settings.size} lines wide`)
@@ -536,6 +541,7 @@ export class Go {
     const go = new Go(old?.colour ? { ...s.settings, computer: { [old.colour]: old.rank } } : s.settings)
     for (const m of s.moves) if (!go.play(m)) throw new Error(`The move ${m} is not legal here`)
     if (s.clock) go.clock?.set(s.clock)
+    if (Array.isArray(s.learnt?.seen)) go.learnt = s.learnt
     if (s.counting || s.result?.reason === 'points') {
       go.counting = true
       for (const d of s.dead) {
