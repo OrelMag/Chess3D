@@ -65,6 +65,11 @@ import { Link } from './net/link'
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => $<HTMLButtonElement>(id)
 const dialog = (id: string) => $<HTMLDialogElement>(id)
+/** Chooses one of a set of buttons; what is no longer offered, or never was, leaves the choice that stands. */
+const mark = (name: string, value: string) => {
+  const i = [...document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)].find((i) => i.value === value)
+  if (i) i.checked = true
+}
 const chosen = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value
 
 // ---- what the browser remembers ------------------------------------------------
@@ -210,7 +215,12 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, effort: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0, ...read<Preferences>('staunton.prefs') }
+const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, effort: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0 }
+// what was kept is taken only where it is of the right kind: a damaged preference once kept the page from opening
+for (const [k, v] of Object.entries(read<object>('staunton.prefs') ?? {})) {
+  const usual = (prefs as unknown as Record<string, unknown>)[k]
+  if (usual === undefined || (typeof v === typeof usual && v !== null && Array.isArray(v) === Array.isArray(usual))) Object.assign(prefs, { [k]: v })
+}
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -4342,13 +4352,13 @@ function openNewGame(of?: { game?: 'chess' | 'go'; mode: string; who: string }) 
   openingChoice.value = openingBy(prefs.opening).id
   endgameChoice.value = endgameBy(prefs.endgame).id
   for (const [name, value] of [['mode', of?.mode ?? prefs.mode], ['coach', prefs.coach], ['pawns', prefs.pawns], ['book', prefs.lessonBook], ['side', prefs.side], ['time', prefs.time], ['game', of?.game ?? prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
-    document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
+    mark(name, value)
   $<HTMLSelectElement>('odds').value = 'none'
   goText.value = ''
   $<HTMLDetailsElement>('go-file').open = false
   $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
   for (const [name, value] of [['go-who', of?.who ?? prefs.goWho], ['go-coach', prefs.goCoach], ['go-capture', prefs.goCapture], ['go-capture-who', prefs.goCaptureWho], ['go-capture-colour', prefs.goCaptureColour], ['go-book', prefs.goBook], ['go-colour', prefs.goColour], ['go-think', prefs.goThink], ['go-level', goLevel()], ['go-corner-side', prefs.goCornerSide]])
-    document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
+    mark(name, value)
   $<HTMLInputElement>('go-turning').checked = prefs.turning
   $<HTMLSelectElement>('go-corner').value = CORNERS.some((c) => c.id === prefs.goCorner) ? prefs.goCorner : 'any'
   // it goes on with the next, whatever was chosen last
@@ -4735,7 +4745,7 @@ function showPlan(): Promise<void> {
   const b = button('view')
   b.textContent = plan ? '3D' : '2D'
   b.title = plan ? 'The board as it stands on the table' : 'The board from straight above: drag to slide it, scroll or pinch to zoom'
-  for (const name of ['chess', 'go'] as const) document.querySelector<HTMLInputElement>(`input[name="${name}-view"][value="${prefs[`${name}View`]}"]`)!.checked = true
+  for (const name of ['chess', 'go'] as const) document.querySelector<HTMLInputElement>(`input[name="${name}-view"][value="${prefs[`${name}View`] === '2d' ? '2d' : '3d'}"]`)!.checked = true
   showLead()
   // without the figures the men stay as they are, seen from above
   return table.setPlan(plan ? { figures: figureSet(), plain: isPlain(prefs.plain) ? prefs.plain : undefined, bare: prefs.goBare } : null).catch((e) => console.warn(`The figures of the 2D board could not be loaded: ${e instanceof Error ? e.message : e}`))

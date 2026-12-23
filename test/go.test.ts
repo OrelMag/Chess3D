@@ -281,3 +281,22 @@ describe('superko, asked quickly', () => {
     expect(refused).toBeGreaterThan(20)
   })
 })
+
+describe('what the stress test found', () => {
+  it('can be loaded again after a resignation past two passes is taken back and play goes on', () => {
+    const go = Go.restore(readSgf('(;GM[1]SZ[9]RU[Chinese]RE[W+R];B[ee];W[cc];B[];W[])'))
+    expect(go.result?.reason).toBe('resignation')
+    go.undo()
+    expect(go.play('D4')).toBe(true)
+    expect(Go.restore(JSON.parse(JSON.stringify(go.save()))).moves).toEqual(go.moves)
+  })
+  it('refuses a damaged rectangle of stones at once, and a file nested too deep for the stack is read', () => {
+    expect(() => readSgf('(;SZ[9]AB[aa:\u4e00\u4e00])')).toThrow('is not on the board')
+    expect(() => readSgf('(;SZ[9]AB[])')).toThrow('is not on the board')
+    expect(readSgf('(;SZ[9]' + '(;B[aa]'.repeat(1) + '('.repeat(100_000)).moves).toEqual(['A9'])
+  })
+  it('takes no komi without end', () => {
+    expect(readSgf('(;SZ[9]KM[1e999];B[aa])').settings.komi).toBe(7.5)
+    expect(readSgf('(;SZ[9]KM[];B[aa])').settings.komi).toBe(7.5)
+  })
+})

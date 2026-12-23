@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Game, type Settings } from '../src/game'
 import { Go, type GoSettings } from '../src/go'
 import { chessEntry, goEntry, type ChessEntry, type GoEntry } from '../src/library'
-import { estimate, GO_RANKS, progressOf, rankNumber, ratedGames, ratedGo, shortRank, type Played } from '../src/progress'
+import { estimates, estimate, GO_RANKS, progressOf, rankNumber, ratedGames, ratedGo, shortRank, type Played } from '../src/progress'
 
 const at = (against: number, score: number): Played => ({ when: 0, against, score, accuracy: null })
 let day = 0
@@ -65,5 +65,16 @@ describe('progress at go', () => {
     expect(big.rating).toBeGreaterThan(-3)
     expect(small.spread).toBeGreaterThan(big.spread)
     expect(progressOf(many(2), 'chess')).toBeNull()
+  })
+})
+
+describe('a very large library', () => {
+  it('has its rating after every game without holding up the page', () => {
+    const games = Array.from({ length: 3000 }, (_, i) => ({ when: i, against: 800 + ((i * 37) % 900), score: [1, 0, 0.5, 1][(i * 7) % 4], accuracy: null }))
+    const t = performance.now()
+    const all = estimates(games)
+    // it took half a minute when each began again
+    expect(performance.now() - t).toBeLessThan(3000)
+    expect(all.length).toBe(games.length)
   })
 })

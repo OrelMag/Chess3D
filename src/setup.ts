@@ -67,11 +67,18 @@ function recorded(score: string, termination = ''): Result | null {
   return { winner, reason: /\btime\b/i.test(termination) ? 'time' : /resign/i.test(termination) ? 'resignation' : /agree/i.test(termination) ? 'agreement' : 'unrecorded' }
 }
 
+// a quotation mark inside a tag is written \" and a backslash \\, which chess.js neither reads nor writes: they stand as these meanwhile
+const QUOTE = '\ue000'
+const BACKSLASH = '\ue001'
+const TAG = /^[ \t]*\[\w+\s+"(?:[^"\\\n]|\\.)*"\s*\]/gm
+const hidden = (text: string) => text.replace(TAG, (tag) => tag.replace(/\\(["\\])/g, (_, c) => (c === '"' ? QUOTE : BACKSLASH)))
+const shown = (value: string) => value.replaceAll(QUOTE, '"').replaceAll(BACKSLASH, '\\')
+
 function readGame(text: string): Setup {
   const games = text.split(/\n\s*\n(?=\[Event\s)/)
   const read = new Chess()
   try {
-    read.loadPgn(games[0])
+    read.loadPgn(hidden(games[0]))
   } catch (e) {
     const wrong = /Invalid move in PGN: (\S+)/.exec((e as Error).message)?.[1]
     throw new Error(wrong && /\d\s*\./.test(games[0]) ? `“${wrong}” is not a legal move here.` : 'This is neither a position (FEN) nor a game (PGN).')
@@ -91,7 +98,7 @@ function readGame(text: string): Setup {
   if (!moves.length && start === DEFAULT_POSITION) throw new Error('There are no moves in this game.')
   const result = endingOf(chess) ?? recorded(score, tags.Termination)
   if (result && !moves.length) throw new Error('This game is over, and has no moves to look at.')
-  const record = Object.fromEntries(Object.entries(tags).filter(([, v]) => v && !/^[?.]+$/.test(v)))
+  const record = Object.fromEntries(Object.entries(tags).filter(([, v]) => v && !/^[?.]+$/.test(v)).map(([k, v]) => [k, shown(v)]))
   return { start: start === DEFAULT_POSITION ? undefined : start, moves, result, record, turn: chess.turn(), games: games.length }
 }
 

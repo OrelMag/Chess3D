@@ -85,28 +85,38 @@ export interface Scale {
 export const RATINGS: Scale = { low: 200, high: 3000, step: 10, doubt: 350 }
 export const GO_RANKS: Scale = { low: rankNumber('30k'), high: rankNumber('9d'), step: 0.1, doubt: 5 }
 
-/** The rating that explains the results best, and how far off it may well be (one standard deviation). */
-export function estimate(games: readonly Played[], { low, high, step, doubt }: Scale = RATINGS): { rating: number; spread: number } | null {
-  if (!games.length) return null
-  const about = games.reduce((s, g) => s + g.against, 0) / games.length
-  const logs: number[] = []
-  for (let r = low; r <= high + step / 2; r += step) {
-    let log = -((r - about) ** 2) / (2 * doubt ** 2)
-    games.forEach((g, i) => {
-      const wins = 1 / (1 + 10 ** (((g.against - r) * (g.tells ?? 1)) / 400))
-      log += 0.5 ** ((games.length - 1 - i) / HALF) * (g.score * Math.log(wins) + (1 - g.score) * Math.log(1 - wins))
-    })
-    logs.push(log)
-  }
-  const top = Math.max(...logs)
-  const share = logs.map((l) => Math.exp(l - top))
-  const total = share.reduce((s, x) => s + x, 0)
-  const mean = (f: (r: number) => number) => share.reduce((s, x, i) => s + x * f(low + i * step), 0) / total
-  const rating = mean((r) => r)
+type Estimate = { rating: number; spread: number }
+/**
+ * The rating that explains the results best after each game, and how far off it may well be (one standard deviation).
+ * Every game counts a fixed part less with each one after it, so what the games so far say is carried on from one to the
+ * next: beginning again for each froze the page for seconds in a library of some hundreds.
+ */
+export function estimates(games: readonly Played[], { low, high, step, doubt }: Scale = RATINGS): Estimate[] {
+  const scale: number[] = []
+  for (let r = low; r <= high + step / 2; r += step) scale.push(r)
+  const said = scale.map(() => 0)
+  const fade = 0.5 ** (1 / HALF)
   // whole points of a rating, tenths of a rank
   const near = (x: number) => (step < 1 ? Math.round(x * 10) / 10 : Math.round(x))
-  return { rating: near(rating), spread: near(Math.sqrt(mean((r) => (r - rating) ** 2))) }
+  let sum = 0
+  return games.map((g, n) => {
+    sum += g.against
+    const about = sum / (n + 1)
+    const logs = scale.map((r, i) => {
+      const wins = 1 / (1 + 10 ** (((g.against - r) * (g.tells ?? 1)) / 400))
+      said[i] = said[i] * fade + g.score * Math.log(wins) + (1 - g.score) * Math.log(1 - wins)
+      return said[i] - (r - about) ** 2 / (2 * doubt ** 2)
+    })
+    const top = logs.reduce((a, b) => Math.max(a, b))
+    const share = logs.map((l) => Math.exp(l - top))
+    const total = share.reduce((s, x) => s + x, 0)
+    const mean = (f: (r: number) => number) => share.reduce((s, x, i) => s + x * f(scale[i]), 0) / total
+    const rating = mean((r) => r)
+    return { rating: near(rating), spread: near(Math.sqrt(mean((r) => (r - rating) ** 2))) }
+  })
 }
+/** The same after all of them. */
+export const estimate = (games: readonly Played[], scale: Scale = RATINGS): Estimate | null => estimates(games, scale).at(-1) ?? null
 
 export interface Progress {
   rating: number
@@ -120,16 +130,17 @@ export interface Progress {
   accuracy: { now: number; before: number | null } | null
 }
 /** What the library says of the player, or null while there are too few games. */
-export function progressOf(all: readonly Entry[], game: Entry['game'] = 'chess'): Progress | null {
-  const games = game === 'go' ? ratedGo(all) : ratedGames(all)
+export function progressOf(library: readonly Entry[], game: Entry['game'] = 'chess'): Progress | null {
+  const games = game === 'go' ? ratedGo(library) : ratedGames(library)
   const scale = game === 'go' ? GO_RANKS : RATINGS
   if (games.length < ENOUGH) return null
-  const run = games.slice(ENOUGH - 1).map((game, i) => ({ after: i + ENOUGH, rating: estimate(games.slice(0, i + ENOUGH), scale)!.rating, game }))
+  const all = estimates(games, scale)
+  const run = games.slice(ENOUGH - 1).map((game, i) => ({ after: i + ENOUGH, rating: all[i + ENOUGH - 1].rating, game }))
   const seen = games.flatMap((g) => (g.accuracy === null ? [] : [g.accuracy]))
   const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length
   const count = (score: number) => games.filter((g) => g.score === score).length
   return {
-    ...estimate(games, scale)!,
+    ...all.at(-1)!,
     run,
     won: count(1),
     drawn: count(0.5),

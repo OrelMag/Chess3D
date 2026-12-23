@@ -130,3 +130,13 @@ describe('two people', () => {
     expect(g.pgn()).not.toContain('Ann')
   })
 })
+
+describe('quotation marks in the tags of a PGN', () => {
+  it('are read and written as the standard has them', () => {
+    const read = readSetup('[White "O\\"Brien"]\n[Black "a\\\\b"]\n[Result "0-1"]\n\n1. f3 e5 2. g4 Qh4# 0-1')
+    expect(read.record).toMatchObject({ White: 'O"Brien', Black: 'a\\b' })
+    const g = Game.load({ elo: 1500, playerElo: 1500, player: 'w', time: null, local: true }, read)
+    expect(g.pgn()).toContain('[White "O\\"Brien"]')
+    expect(readSetup(g.pgn()).record).toMatchObject({ White: 'O"Brien', Black: 'a\\b' })
+  })
+})

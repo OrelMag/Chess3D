@@ -285,7 +285,7 @@ export class Game {
     c.setHeader('Date', `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`)
     c.setHeader('White', this.nameOf('w'))
     c.setHeader('Black', this.nameOf('b'))
-    for (const [tag, value] of Object.entries(this.settings.record ?? {})) c.setHeader(tag, value)
+    for (const [tag, value] of Object.entries(this.settings.record ?? {})) c.setHeader(tag, value.replace(/[\\"]/g, '\\$&'))
     c.setHeader('Result', score)
     return c.pgn()
   }

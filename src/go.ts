@@ -258,8 +258,13 @@ export class Go {
   /** The points the side to move may not play on because of ko, of either rule. */
   get closed(): number[] {
     if (this.counting || this.result) return []
-    // only a stone that takes one can bring a position back, so only points beside a stone in atari are tried
+    // a stone that takes one can bring a position back, so the points beside a stone in atari are tried
     const near = new Set([...this.inAtari()].flatMap((s) => this.neighbours(s)))
+    // and a stone that takes nothing can, where every position counts and that very stone was taken since: the sum tells
+    if (this.settings.scoring === 'area') {
+      const now = sumOf(this.board)
+      for (let p = 0; p < this.board.length; p++) if (this.sums.has(now + WEIGHTS[3 * p + code(this.turn)])) near.add(p)
+    }
     return [...near].filter((p) => !this.board[p] && this.why(p) === 'ko')
   }
   /** The chain through `p`, and how many liberties it has, on any board of this size. */
@@ -428,6 +433,8 @@ export class Go {
     if (this.result) delete this.settings.entry
     if (this.result?.reason === 'resignation') {
       this.result = null
+      // resigned after both had passed: a stone played on two passes could never be loaded again
+      if (this.moves.at(-1) === 'pass' && this.moves.at(-2) === 'pass') this.resume()
       return true
     }
     // the stone that won the game comes off again
@@ -619,7 +626,9 @@ function sgfTrees(text: string): SgfTree[] {
   const tree = (): SgfTree => {
     // at '('
     i++
-    const t: SgfTree = { nodes: [], children: [] }
+    let t: SgfTree = { nodes: [], children: [] }
+    // the trees around this one. No function that calls itself: a file nested deep enough would use up the stack
+    const around: SgfTree[] = []
     for (;;) {
       space()
       const c = text[i]
@@ -647,11 +656,17 @@ function sgfTrees(text: string): SgfTree[] {
           } else break
         }
         t.nodes.push(node)
-      } else if (c === '(') t.children.push(tree())
-      else if (c === ')') {
+      } else if (c === '(') {
         i++
-        return t
-      } else if (c === undefined) return t
+        const child: SgfTree = { nodes: [], children: [] }
+        t.children.push(child)
+        around.push(t)
+        t = child
+      } else if (c === ')') {
+        i++
+        if (!around.length) return t
+        t = around.pop()!
+      } else if (c === undefined) return around[0] ?? t
       else throw new Error('This file is not a go record (SGF) that can be read.')
     }
   }
@@ -675,7 +690,7 @@ export function readSgf(text: string): SavedGo {
   const tree = sgfTrees(text)[0]
   if (!tree?.nodes.length) throw new Error('This is not a go record (SGF).')
   const nodes: SgfNode[] = []
-  for (let t: SgfTree | undefined = tree; t; t = t.children[0]) nodes.push(...t.nodes)
+  for (let t: SgfTree | undefined = tree; t; t = t.children[0]) for (const node of t.nodes) nodes.push(node)
   const root = nodes[0]
   const one = (key: string) => root[key]?.[0]?.trim()
   if (one('GM') && one('GM') !== '1') throw new Error('This record is of another game, not go.')
@@ -683,7 +698,7 @@ export function readSgf(text: string): SavedGo {
   if (!SIZES.includes(size)) throw new Error(`This game is on a board of ${size} lines. Only 9×9, 13×13 and 19×19 can be played here.`)
   const rules = (one('RU') ?? '').toLowerCase()
   const komiText = one('KM')
-  const komi = komiText !== undefined && !Number.isNaN(Number(komiText)) ? Number(komiText) : undefined
+  const komi = komiText && Number.isFinite(Number(komiText)) ? Number(komiText) : undefined
   const scoring: Scoring = /japan|korea/.test(rules) ? 'territory' : rules ? 'area' : komi !== undefined && komi % 1 === 0.5 && Math.floor(komi) === 6 ? 'territory' : 'area'
   const point = (v: string) => {
     if (v === '' || (v === 'tt' && size <= 19)) return 'pass'
@@ -693,7 +708,14 @@ export function readSgf(text: string): SavedGo {
     return LETTERS[x] + (size - row)
   }
   const handicap = Number(one('HA') ?? 0) || 0
-  const setup = { b: (root.AB ?? []).flatMap(expand).map(point), w: (root.AW ?? []).flatMap(expand).map(point) }
+  const stone = (v: string) => {
+    const p = point(v)
+    if (p === 'pass') throw new Error(`The point [${v}] is not on the board.`)
+    return p
+  }
+  // both corners of a rectangle are looked at before it is filled in: damaged ones could span the whole of Unicode
+  const stones = (list: string[] = []) => list.flatMap((v) => (v.split(':').forEach(stone), expand(v))).map(stone)
+  const setup = { b: stones(root.AB), w: stones(root.AW) }
   const moves: string[] = []
   let first: Stone | undefined = one('PL') === 'W' ? 'w' : one('PL') === 'B' ? 'b' : undefined
   for (const node of nodes) {

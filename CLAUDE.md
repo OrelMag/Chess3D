@@ -14,6 +14,8 @@ node tools/shoot.mjs out.png W H "js" [url]  # screenshot; default url http://lo
 node tools/e2e.mjs <url>                     # plays a built site in Chrome with a real mouse
 node tools/e2e.mjs <url> go,phone            # only these parts (named at the top of the file), to run several at once
 node tools/online.mjs <url> [shots]          # two browsers play chess and go online through the dialogs
+STRESS=20 SEED=5 npx vitest run test/stress.test.ts -t go   # random games and damaged files, twenty times as many as in npm test
+node tools/stress.mjs <url> monkey 5 250     # presses a built site at random (also: soak, race, long, storage; see its top)
 ```
 
 `#debug` on the URL exposes `window.staunton` (`table`, `maia`, `game()`, `perform(uci)`, `begin(settings)`).
