@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, rules, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, rules, offline) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'rules', 'offline']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'rules', 'offline']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -90,7 +90,7 @@ await p.evaluate(() => {
   staunton.begin({ elo: 600, playerElo: 600, player: 'w', time: { minutes: 3, increment: 2 } })
 })
 for (const m of 'e2e4 d7d5 e4d5 c7c6 d5c6 a7a6 c6b7 a6a5'.split(' ')) await p.evaluate((m) => { if (staunton.game().ply < 8) staunton.perform(m) }, m)
-await p.waitForTimeout(1600)
+await p.waitForTimeout(1600); await quiet()
 await click('b7', 0.3); await click('a8', 0.4)
 await p.waitForSelector('#promotion[open]')
 await p.click('#promotion >> text=Queen'); await until(9)
@@ -1149,17 +1149,17 @@ step('go: the rules of the position, and what is open when a side passes')
 // the coach: a first stone in the very corner is a costly one
 await p.click('#new'); await p.check('input[name=go-who][value=computer]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-coach][value=all]'); await p.click('#new-start')
 await p.waitForFunction(() => staunton.go().settings.computer && !staunton.go().moves.length)
-await stone('A1'); await p.waitForSelector('#go-coach:not([hidden])', { timeout: 60000 })
-assert.match(await p.textContent('#go-coach-said'), /A1\. This cost about \d+ points.*edge gains next to nothing/); assert.equal(await p.evaluate(() => staunton.go().moves.length), 1)
+await stone('A1'); await p.waitForSelector('#coach:not([hidden])', { timeout: 60000 })
+assert.match(await p.textContent('#coach-said'), /A1\. This cost about \d+ points.*edge gains next to nothing/); assert.equal(await p.evaluate(() => staunton.go().moves.length), 1)
 await p.screenshot({ path: '.shots/e-coach.png' })
-await p.click('#go-coach-show'); await p.waitForFunction(() => !staunton.go().moves.length && document.querySelector('#go-coach').hidden)
+await p.click('#coach-show'); await p.waitForFunction(() => !staunton.go().moves.length && document.querySelector('#coach').hidden)
 assert.match(await p.textContent('#go-suggested'), /instead of A1/)
-await stone('A1'); await p.waitForSelector('#go-coach:not([hidden])', { timeout: 60000 })
+await stone('A1'); await p.waitForSelector('#coach:not([hidden])', { timeout: 60000 })
 await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-coach-phone.png' })
-await p.click('#go-coach-on'); await p.waitForFunction(() => staunton.go().moves.length === 2, null, { timeout: 60000 })
+await p.click('#coach-on'); await p.waitForFunction(() => staunton.go().moves.length === 2, null, { timeout: 60000 })
 await p.setViewportSize({ width: 1280, height: 800 })
 await p.click('#go-back'); await stone('E5'); await p.waitForFunction(() => staunton.go().moves.length === 2, null, { timeout: 60000 })
-assert.equal(await p.isVisible('#go-coach'), false)
+assert.equal(await p.isVisible('#coach'), false)
 step('go: the coach stops at a costly move, shows a better one, and lets a sound move pass')
 }
 
@@ -1199,6 +1199,26 @@ assert.equal(await p.evaluate(() => [...staunton.go().board.keys()].some((q) => 
 step('go problems: nothing is played into the answer')
 }
 
+if (plays('coach')) {
+// the coach at chess: it stops at a queen given away, shows a better move, lets one play on, and says nothing of a sound move
+const desk = await fresh({ viewport: { width: 1280, height: 800 } })
+p = await desk.newPage(); watch(p)
+await p.goto(url); await p.waitForSelector('#new-game[open]')
+await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+await p.check('input[name=coach][value=all]'); await p.click('#new-start')
+const say = async (m) => { await p.waitForFunction(() => !document.querySelector('#typed-move').disabled, null, { timeout: 60000 }); await p.fill('#typed-move', m); await p.press('#typed-move', 'Enter') }
+const halted = () => p.waitForSelector('#coach:not([hidden])', { timeout: 60000 })
+await say('e4'); await until(2); assert.equal(await p.isVisible('#coach'), false)
+await p.evaluate(() => { staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }, { start: 'rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 0 3', moves: [], result: null, turn: 'w', games: 1 }) })
+await say('Qxh7'); await halted()
+assert.match(await p.textContent('#coach-said'), /Qxh7\..*The queen can be taken there: Rxh7\. Your winning chances go from \d+% to \d+%/)
+assert.equal(await plies(), 1); await p.screenshot({ path: '.shots/e-chess-coach.png' })
+await p.click('#coach-show'); await p.waitForFunction(() => !staunton.game().ply && document.querySelector('#coach').hidden)
+assert.match(await p.textContent('#advice'), /was better/)
+await say('Qxh7'); await halted(); await p.click('#coach-on'); await until(2)
+assert.equal(await p.isVisible('#coach'), false)
+step('chess: the coach stops at a costly move, shows a better one, and lets one play on')
+}
 if (plays('rules')) {
 // the rules aide: why a move is refused, clicked, dragged and typed, and what the rules say of the position
 const table = await fresh({ viewport: { width: 1400, height: 800 } })

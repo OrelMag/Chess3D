@@ -1,6 +1,7 @@
 /** The report after a review: accuracy, the run of the game, how many moves of each kind, and its turning points. */
 import type { Color, Move } from 'chess.js'
 import { accuracy, chance, counts, isFault, LABELS, moments, NAME, type Label, type Review } from '../review'
+import { goodOf } from '../reasons'
 
 const GLYPH: Record<Label, string> = {
   brilliant: '!!',
@@ -31,6 +32,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   e.append(...children)
   return e
 }
+/** what a brilliant or great move was good for */
+const goodFor = (label: Label, m: Move, last?: Move) => (isFault(label) ? null : goodOf(m, [], null, last))
 const percent = (x: number) => `${Math.round(x * 100)}%`
 /** "12." or "12…": the number of a half-move as a score sheet writes it */
 const numbered = (m: Move, number: number, ply: number, first: Color) => {
@@ -83,7 +86,7 @@ export function drawReport(root: HTMLElement, r: Report) {
           const label = review.labels[ply - 1]
           const [before, after] = [chance(review.scores[ply - 1]), chance(review.scores[ply])]
           const what = isFault(label) ? `${names[m.color]}: ${NAME[label].toLowerCase()}` : `${names[m.color]}: ${NAME[label].toLowerCase()} move`
-          const b = el('button', { type: 'button' }, el('span', { className: 'san', textContent: `${numbered(m, r.number, ply, first)} ${m.san}` }), icon(label), el('span', { textContent: `${what}. White ${percent(before)} → ${percent(after)}` }))
+          const b = el('button', { type: 'button' }, el('span', { className: 'san', textContent: `${numbered(m, r.number, ply, first)} ${m.san}` }), icon(label), el('span', { textContent: `${what}. ${review.faults.find((f) => f.ply === ply)?.why?.told ?? goodFor(label, m, history[ply - 2]) ?? ''} White ${percent(before)} → ${percent(after)}`.replace(/ {2,}/, ' ') }))
           b.onclick = () => r.pick(ply)
           return el('li', {}, b)
         })

@@ -48,14 +48,14 @@
 
       <button id="aim-place" class="primary" hidden></button>
       <p id="told" role="status" hidden></p>
-      <section id="go-coach" aria-label="Coach" hidden>
-        <p id="go-coach-said" role="status"></p>
+      <section id="coach" aria-label="Coach" hidden>
+        <p id="coach-said" role="status"></p>
         <div class="tools">
-          <button id="go-coach-back" class="primary">Take it back</button>
-          <button id="go-coach-show">Show a better move</button>
-          <button id="go-coach-on">Play on</button>
+          <button id="coach-back" class="primary">Take it back</button>
+          <button id="coach-show">Show a better move</button>
+          <button id="coach-on">Play on</button>
         </div>
-        <button id="go-coach-off" class="link">Stop coaching</button>
+        <button id="coach-off" class="link">Stop coaching</button>
       </section>
       <section id="course" aria-label="Lesson" hidden>
         <p id="course-count"></p>
@@ -489,6 +489,13 @@
           <label><input type="radio" name="time" value="30+20" /><span>30+20</span></label>
           <label><input type="radio" name="time" value="90+30" /><span>90+30</span></label>
         </fieldset>
+        <fieldset id="coaching">
+          <legend>Coach</legend>
+          <label><input type="radio" name="coach" value="off" checked /><span>Off</span></label>
+          <label><input type="radio" name="coach" value="big" /><span>Big mistakes</span></label>
+          <label><input type="radio" name="coach" value="all" /><span>Every mistake</span></label>
+        </fieldset>
+        <p id="coaching-note" class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. In games without a clock.</p>
         <details id="setup">
           <summary>Start from a position or a game</summary>
           <label class="sr" for="setup-text">Position (FEN) or game (PGN)</label>

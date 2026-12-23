@@ -84,8 +84,8 @@ Nothing is in progress. Suggested order:
 - [x] Settings in four parts beside the board, with samples of the woods and colours, and a shorter menu (`9678cc8`)
 - [ ] Your rank and progress at go, the same way
 - [x] Small things go had and chess had not: one game saved as a PGN file, the last seconds ticking, men in danger ringed, more clocks (`8565d7a`)
-- [ ] A coach at chess, as at go: it stops at a costly move, says what went wrong and lets it be taken back (M)
-- [ ] Reasons in words at chess, for hints, explanations and reviews, as go gives them (M to L)
+- [x] A coach at chess, as at go: it stops at a costly move, says what went wrong and lets it be taken back (M)
+- [x] Reasons in words at chess, for hints, explanations and reviews, as go gives them (M to L)
 - [ ] A small game for beginners at chess, such as a game of pawns, as capture go is (M)
 - [ ] Odds at chess, of material or time, as handicap stones are at go (S to M)
 - [x] Capture go for beginners (`48603da`)

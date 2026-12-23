@@ -315,7 +315,7 @@ textarea {
   color: #f0907a;
 }
 /* a finished game is only opened, so nothing is left to choose */
-.finished form > :is(.modes, section, #sides, #turning-choice, #clock-choice) {
+.finished form > :is(.modes, section, #sides, #turning-choice, #clock-choice, #coaching, #coaching-note) {
   display: none;
 }
 #typed input.wrong,
@@ -1046,7 +1046,7 @@ body.go .chess,
 body:not(.go) .go-only {
   display: none !important;
 }
-#new-game.go form > :is(#modes, section:not(#go-section), #sides, #turning-choice, #clock-choice, #setup, #chess-guide-note) {
+#new-game.go form > :is(#modes, section:not(#go-section), #sides, #turning-choice, #clock-choice, #coaching, #coaching-note, #setup, #chess-guide-note) {
   display: none;
 }
 #new-game:not(.go) #go-section {
@@ -1306,7 +1306,7 @@ body:not(.go) .go-only {
   display: none;
 }
 /* ---- the coach, over the far side of the board ---- */
-#go-coach {
+#coach {
   position: absolute;
   top: 16px;
   left: 50%;
@@ -1319,19 +1319,19 @@ body:not(.go) .go-only {
   background: var(--wood);
 }
 @media (max-width: 820px), (max-height: 560px) {
-  #go-coach {
+  #coach {
     top: auto;
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
   }
 }
-#go-coach[hidden] {
+#coach[hidden] {
   display: none;
 }
-#go-coach p {
+#coach p {
   margin: 0;
   line-height: 1.4;
 }
-#go-coach .link {
+#coach .link {
   justify-self: start;
   padding: 0;
   font-size: 13px;

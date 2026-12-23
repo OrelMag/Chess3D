@@ -63,7 +63,7 @@ function reviewOf(e: Loose, moves: number): Review | GoReview | null {
     return isList(r.white, isNumber) && r.white.length === moves + 1 && isList(r.moves, move) && r.moves.length === moves ? (r as unknown as GoReview) : null
   }
   const fault = (f: unknown): f is Loose =>
-    isObject(f) && isCount(f.ply) && f.ply >= 1 && f.ply <= moves && isSide(f.by) && isText(f.san) && isText(f.uci) && isText(f.fen) && isText(f.verdict) && isObject(f.better) && isText(f.better.uci) && isText(f.better.san)
+    isObject(f) && isCount(f.ply) && f.ply >= 1 && f.ply <= moves && isSide(f.by) && isText(f.san) && isText(f.uci) && isText(f.fen) && isText(f.verdict) && isObject(f.better) && isText(f.better.uci) && isText(f.better.san) && (f.why === undefined || (isObject(f.why) && [f.why.told, f.why.better].every((w) => w === null || isText(w))))
   return isList(r.scores, isNumber) && r.scores.length === moves + 1 && isList(r.labels, isText) && r.labels.length === moves && isList(r.faults, fault) ? (r as unknown as Review) : null
 }
 /** A game of the file, played through by the rules; null when it does not hold. */

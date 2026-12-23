@@ -3,6 +3,7 @@ import { Chess, type Color, type Move, type PieceSymbol, type Square } from 'che
 import { winChance } from './engine/opponent.ts'
 import type { Line, SearchOptions } from './engine/stockfish'
 import type { Result } from './game'
+import { whyFault, type Why } from './reasons.ts'
 
 export type Verdict = 'inaccuracy' | 'mistake' | 'blunder' | 'miss'
 /** What a move is called, from the best kind to the worst */
@@ -32,6 +33,8 @@ export interface Fault {
   fen: string
   verdict: Verdict
   better: { uci: string; san: string }
+  /** what was wrong with it, and what the better move does; older reviews lack it */
+  why?: Why
 }
 export interface Review {
   /** centipawns for White after each half-move, the starting position first */
@@ -92,21 +95,25 @@ interface Looked {
   score: number
   best: string | null
   second: number | null
+  /** the moves it expects from here */
+  line: string[]
 }
 /** Searches one position as the review does, or takes the known end of the game; null when called off. */
 async function look(fen: string, known: number | null, search: Search, signal: AbortSignal): Promise<Looked | null> {
-  if (known !== null) return { score: known, best: null, second: null }
+  if (known !== null) return { score: known, best: null, second: null, line: [] }
   // a fixed depth from a clean slate: the same game always gets the same names
   const [line, next] = await search(fen, { depth: DEPTH, movetime: CEILING, lines: 2, fresh: true, signal })
   if (signal.aborted) return null
   if (!line) throw new Error('the engine gave no answer')
-  return { score: fen.split(' ')[1] === 'w' ? line.score : -line.score, best: line.uci, second: next ? next.score : null }
+  return { score: fen.split(' ')[1] === 'w' ? line.score : -line.score, best: line.uci, second: next ? next.score : null, line: line.pv }
 }
 /** The fault in a move named `verdict`, with the engine's better move; none when the move was the engine's own. */
-function faultOf(m: Move, ply: number, verdict: Label, uci: string | null): Fault | null {
+function faultOf(m: Move, ply: number, verdict: Label, before: Looked, after: Looked, last?: Move): Fault | null {
+  const uci = before.best
   if (!isFault(verdict) || !uci || uci === m.lan) return null
+  const sign = m.color === 'w' ? 1 : -1
   const better = new Chess(m.before).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
-  return { ply, by: m.color, san: m.san, uci: m.lan, fen: m.before, verdict, better: { uci, san: better.san } }
+  return { ply, by: m.color, san: m.san, uci: m.lan, fen: m.before, verdict, better: { uci, san: better.san }, why: whyFault(m, { line: before.line, score: before.score * sign }, { line: after.line, score: after.score * sign }, last) }
 }
 
 /** Null when it was called off.  `inBook` says whether a position is a known opening. */
@@ -118,21 +125,17 @@ export async function reviewGame(
   signal: AbortSignal,
   inBook: (fen: string) => boolean = () => false,
 ): Promise<Review | null> {
-  const scores: number[] = []
-  const best: (string | null)[] = []
-  /** the second-best line, for the side to move: how much the best one mattered */
-  const second: (number | null)[] = []
+  const seen: Looked[] = []
   const fens = moves.length ? [moves[0].before, ...moves.map((m) => m.after)] : []
   for (const [i, fen] of fens.entries()) {
     const found = await look(fen, i === moves.length ? ended(result) : null, search, signal)
     if (!found) return null
-    scores.push(found.score)
-    best.push(found.best)
-    second.push(found.second)
+    seen.push(found)
     progress((i + 1) / fens.length)
   }
-  const labels = name(moves, scores, best, second, inBook)
-  const faults = moves.flatMap((m, i) => faultOf(m, i + 1, labels[i], best[i]) ?? [])
+  const scores = seen.map((f) => f.score)
+  const labels = name(moves, scores, seen.map((f) => f.best), seen.map((f) => f.second), inBook)
+  const faults = moves.flatMap((m, i) => faultOf(m, i + 1, labels[i], seen[i], seen[i + 1], moves[i - 1]) ?? [])
   return { scores, faults, labels }
 }
 
@@ -173,7 +176,7 @@ export async function nameMove(
   const labels = name(around, found.map((f) => f.score), found.map((f) => f.best), found.map((f) => f.second), stayed ? inBook : () => false)
   const label = labels[labels.length - 1]
   const at = found.length - 2
-  return { label, fault: faultOf(moves[i], ply, label, found[at].best), before: found[at].score, after: found[at + 1].score }
+  return { label, fault: faultOf(moves[i], ply, label, found[at], found[at + 1], moves[i - 1]), before: found[at].score, after: found[at + 1].score }
 }
 
 /** Names every move.  Scores are for White, before each move and after the last; `second` is for the side to move. */
@@ -228,6 +231,13 @@ export function accuracy(scores: number[], first: Color): Record<Color, number |
   const game = (a: number[]) => (a.length ? (mean(a) + a.length / a.reduce((s, x) => s + 1 / Math.max(x, 1), 0)) / 2 : null)
   return { w: game(per.w), b: game(per.b) }
 }
+
+/** When the coach speaks up. */
+export const COACHING = { off: [], big: ['blunder', 'miss'], all: ['blunder', 'miss', 'mistake'] } satisfies Record<string, Label[]>
+export type Coaching = keyof typeof COACHING
+export const isCoaching = (s: string): s is Coaching => Object.hasOwn(COACHING, s)
+/** The coach need not agree with the review to the last name, and nobody waits long for a word during play. */
+export const COACH_LOOK: SearchOptions = { depth: 14, movetime: 1500, lines: 2 }
 
 /** How many moves of each kind a side played. */
 export function counts(labels: Label[], first: Color, by: Color): Record<Label, number> {

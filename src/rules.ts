@@ -180,9 +180,9 @@ export function factsOf(c: Chess, history: readonly Move[]): Fact[] {
 }
 
 // ---- men in danger ---------------------------------------------------------------
-const PRICE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
+export const PRICE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
 /** What the side to move wins by taking on a square, when each side takes back with its cheapest man or stops. */
-function winsOn(c: Chess, at: Square): number {
+export function winsOn(c: Chess, at: Square): number {
   const takes = c.moves({ verbose: true }).filter((m) => m.to === at && m.captured)
   if (!takes.length) return 0
   const cheapest = takes.reduce((a, b) => (PRICE[b.piece] < PRICE[a.piece] ? b : a))
@@ -199,10 +199,8 @@ export function inDanger(c: Chess): Square[] {
   const [men, turn, castling, , ...counts] = c.fen().split(' ')
   return (['w', 'b'] as const).flatMap((taker) => {
     const board = new Chess(taker === turn ? c.fen() : [men, taker, castling, '-', ...counts].join(' '), { skipValidation: true })
-    return board
-      .board()
-      .flat()
-      .filter((p) => p && p.color !== taker && p.type !== 'k' && winsOn(board, p.square) > 0)
-      .map((p) => p!.square)
+    // one look at all moves finds the men that can be taken at all, and most cannot
+    const taken = new Set(board.moves({ verbose: true }).flatMap((m) => (m.captured && !m.isEnPassant() ? [m.to] : [])))
+    return [...taken].filter((s) => board.get(s)?.type !== 'k' && winsOn(board, s) > 0)
   })
 }
