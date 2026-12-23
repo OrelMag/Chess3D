@@ -58,6 +58,7 @@ Nothing is in progress. Suggested order:
 - [x] Opening names while you play (`ad8f7b8`)
 - [x] Puzzles from the free Lichess collection, with a rating to choose, hints and a count of clean solves (`73bda3e`)
 - [x] Chess and go in 2D, from straight above, slid by dragging and zoomed: flat figures for chess, the bowls and stones as they lie for go (`e44c7e9`)
+- [x] 2D: arrows and rings drawn over either board, and the position saved as a diagram
 - [x] 2D: letters upright, captured men in a row with the lead, moves that slide, and a first tap that aims on a crowded go board
 - [x] Two players on one device, with the board turning (`653be4d`)
 - [x] Mechanical chess clock beside the board in timed games, with hands, buttons and flags (`c0cc427`)

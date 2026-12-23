@@ -14,6 +14,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { Ground, PLACE_VERTEX } from './ground'
 import { BOARD, BOARD_H, FRAME, thickness } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
+import type { Lettering } from './rim'
 
 export interface Veneers {
   name: string
@@ -458,9 +459,20 @@ export class Board {
     this.ground.bear(other ? other.x : BOARD / 2, other ? other.z : BOARD / 2)
     this.varnish(this.mesh.material as MeshPhysicalMaterial, this.look)
   }
-  /** the colour of the letters in 2D, as red, green and blue: dark on a pale frame, else gold */
-  get lettering() {
-    return (BOARDS[this.look.veneers] as Veneers).letters ?? '236,196,132'
+  /** What the rim says of this board in 2D: along the bottom and the left of the page, dark on a pale frame, else in gold. */
+  lettering(side: 'w' | 'b'): { key: string; of: () => Lettering } {
+    const colour = `rgb(${(BOARDS[this.look.veneers] as Veneers).letters ?? '236,196,132'})`
+    const near = side === 'w' ? 1 : -1
+    const out = 4 + FRAME / 2
+    const of = (): Lettering => ({
+      x: BOARD / 2,
+      z: BOARD / 2,
+      band: FRAME,
+      labels: Array.from({ length: 8 }, (_, i): Lettering['labels'] => [['abcdefgh'[i], i - 3.5, near * out], [String(i + 1), -near * out, 3.5 - i]]).flat(),
+      high: 0.27,
+      colour,
+    })
+    return { key: `chess ${colour}`, of }
   }
   get glossy() {
     return this.look.lacquer === 'glossy' && !(BOARDS[this.look.veneers] as Veneers).printed

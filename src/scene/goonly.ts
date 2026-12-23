@@ -8,6 +8,7 @@ export class GoOnly {
   readonly pieces = { design: DESIGNS.staunton, onland: () => {}, at: () => undefined, release: () => {}, setKnights: () => {} }
   setClock = () => false
   onPage = () => null
+  middle = () => ({ x: 0, y: 0 })
   arrange = () => {}
   mark = () => {}
   select = () => {}

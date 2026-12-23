@@ -8,6 +8,9 @@ import { BACKDROPS, isBackdrop, type BackdropName } from './scene/backdrop'
 import { BOARDS, isBoard, type BoardLook, type BoardName } from './scene/board'
 import { SURFACES, isSurface, type Surface, type SurfaceName } from './scene/surfaces'
 import { DESIGNS, isDesign, type Design, type DesignName } from './scene/layout'
+import { drawChess, drawGo } from './diagram'
+import { figures } from './scene/figures'
+import { SketchLayer, toggled, type Shape } from './sketch'
 import { FlatTable } from './scene/flat'
 import { LiveTable } from './scene/live'
 import { kept as keptPictures, portray } from './scene/portrait'
@@ -1131,6 +1134,8 @@ function leaveGo() {
   table.playGo(null)
   showPlan()
 }
+/** what stands on the go board now, for a diagram */
+let goOnShow: { board: ArrayLike<number>; last: number; numbers: ArrayLike<number> | null } | null = null
 const points = (n: number) => `${n} point${n === 1 ? '' : 's'}`
 function showGo(animate: boolean) {
   const g = go
@@ -1184,7 +1189,10 @@ function showGo(animate: boolean) {
     // in a lesson the last stone bears its number
     (prefs.lastMove || goViewed !== null) && !lesson,
   )
-  table.goban.showNumbers(prefs.goNumbers ? (better ? moveNumbers(better, better.moves.length, better.board) : moveNumbers(g, past ? goViewed! : g.moves.length, onBoard)) : null, nearStone() === 'w')
+  const numbers = prefs.goNumbers ? (better ? moveNumbers(better, better.moves.length, better.board) : moveNumbers(g, past ? goViewed! : g.moves.length, onBoard)) : null
+  table.goban.showNumbers(numbers, nearStone() === 'w')
+  goOnShow = { board: onBoard, last: past?.last ?? g.last, numbers }
+  tendSketch()
   $('app').classList.toggle('past', looking)
   // the bowls stand elsewhere when the screen is turned upright
   if (table.setBowls() && !posing) lookFrom(above)
@@ -2936,6 +2944,7 @@ function showLead() {
 function refreshMarks() {
   const { chess, last } = position()
   showLead()
+  tendSketch()
   const check = chess.inCheck() && (viewed !== null || !game.result) ? chess.findPiece({ type: 'k', color: chess.turn() })[0] : null
   const arrow = arrowHere()
   const { arrows = [], squares } = lessonShows()
@@ -3787,6 +3796,7 @@ function placeGoBadge(badge: HTMLElement, busy: boolean) {
 /** The sign of the move on show, beside the man that made it, while the camera and the men keep still. */
 function placeBadge(busy: boolean) {
   const badge = $('badge')
+  laySketch()
   if (go) return placeGoBadge(badge, busy)
   const ply = shown()
   const label = posing || improving || !review ? undefined : labelAt(ply)
@@ -3889,6 +3899,103 @@ function chooseView(of: 'chess' | 'go', view: string) {
   showGo(false)
   lookFrom(false)
 }
+
+// ---- arrows and rings drawn in 2D ---------------------------------------------------
+const sketch = new SketchLayer(document.querySelector<SVGSVGElement>('#sketch')!)
+/** the position they were drawn on: another one begins clean */
+let sketched = ''
+const sketchKey = () => (go ? `go ${go.size} ${goImproving} ${shownKey(go)}` : `chess ${improving} ${position().chess.fen()}`)
+/** Keeps the layer over the board, which slides and turns under it. */
+function laySketch() {
+  if (!planned()) return
+  if (go) {
+    const n = go.size
+    const [o, a, b] = [0, n - 1, n * (n - 1)].map((p) => table.goban.onPage(p, table, true))
+    if (o && a && b) sketch.lay(n, o, a, b)
+  } else sketch.lay(8, table.middle('a1'), table.middle('h1'), table.middle('a8'))
+}
+function tendSketch() {
+  if (sketched !== sketchKey()) setSketch([])
+}
+function setSketch(shapes: Shape[], next: Shape | null = null) {
+  sketched = sketchKey()
+  sketch.show(shapes, next)
+  button('arrows-clear').hidden = !shapes.length
+}
+const drawing = () => button('arrows').getAttribute('aria-pressed') === 'true'
+button('arrows').onclick = () => {
+  button('arrows').setAttribute('aria-pressed', String(!drawing()))
+  if (drawing()) openPanel(false)
+}
+button('arrows-clear').onclick = () => setSketch([])
+/** the pointer that draws, and where it began */
+let pencil: { id: number; from: number } | null = null
+/** where a click of the left button began, which wipes the drawing away unless it slides the board */
+let wipe: { x: number; y: number } | null = null
+// before the table and the camera hear of it
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.target !== $('scene') || !planned() || posing) return
+    const right = e.pointerType === 'mouse' && e.button === 2
+    if (pencil) {
+      // a second finger is no part of a drawing
+      if (e.pointerId !== pencil.id) (pencil = null), setSketch(sketch.shapes)
+      return e.stopPropagation()
+    }
+    if (!right && !(drawing() && e.button === 0)) {
+      wipe = e.button === 0 && e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null
+      return
+    }
+    e.stopPropagation()
+    laySketch()
+    const from = sketch.at(e.clientX, e.clientY)
+    if (from === null) return
+    pencil = { id: e.pointerId, from }
+    setSketch(sketch.shapes, { from, to: from })
+  },
+  { capture: true },
+)
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== pencil?.id) return
+  const to = sketch.at(e.clientX, e.clientY)
+  sketch.show(sketch.shapes, to === null ? null : { from: pencil.from, to })
+})
+document.addEventListener('pointerup', (e) => {
+  if (wipe && sketch.shapes.length && Math.hypot(e.clientX - wipe.x, e.clientY - wipe.y) < 5) setSketch([])
+  wipe = null
+  if (e.pointerId !== pencil?.id) return
+  const to = sketch.at(e.clientX, e.clientY)
+  setSketch(to === null ? sketch.shapes : toggled(sketch.shapes, { from: pencil.from, to }))
+  pencil = null
+})
+document.addEventListener('pointercancel', (e) => {
+  if (e.pointerId === pencil?.id) (pencil = null), setSketch(sketch.shapes)
+})
+$('scene').addEventListener('contextmenu', (e) => e.preventDefault())
+
+/** The position on show as a clean picture, in 2D or 3D. */
+async function saveDiagram() {
+  const place = (s: string) => (Number(s[1]) - 1) * 8 + s.charCodeAt(0) - 97
+  const shapes = planned() ? sketch.shapes : []
+  let picture: HTMLCanvasElement
+  if (go) {
+    if (!goOnShow) return
+    picture = drawGo({ size: go.size, ...goOnShow, turned: side === 'b', shapes, lettered: lettered(go) })
+  } else {
+    const { chess, last } = position()
+    const men = new Map(chess.board().flat().flatMap((m) => (m ? [[place(m.square), m.color + m.type] as const] : [])))
+    const drawn = new Map([...(await figures())].map(([name, t]) => [name, t.image as HTMLCanvasElement] as const))
+    picture = drawChess({ men, figures: drawn, last: prefs.lastMove && last ? [place(last.from), place(last.to)] : [], turned: side === 'b', shapes, lettered: prefs.coordinates, colours: { dark: '#b58863', light: '#f0d9b5' } })
+  }
+  const file = await new Promise<Blob | null>((done) => picture.toBlob(done, 'image/png'))
+  if (!file) throw new Error('The picture could not be made')
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: go ? `go-diagram-${goViewed ?? go.moves.length}.png` : `chess-diagram-${shown()}.png` })
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+}
+button('diagram-save').onclick = () => void saveDiagram().catch((e) => (console.error(e), rule('The diagram could not be made. Check the connection and try again.')))
+
 button('view').onclick = () => chooseView(go ? 'go' : 'chess', planned() ? '3d' : '2d')
 for (const of of ['chess', 'go'] as const) document.querySelectorAll<HTMLInputElement>(`input[name="${of}-view"]`).forEach((i) => (i.onchange = () => chooseView(of, i.value)))
 button('panel-toggle').onclick = () => openPanel(!$('panel').classList.contains('open'))

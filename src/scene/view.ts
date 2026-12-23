@@ -55,6 +55,8 @@ export abstract class View {
     controls.zoomToCursor = on
     controls.minPolarAngle = on ? LEVEL : 0.02
     controls.mouseButtons.LEFT = on ? MOUSE.PAN : MOUSE.ROTATE
+    // the right button draws arrows there (`main.ts`)
+    controls.mouseButtons.RIGHT = on ? null : MOUSE.PAN
     this.yieldTo(null)
     if (!this.posing) controls.minDistance = this.nearest
   }

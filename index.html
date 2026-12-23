@@ -25,6 +25,7 @@
   <body>
     <canvas id="scene" tabindex="-1" aria-hidden="true"></canvas>
     <div id="go-letters" aria-hidden="true"></div>
+    <svg id="sketch" aria-hidden="true"></svg>
     <div id="aim" aria-hidden="true" hidden><i></i><i></i></div>
     <div id="badge" aria-hidden="true" hidden></div>
 
@@ -186,6 +187,10 @@
           <button id="top">Top view</button>
           <button id="view">2D</button>
         </div>
+        <div class="tools in-plan">
+          <button id="arrows" aria-pressed="false" title="Draw arrows and rings on the board. With a mouse, the right button draws at any time.">Arrows</button>
+          <button id="arrows-clear" hidden>Clear</button>
+        </div>
         <div class="tools">
           <button id="library-open">Games</button>
           <button id="rules-open">Rules</button>
@@ -203,6 +208,7 @@
               <input id="go-typed-move" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="D4" />
             </form>
             <button id="photo-open">Take a photo</button>
+            <button id="diagram-save" title="A clean picture of the position, with your arrows, to share or print">Save a diagram</button>
             <a id="chess-guide" class="chess" href="./chess.html" target="_blank" rel="noopener">How to play chess</a>
             <a id="go-guide" class="go-only" href="./go.html" target="_blank" rel="noopener">How to play Go</a>
           </div>

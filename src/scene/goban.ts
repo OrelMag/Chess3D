@@ -32,6 +32,7 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { MM } from './layout'
+import type { Lettering } from './rim'
 import { occlusionGLSL, occluders } from './occlusion'
 import { LETTERS, starPoints, type GoSize } from '../go'
 import { dye, GO_WOODS, slab, type GoWood } from './slab'
@@ -607,7 +608,31 @@ export class Goban extends Arrangement {
   setLabels(on: boolean) {
     if (on === this.labels) return
     this.labels = on
-    this.paint()
+    if (!this.rimmed) this.paint()
+  }
+  /** set in 2D, where the letters are not the board's own but the rim's (`rim.ts`) */
+  private rimmed = false
+  setRimmed(on: boolean) {
+    if (on === this.rimmed) return
+    this.rimmed = on
+    if (this.labels) this.paint()
+  }
+  /** What the rim says of this board, or null without letters; the key changes with it. */
+  lettering(): { key: string; of: () => Lettering } | null {
+    if (!this.labels) return null
+    const { size: n, half } = this
+    const { ink } = GO_WOODS[this.woodName]
+    const of = (): Lettering => {
+      // as on the wood: clear of a stone on the edge
+      const [ex, ez] = [half.x - 8 * MM, half.z - 8 * MM]
+      const labels = Array.from({ length: n }, (_, i): Lettering['labels'] => {
+        const [x] = this.centre(i)
+        const [, z] = this.centre(i * n)
+        return [[LETTERS[i], x, ez], [LETTERS[i], x, -ez], [String(i + 1), -ex, z], [String(i + 1), ex, z]]
+      }).flat()
+      return { x: half.x, z: half.z, band: 14 * MM, labels, high: 7.6 * MM, colour: ink }
+    }
+    return { key: `go ${n} ${ink}`, of }
   }
   /** Gives the stones another material, new or worn. */
   setStones(name: GoStones, worn: boolean) {
@@ -628,7 +653,7 @@ export class Goban extends Arrangement {
     const { w, d } = gobanSize(this.size)
     this.top.map?.dispose()
     // no larger than any screen can take as one picture
-    const picture = new CanvasTexture(face(this.wood, this.size, Math.min(this.px, 4096 / Math.max(w, d)), GO_WOODS[this.woodName].ink, this.labels))
+    const picture = new CanvasTexture(face(this.wood, this.size, Math.min(this.px, 4096 / Math.max(w, d)), GO_WOODS[this.woodName].ink, this.labels && !this.rimmed))
     picture.colorSpace = SRGBColorSpace
     picture.anisotropy = 16
     picture.flipY = false

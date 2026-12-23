@@ -382,6 +382,14 @@ const goMoves = () => p.evaluate(() => staunton.go().moves.join(' '))
 await tapGo('D4'); assert.equal(await goMoves(), 'Q16'); assert.equal(await p.textContent('#aim-place'), 'Place at D4')
 await tapGo('E4'); await p.tap('#aim-place'); assert.equal(await goMoves(), 'Q16 E4')
 await tapGo('D16'); await tapGo('D16'); assert.equal(await goMoves(), 'Q16 E4 D16'); assert.equal(await p.isVisible('#aim-place'), false)
+// with a finger: Draw, a stroke, and the stones are left alone
+await p.evaluate(() => document.querySelector('#arrows').click())
+{
+  const [a, z] = await p.evaluate(() => ['K10', 'N13'].map((n) => { const { x, y } = staunton.table.goban.onPage(staunton.go().parse(n), staunton.table, true); return [x, y] }))
+  await fingers('touchStart', a); for (let i = 1; i <= 6; i++) await fingers('touchMove', a.map((v, k) => v + ((z[k] - v) * i) / 6)); await fingers('touchEnd'); await p.waitForTimeout(200)
+}
+assert.equal(await p.locator('#sketch polygon').count(), 1); assert.equal(await goMoves(), 'Q16 E4 D16')
+await p.screenshot({ path: '.shots/m-sketch.png' })
 step('phone: a stone aimed at first on a 19×19 board in 2D')
 
 }
@@ -534,8 +542,16 @@ const whole = async (was) => {
 await p.click('#settings-open'); await p.click('#tab-board'); await p.check('input[name=go-view][value="2d"]')
 await p.evaluate(() => document.querySelector('#settings').close()); await p.waitForTimeout(1200)
 const goWhole = await slides(await spot('D6'), stones)
+await p.click('#arrows'); assert.equal(await p.getAttribute('#arrows', 'aria-pressed'), 'true')
+{
+  const [from, to] = [await spot('E5'), await spot('E6')]
+  await p.mouse.move(...from); await p.mouse.down(); await p.mouse.move(...to, { steps: 5 }); await p.mouse.up()
+}
+assert.equal(await p.locator('#sketch polygon').count(), 1); assert.equal(await stones(), '')
+const file = p.waitForEvent('download'); await p.click('#diagram-save'); await (await file).saveAs('.shots/e-go-diagram.png')
+await p.click('#arrows')
 await p.mouse.click(...(await spot('E5'))); await p.waitForTimeout(300)
-assert.equal(await stones(), 'E5')
+assert.equal(await stones(), 'E5'); assert.equal(await p.locator('#sketch polygon').count(), 0)
 await whole(goWhole); await p.screenshot({ path: '.shots/e-go-2d.png' })
 await p.reload(); await p.waitForFunction(() => window.staunton?.go()); await p.waitForTimeout(500)
 assert.ok((await eye()).polar < 0.01, 'the 2D board is not kept over a reload')
@@ -548,6 +564,21 @@ assert.deepEqual(await p.evaluate(() => [staunton.table.pieces.flat, staunton.ta
 await p.click('#view'); await p.waitForFunction(() => staunton.table.pieces.flat); await p.waitForTimeout(1200)
 assert.equal(await p.evaluate(() => staunton.table.clock.group.visible), false)
 const chessWhole = await slides(await at('d4'), plies)
+// the right button draws: an arrow, a ring, and the same again takes it away; the drawing slides with the board
+const drag2 = async (from, to, button = 'right') => { await p.mouse.move(...from); await p.mouse.down({ button }); await p.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await p.mouse.move(...to, { steps: 4 }); await p.mouse.up({ button }); await p.waitForTimeout(50) }
+const drawn = () => p.evaluate(() => [document.querySelectorAll('#sketch polygon').length, document.querySelectorAll('#sketch circle').length].join())
+const stood = await eye()
+await drag2(await at('g1'), await at('f3')); await drag2(await at('e4'), await at('e4')); assert.equal(await drawn(), '1,1')
+await drag2(await at('e4'), await at('e4')); assert.equal(await drawn(), '1,0')
+{ const now = await eye(); assert.ok(Math.hypot(now.x - stood.x, now.z - stood.z) < 0.01 && now.far === stood.far, 'drawing moved the board') }
+assert.equal(await plies(), 0)
+const over = async (sq) => { const [x, y] = await at(sq); const r = await p.evaluate(() => { const { x, y, right, bottom } = document.querySelector('#sketch polygon').getBoundingClientRect(); return { x, y, right, bottom } }); return x > r.x - 9 && x < r.right + 9 && y > r.y - 9 && y < r.bottom + 9 }
+assert.ok(await over('f3'), 'the arrow is not over its square')
+await drag2(await at('d4'), [(await at('d4'))[0] + 50, (await at('d4'))[1] + 30], 'left'); await p.waitForTimeout(500)
+assert.equal(await drawn(), '1,0'); assert.ok(await over('f3'), 'the arrow does not slide with the board')
+// the position as a picture, the drawing with it
+const saved = p.waitForEvent('download'); await p.click('#diagram-save'); const chessPicture = await saved
+assert.match(chessPicture.suggestedFilename(), /^chess-diagram-0\.png$/); await chessPicture.saveAs('.shots/e-chess-diagram.png')
 await click('e2'); await click('e4'); assert.equal(await plies(), 1)
 await p.waitForTimeout(1500)
 await whole(chessWhole)

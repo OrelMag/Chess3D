@@ -111,6 +111,14 @@ export class Table {
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height }
   }
 
+  /** Where the middle of a square is on the page, in CSS pixels. */
+  middle(square: string): { x: number; y: number } {
+    const [x, z] = centre(square)
+    const p = new Vector3(x, 0, z).project(this.stage.camera)
+    const r = this.canvas.getBoundingClientRect()
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height }
+  }
+
   static async open(canvas: HTMLCanvasElement, hand: Hand, design: DesignName, timbers: [TimberName, TimberName], look: BoardLook, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
     const stage = new Stage(canvas)
     let done = 0
@@ -216,6 +224,7 @@ export class Table {
   async setPlan(on: boolean) {
     this.plan = on
     this.stage.setPlan(on)
+    this.made?.setRimmed(on)
     if (this.playingGo) return
     const flat = on ? await figures() : null
     if (this.plan !== on || this.playingGo || this.pieces.flat === on) return
@@ -232,11 +241,12 @@ export class Table {
   /** Keeps the letters of the 2D board upright for the side at the bottom of the page. */
   private letter() {
     const { group } = this.rim
-    const on = this.pieces.flat && this.look.coordinates && !this.playingGo
-    if (!on && !group.visible) return
-    const turned = on && this.rim.write(Math.cos(this.stage.controls.getAzimuthalAngle()) >= 0 ? 'w' : 'b', this.board.lettering)
-    if (!turned && on === group.visible) return
-    group.visible = on
+    const side = Math.cos(this.stage.controls.getAzimuthalAngle()) >= 0 ? 'w' : 'b'
+    const said = !this.plan ? null : this.playingGo ? this.goban.lettering() : this.pieces.flat && this.look.coordinates ? this.board.lettering(side) : null
+    if (!said && !group.visible) return
+    const turned = !!said && this.rim.write(said.key, side, said.of)
+    if (!turned && !!said === group.visible) return
+    group.visible = !!said
     this.stage.disturb(false)
   }
 
