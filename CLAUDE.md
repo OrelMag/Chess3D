@@ -116,6 +116,8 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `tools/maia` | Quantising, checking and self-play of the network |
 | `tools/goai` | Converting KataGo's networks to ONNX and storing them in 8 bits; `match.mjs` plays two of them, or two ways of reading, against each other |
 
+A page begins with the main menu (`openMenu` in `main.ts`) and has no `table` until `open(target, then)` makes one: only there is it known what the page is (`page`, `flat`, `goOnly`). `begin` and `enterGo` called before that wait for it; other code the menu can reach must not touch `table`. Pages the site loads itself (`reloadFor`, `handOver`) go past the menu through `staunton.onward`, as does `#debug`; `#menu&debug` shows it. A page may turn into one that photographs only from a choice in the menu, never from a page the site loaded, or two pages could hand over for ever.
+
 In a watched game (`settings.watch`) both sides are artificial: `playerElo` is the level of `player` (always White) and `elo` is Black's. Use `game.eloOf(color)`.
 
 With two people (`settings.local`) nobody is "you": ask `game.personal` before writing to the player. A finished PGN opens this way too, with `settings.record` for its names.

@@ -55,6 +55,14 @@ async function portraits(cache: Cache) {
   return found
 }
 
+/** Whether photographs are kept for `key`, for a page of this shape or of any. */
+export async function photographed(key: string, shape?: [number, number]): Promise<boolean> {
+  try {
+    return (await portraits(await caches.open(CACHE))).some(({ about }) => about.key === `${VERSION} ${key}` && (!shape || fits(about.w, about.h, ...shape)))
+  } catch {
+    return false
+  }
+}
 /** The photographs kept for `key`, if they fit a page of this shape. */
 export async function kept(key: string, w: number, h: number): Promise<Pictures | null> {
   try {

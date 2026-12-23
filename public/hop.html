@@ -11,7 +11,10 @@
          moves to a new process for it: what the scene held in memory stays behind with the old one, which takes the phone
          some time to give back: the page before says how long to wait (`staunton.hopWait`, in milliseconds). -->
     <style>
+      /* the curtain of index.html (`#loading` in style.css), so that the pages on either side and this one look like one */
       html { background: #17100c; }
+      div { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; justify-items: center; padding: 24px; color: #f2e6d3; font: 400 23px/1.3 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; text-align: center; }
+      i { width: 180px; height: 2px; background: linear-gradient(#dcae62, #dcae62) no-repeat rgb(242 230 211 / 0.16); background-size: calc(var(--done, 0) * 100%) 100%; }
       p { position: fixed; inset: 0; margin: 0; display: grid; place-items: center; color: #f2e6d3; font: 24px 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
     </style>
     <script>
@@ -26,5 +29,14 @@
       if (wait > 1000) addEventListener('DOMContentLoaded', () => document.body.append(Object.assign(document.createElement('p'), { textContent: 'Setting up the go board' })))
     </script>
   </head>
-  <body></body>
+  <body>
+    <div><span>Setting up the board</span><i></i></div>
+    <script>
+      try {
+        document.querySelector('i').style.setProperty('--done', JSON.parse(localStorage.getItem('staunton.onward')).done)
+      } catch (e) {
+        // the bar stands at nothing
+      }
+    </script>
+  </body>
 </html>
