@@ -248,11 +248,26 @@ export class WhyReader {
     const s = go.turn === 'b' ? 1 : -1
     const chances = (l: Line) => (go.turn === 'b' ? l.first.win : 1 - l.first.win)
     if (judgeGo(s * (good.first.lead - other.first.lead), chances(good) - chances(other)) === 'good' || s * (good.last.lead - other.last.lead) < 1) return null
-    const found = between(go, go.turn, good, other)
+    // as for a costly move: not about stones that play never comes near
+    const changed = between(go, go.turn, good, other)
+    const found = changed && reached(go, changed.points, [best, go.name(usual), ...other.moves.slice(0, SHOWN)]) ? changed : null
     const asked = question(go, point, usual, found)
     if (!asked) return null
     const hint = found ? `Look around ${middle(go, found.points)}.` : `Strong players would play somewhere on the ${best[0]} line.`
     return { colour: go.turn, best, points: found?.points.filter((p) => !go.board[p]) ?? [], ...asked, hint }
+  }
+
+  /** Whether the last of `moves` was as good as strong players' first choice, or nearly: on a large board several often are. */
+  async sound(moves: readonly string[]): Promise<boolean> {
+    if (!moves.length || moves.at(-1) === 'pass' || !this.plies()) return false
+    const earlier = moves.slice(0, -1)
+    const go = this.at(earlier)
+    const best = await this.best(go)
+    if (best === moves.at(-1)) return true
+    if (best === 'pass') return false
+    const [rival, played] = [await this.line([...earlier, best]), await this.line(moves)]
+    const s = go.turn === 'b' ? 1 : -1
+    return judgeGo(s * (rival.first.lead - played.first.lead), s * (rival.first.win - played.first.win)) === 'good'
   }
 
   /** What there is to say of the last of `moves`: its cost, and the reason where one holds. Null where nothing is sure. */

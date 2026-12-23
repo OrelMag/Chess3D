@@ -954,6 +954,8 @@ function coachThinks(of: Go, position: Go): Promise<Reading> {
  * iPhone or iPad, where every look brings the page nearer its end, nor where a look takes seconds.
  */
 const coached = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(appleMobile() && goPlayer.gpu) && goPlayer.lookAt(g.size) < 4000
+/** the games in which the player was told that there are no reasons here */
+const plainCoach = new WeakSet<Go>()
 /** While the player thinks, the coach looks at the position already. */
 function coachLooks(g: Go) {
   if (!coached(g) || g.counting || g.result) return
@@ -961,7 +963,13 @@ function coachLooks(g: Go) {
   void paced(g)
     .then((): Promise<unknown> | void => {
       if (go !== g || movesKey(g) !== key || g.counting || g.result || !coached(g)) return
-      return reasoned(g) ? whyLooks(g) : coachThinks(g, copyGame(g))
+      if (reasoned(g)) return whyLooks(g)
+      // said once a game, before the first move it would have spoken of: silence would pass for having nothing to say
+      if (prefs.goCoach === 'why' && !plainCoach.has(g)) {
+        plainCoach.add(g)
+        say(`This device is too slow for the coach’s reasons and questions on ${g.size}×${g.size}. It still stops at costly moves.`)
+      }
+      return coachThinks(g, copyGame(g))
     })
     .catch(() => undefined)
 }
@@ -1009,8 +1017,8 @@ async function whyLooks(g: Go) {
     await reader.prepare(g.moves)
   }
 }
-/** The question on the position as it stands. A remark on the last move goes first, and a move shown needs no question. */
-const askedNow = (g: Go) => (goAsked?.g === g && !goAsked.silent && goAsked.key === movesKey(g) && reasoned(g) && !g.result && !g.counting && !goLooking(g) && !coachNow(g) && !(goAdvice?.g === g && goAdvice.key === goAsked.key) ? goAsked : null)
+/** The question on the position as it stands. It joins a remark in passing on the last move; a move shown needs no question. */
+const askedNow = (g: Go) => (goAsked?.g === g && !goAsked.silent && goAsked.key === movesKey(g) && reasoned(g) && !g.result && !g.counting && !goLooking(g) && (!coachNow(g) || coachNow(g)!.passing) && !(goAdvice?.g === g && goAdvice.key === goAsked.key) ? goAsked : null)
 /** Says why the player's last move was good or costly, where that is sure; true when the game should stop for it. */
 async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
   const key = movesKey(g)
@@ -1031,6 +1039,8 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
       // the answer to a question is not met with silence
       if (asked && !asked.silent && asked.q.best === move)
         goCoached = { g, key, m: { colour: asked.q.colour, move, label: 'best', better: null }, said: 'That is where strong players would play too.', passing: true }
+      else if (asked && !asked.silent && asked.q.best !== move && (await whyReader(g).sound(g.moves)) && still())
+        goCoached = { g, key, m: { colour: asked.q.colour, move, label: 'good', better: null }, said: 'Not where strong players look first, but as good.', passing: true }
       return false
     }
     // a good move that few of the level would find is worth a stop
@@ -1140,13 +1150,16 @@ function showCoach(g: Go) {
   if (line.length || coachLettered) showLetters(line)
   $('coach').classList.toggle('following', !!line.length)
   coachLettered = !!line.length
+  $('coach-asked').hidden = !asked || !c
   if (asked) {
     $('coach').classList.remove('passing')
     button('coach-back').hidden = button('coach-line').hidden = true
     button('coach-show').hidden = false
-    $('coach-said').textContent = `${asked.q.text}${asked.hinted ? ` ${asked.q.hint}` : ''}`
+    // under the remark on the last move, where there is one: that stayed up through the turn, and the question was never seen
+    $(c ? 'coach-asked' : 'coach-said').textContent = `${asked.q.text}${asked.hinted ? ` ${asked.q.hint}` : ''}`
   }
   if (!c) return
+  if (asked) return tellCoach(c)
   const good = !!c.why?.good
   $('coach').classList.toggle('passing', !!c.passing)
   button('coach-back').hidden = good
@@ -1155,8 +1168,11 @@ function showCoach(g: Go) {
   button('coach-line').setAttribute('aria-pressed', String(coachLine))
   button('coach-on').textContent = good ? 'Go on' : 'Play on'
   button('coach-on').classList.toggle('primary', good)
-  $('coach-said').replaceChildren(icon(c.m.label), Object.assign(document.createElement('strong'), { textContent: ` ${c.m.move === 'pass' ? 'Passing' : c.m.move}.` }), ` ${c.said}`)
+  tellCoach(c)
   button('coach-show').hidden = !c.m.better || c.m.better === 'pass'
+}
+function tellCoach(c: NonNullable<typeof goCoached>) {
+  $('coach-said').replaceChildren(icon(c.m.label), Object.assign(document.createElement('strong'), { textContent: ` ${c.m.move === 'pass' ? 'Passing' : c.m.move}.` }), ` ${c.said}`)
 }
 button('coach-hint').onclick = () => {
   if (!go) return chessCoach.hint()
@@ -3345,7 +3361,7 @@ const chessCoach = {
     $('coach').hidden = !h && !a && !p
     // the card is shared with go, where a good move has other buttons
     $('coach').classList.toggle('passing', !!p)
-    button('coach-line').hidden = true
+    button('coach-line').hidden = $('coach-asked').hidden = true
     button('coach-hint').hidden = !a || a.hinted
     button('coach-back').hidden = button('coach-on').hidden = !h
     button('coach-show').hidden = !!p

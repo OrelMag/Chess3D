@@ -112,6 +112,36 @@ describe('why a move of go is good or costly', () => {
     expect(await new WhyReader(settings, network(false).think, () => 12).ask(start, level('B2', 0.9))).toBeNull()
   })
 
+  it('knows a move as good as the first choice, so that the answer to a question is not met with silence', async () => {
+    const { think } = network()
+    // H4 is worth as much as G5; B2 is not
+    const flat = async (go: Go): Promise<Reading> => ({ ...(await think(go)), ...(go.moves[3] === 'H4' ? { win: go.turn === 'w' ? 0.8 : 0.2, lead: go.turn === 'w' ? 3 : -3 } : {}) })
+    const reader = new WhyReader(settings, flat, () => 12)
+    expect(await reader.sound([...start, 'G5'])).toBe(true)
+    expect(await reader.sound([...start, 'H4'])).toBe(true)
+    expect(await reader.sound([...start, 'B2'])).toBe(false)
+    expect(await reader.sound([...start, 'pass'])).toBe(false)
+  })
+
+  it('does not ask about stones that play never comes near', async () => {
+    const large: GoSettings = { size: 19, scoring: 'area', komi: KOMI.area }
+    const names = new Go(large)
+    const ask = async (points: string[]) => {
+      const think = async (go: Go): Promise<Reading> => {
+        const s = (go.moves[2] === 'D16' ? 1 : -1) * (go.turn === 'b' ? 1 : -1)
+        const ownership = new Float32Array(361)
+        for (const p of points) ownership[names.parse(p)!] = 0.9 * s
+        const move = go.moves.length === 2 ? names.parse('D16')! : Array.from({ length: 361 }, (_, p) => p).find((p) => go.legal(p))!
+        return { moves: [{ move, p: 0.9 }], win: 0.5 + 0.3 * s, lead: 5 * s, ownership }
+      }
+      const level = async (): Promise<Reading> => ({ moves: [{ move: names.parse('K10')!, p: 0.9 }], win: 0.5, lead: 0, ownership: new Float32Array(361) })
+      return new WhyReader(large, think, () => 12).ask(['Q4', 'K11'], level)
+    }
+    expect(await ask(['D14', 'E14', 'F14', 'E15'])).toMatchObject({ hint: 'Look around E14.' })
+    // beside White's last move the level answers; the far side is not what sets the two apart
+    expect(await ask(['S9', 'S10', 'T9', 'T10'])).toMatchObject({ idea: 'answer', points: [], hint: 'Strong players would play somewhere on the D line.' })
+  })
+
   it('asks whether the last move must be answered when the better one is far from it', async () => {
     // Black's third move is far from G5 now, and the level answers beside it
     const reader = new WhyReader(settings, network().think, () => 12)
