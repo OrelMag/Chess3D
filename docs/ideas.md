@@ -154,7 +154,7 @@ Nothing is in progress. Suggested order:
 - [x] A guided game of go, third step: after the game, which ideas were seen and missed, with the lessons that fit, and help that fades (M) (`9b206ad`)
 - [x] The guided game of go on 13×13 and 19×19, its reasons measured there as on 9×9 (`8ca5d87`)
 - [x] The go coach on large boards after an audit: fewer stops, and reasons confirmed by KataGo’s own network (`5136b3b`)
-- [ ] The go coach’s fading help by board size: one miss forgets an idea on every size, and an answer as good as the first choice does not count
+- [x] The go coach’s fading help by board size: one miss no longer wipes an idea, and an answer as good as the first choice counts (`0c2130e`)
 - [x] The guided game at chess: a question before a move that is easily missed, the ideas seen and missed after the game with the lessons that fit, and help that fades (`e57f054`)
 - [x] Ladders and other ideas shown in the lessons: moves numbered as in a diagram, what follows, and Watch it first (`3ddafb9`)
 - [x] The professional at go keeps what it has read from move to move, and reads on while the player thinks, on a computer’s graphics card
