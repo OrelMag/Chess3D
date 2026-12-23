@@ -104,12 +104,13 @@ body {
 }
 
 /* in front of a pale background */
+/* a table under it is far darker than the background: the letters are dark enough for both, in a pale glow */
 .pale .plate {
-  color: #2a1c13;
-  text-shadow: none;
+  color: #1f130b;
+  text-shadow: 0 0 3px rgb(240 232 218 / 0.7), 0 0 10px rgb(240 232 218 / 0.7);
 }
 .pale .who span {
-  color: #5d4a3a;
+  color: #2a1c13;
 }
 
 /* ---- side panel ---- */
@@ -355,6 +356,11 @@ button:disabled {
   padding-inline: 4px;
   font-size: 14px;
   white-space: nowrap;
+}
+/* with Next mistake there are three after a review, too wide for the side panel: the last takes a row of its own */
+#reviewing,
+#go-review .tools {
+  flex-wrap: wrap;
 }
 /* against the computer there are four of these, too many for one row: two to a row */
 .playing:has(#hint:not([hidden])):has(#draw:not([hidden])) {
@@ -851,7 +857,6 @@ a {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 2;
   pointer-events: none;
   font-size: 30px;
 }

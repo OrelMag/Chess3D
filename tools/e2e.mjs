@@ -137,6 +137,8 @@ await p.waitForFunction(() => /Nf6 is a blunder.*players rated 600|Nf6 is a blun
 await p.waitForTimeout(2500)
 await p.screenshot({ path: '.shots/e-review.png' })
 assert.match(await standing(), /bnf6/)
+// with a second mistake there would be three buttons here: all stay within the panel
+assert.deepEqual(await p.evaluate(() => { const next = document.querySelector('#next-fault'), was = next.hidden; next.hidden = false; const edge = document.querySelector('#panel').getBoundingClientRect().right; const out = [...document.querySelectorAll('#reviewing button:not([hidden])')].filter((b) => b.getBoundingClientRect().right > edge).map((b) => b.id); next.hidden = was; return out }), [])
 await p.click('#better')
 assert.doesNotMatch(await standing(), /bnf6/)
 step(`review: ${verdict} ${await p.textContent('#advice')}`)
@@ -408,6 +410,14 @@ assert.equal(await moves(), 'E5 D5 C3')
 await p.keyboard.press('End'); await p.waitForTimeout(300)
 assert.equal(await p.isVisible('#go-play-on'), false)
 step('go: looking back, the game waits')
+// a phone turned on its side and back: the whole board is in view each time, from as far as before
+const far = () => p.evaluate(() => staunton.table.stage.camera.position.length())
+const turnTo = async (width, height) => { await p.setViewportSize({ width, height }); await p.waitForTimeout(2000); return far() }
+const upright = await turnTo(390, 844), across = await turnTo(844, 390)
+for (const [w, h, was] of [[390, 844, upright], [844, 390, across]]) { const d = await turnTo(w, h); assert.ok(Math.abs(d - was) < 0.5, `${w}×${h}: seen from ${d}, from ${was} before`) }
+for (const corner of ['A1', 'J1', 'A9', 'J9']) { const [x, y] = await point(corner); assert.ok(x > 0 && x < 844 && y > 0 && y < 390, `${corner} is out of the picture`) }
+await turnTo(1400, 800)
+step('go: turned on its side and back, the whole board stays in view')
 await p.click('#go-pass'); await p.click('#go-pass')
 assert.equal(await p.isVisible('#go-count'), true)
 await p.click('#go-done')

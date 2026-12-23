@@ -4155,7 +4155,7 @@ $('photo-bar').addEventListener('submit', (e) => {
   e.preventDefault()
   void savePhoto()
 })
-addEventListener('resize', () => (posing ? showFrame() : go && showGo(false)))
+addEventListener('resize', () => posing && showFrame())
 addEventListener('keydown', (e) => e.key === 'Escape' && posing && openPhoto(false))
 
 const copy = (id: string, text: () => string) => {
@@ -5171,6 +5171,9 @@ async function open() {
   table.pieces.onland = (p, hard) => knock((table.pieces.design.size[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)
   table.stage.resize()
+  // The go bowls stand by the shape of the picture. The window's own resize event comes before the stage has taken the new
+  // shape; this observer, made after the stage's, is told after it.
+  new ResizeObserver(() => go && !posing && showGo(false)).observe($('scene'))
   table.stage.setSoft(prefs.soft)
   table.stage.setShadows(prefs.shadows)
   looks.condition()
