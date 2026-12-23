@@ -89,6 +89,7 @@
           <button id="better" aria-pressed="false" hidden>Show better</button>
           <button id="next-fault" hidden>Next mistake</button>
           <button id="analysis-open" hidden>Analysis</button>
+          <button id="save-game">Save game</button>
         </div>
         <button id="answer" class="chess" hidden>Try again</button>
         <div id="maia-trouble" class="chess" role="status" hidden>
@@ -122,6 +123,7 @@
           <p id="go-problem-note" role="status" hidden></p>
           <p id="go-problem-count"></p>
           <div class="tools">
+            <button id="go-problem-hint">Hint</button>
             <button id="go-problem-again">Try again</button>
             <button id="go-problem-answer">Show the answer</button>
           </div>
@@ -471,9 +473,13 @@
         <fieldset id="clock-choice">
           <legend>Clock</legend>
           <label><input type="radio" name="time" value="none" checked /><span>None</span></label>
+          <label><input type="radio" name="time" value="1+0" /><span>1+0</span></label>
           <label><input type="radio" name="time" value="3+2" /><span>3+2</span></label>
+          <label><input type="radio" name="time" value="5+0" /><span>5+0</span></label>
           <label><input type="radio" name="time" value="10+5" /><span>10+5</span></label>
+          <label><input type="radio" name="time" value="15+10" /><span>15+10</span></label>
           <label><input type="radio" name="time" value="30+20" /><span>30+20</span></label>
+          <label><input type="radio" name="time" value="90+30" /><span>90+30</span></label>
         </fieldset>
         <details id="setup">
           <summary>Start from a position or a game</summary>
@@ -682,6 +688,7 @@
         <section role="tabpanel" id="set-play" aria-labelledby="tab-play">
           <label class="check"><input id="last-move" type="checkbox" /><span>Outline the last move</span></label>
           <label class="check chess"><input id="show-clock" type="checkbox" /><span>Chess clock beside the board in timed games</span></label>
+          <label class="check chess"><input id="show-loose" type="checkbox" /><span>Mark men that can be taken at a gain</span></label>
           <label class="check chess"><input id="show-eval" type="checkbox" /><span>Show who is winning</span></label>
           <label class="check go-only"><input id="go-show-moves" type="checkbox" /><span>List of the moves</span></label>
           <label class="check go-only"><input id="go-numbers" type="checkbox" /><span>Move numbers on the stones</span></label>
@@ -693,13 +700,19 @@
           <button type="button" id="install" hidden>Install as an app</button>
           <div class="tools">
             <button type="button" id="copy-pgn" class="chess">Copy game (PGN)</button>
+            <button type="button" id="save-pgn" class="chess">Save game (PGN)</button>
             <button type="button" id="copy-fen" class="chess">Copy position (FEN)</button>
             <button type="button" id="copy-sgf" class="go-only">Copy game (SGF)</button>
             <button type="button" id="save-sgf" class="go-only">Save game (SGF)</button>
           </div>
           <details>
             <summary>About the opponent</summary>
-            <p>
+            <p class="go-only">
+              At go you play KataGo’s Human SL network, trained on people’s games. It picks moves that players of the chosen rank choose,
+              from 20 kyu to 9 dan, mistakes included; the professional plays as professionals did in 2023. Given thinking time, it reads
+              ahead and plays better. At capture go the computer is a small search of our own.
+            </p>
+            <p class="chess">
               Up to 2600 you play Maia‑3, a network from the University of Toronto trained on human games. It picks moves that people of
               the chosen rating choose, mistakes included. Ratings follow Lichess. From 1900 up it also calculates with Stockfish. Beyond
               2600 you play Stockfish itself.

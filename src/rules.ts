@@ -178,3 +178,31 @@ export function factsOf(c: Chess, history: readonly Move[]): Fact[] {
     facts.push({ title: 'Repetition', text: 'This position has come up twice. The third time, the game is a draw.' })
   return facts
 }
+
+// ---- men in danger ---------------------------------------------------------------
+const PRICE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 }
+/** What the side to move wins by taking on a square, when each side takes back with its cheapest man or stops. */
+function winsOn(c: Chess, at: Square): number {
+  const takes = c.moves({ verbose: true }).filter((m) => m.to === at && m.captured)
+  if (!takes.length) return 0
+  const cheapest = takes.reduce((a, b) => (PRICE[b.piece] < PRICE[a.piece] ? b : a))
+  c.move(cheapest)
+  const won = PRICE[cheapest.captured!] - winsOn(c, at)
+  c.undo()
+  return Math.max(0, won)
+}
+/**
+ * The men of both sides that the other side can take at a gain: with nobody to take back, or for one worth less. Those
+ * of the side to move are judged as if it did nothing about them.
+ */
+export function inDanger(c: Chess): Square[] {
+  const [men, turn, castling, , ...counts] = c.fen().split(' ')
+  return (['w', 'b'] as const).flatMap((taker) => {
+    const board = new Chess(taker === turn ? c.fen() : [men, taker, castling, '-', ...counts].join(' '), { skipValidation: true })
+    return board
+      .board()
+      .flat()
+      .filter((p) => p && p.color !== taker && p.type !== 'k' && winsOn(board, p.square) > 0)
+      .map((p) => p!.square)
+  })
+}

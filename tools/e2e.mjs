@@ -551,24 +551,39 @@ step('chess: the 2D board with flat figures, slid, zoomed, turned and played on'
 // a problem through the dialog, with the game set aside: a move in none of its lines is taken back, the right ones solve it
 await p.click('#new'); await p.check('input[name=go-who][value=problem]'); await p.check('input[name=go-level][value=easy]'); await p.click('#new-start')
 await p.waitForFunction(() => staunton.go().settings.problem && !document.querySelector('#go-problem-answer').disabled)
-const lines = await p.evaluate(async () => (await (await fetch('goproblems.json')).json()).find((q) => q.id === staunton.go().settings.problem.id))
+const linesHere = () => p.evaluate(async () => (await (await fetch('goproblems.json')).json()).find((q) => q.id === staunton.go().settings.problem.id))
+const lines = await linesHere()
 const home = (b) => !!b.ok || (b.k ?? []).some(home)
 const enter = async (m) => { await p.fill('#go-typed-move', m); await p.press('#go-typed-move', 'Enter') }
+// a hint marks three points, one of them right, and typing a letter opens the place for a move
+await p.evaluate(() => { document.activeElement.blur(); document.querySelector('#more').open = false })
+await p.keyboard.press('d'); assert.equal(await p.evaluate(() => document.activeElement.id), 'go-typed-move')
 await enter(['K10', 'A19', 'T19', 'A1'].find((m) => ![...lines.b, ...lines.w].includes(m) && !lines.k.some((b) => b.m === m)))
 await p.waitForFunction(() => /none of this problem/.test(document.querySelector('#advice').textContent) && !staunton.go().moves.length)
-for (let next = lines.k, n = 0; next?.length; ) {
-  const mine = next.find(home)
-  await enter(mine.m); n++
-  if (mine.ok) break
-  await p.waitForFunction((n) => staunton.go().moves.length === n, ++n)
-  const answer = await p.evaluate(() => staunton.go().moves.at(-1))
-  next = mine.k.find((b) => b.m === answer).k
+const solve = async (lines) => {
+  for (let next = lines.k, n = 0; next?.length; ) {
+    const mine = next.find(home)
+    await enter(mine.m); n++
+    if (mine.ok) break
+    await p.waitForFunction((n) => staunton.go().moves.length === n, ++n)
+    const answer = await p.evaluate(() => staunton.go().moves.at(-1))
+    next = mine.k.find((b) => b.m === answer).k
+  }
+  await p.waitForFunction(() => /^Solved/.test(document.querySelector('#go-problem-note').textContent))
 }
-await p.waitForFunction(() => /^Solved/.test(document.querySelector('#go-problem-note').textContent))
+await solve(lines)
 await p.reload(); await p.waitForFunction(() => /^Solved/.test(document.querySelector('#go-problem-note').textContent))
 assert.match(await p.textContent('#go-problem-count'), /^1 of 140/)
+// after a wrong try it does not count as one in a row; the next, solved at the first try, does
+const inARow = () => p.evaluate(() => JSON.parse(localStorage.getItem('staunton.prefs')).goStreak)
+assert.equal(await inARow(), 0)
 await p.screenshot({ path: '.shots/e-go-problem.png' })
 await p.click('#go-problem-next'); await p.waitForFunction((id) => staunton.go().settings.problem.id !== id, lines.id)
+const second = await linesHere(); await solve(second); assert.equal(await inARow(), 1)
+await p.click('#go-problem-next'); await p.waitForFunction((id) => staunton.go().settings.problem.id !== id, second.id)
+await p.click('#go-problem-hint'); await p.waitForFunction(() => staunton.table.goban.view.liberties?.length === 3)
+await p.screenshot({ path: '.shots/e-go-hint.png' })
+assert.equal(await p.evaluate(() => staunton.go().settings.problem.missed), true)
 // the answer shown, then found by the player after all, is no longer only shown
 await p.click('#go-problem-answer'); await p.waitForFunction(() => /^The answer/.test(document.querySelector('#go-problem-note').textContent), null, { timeout: 60000 })
 await p.click('#go-problem-again')

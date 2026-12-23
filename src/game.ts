@@ -203,6 +203,10 @@ export class Game {
     if (this.since !== null) this.since = this.now()
   }
 
+  /** whether somebody's time runs */
+  get running(): boolean {
+    return !!this.clock && !this.result && this.since !== null
+  }
   /** Stops the clock until `resume`. */
   pause() {
     this.tick()

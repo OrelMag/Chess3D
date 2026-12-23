@@ -221,7 +221,7 @@ export class Table {
   private marks: Marks = {}
   private selected: string | null = null
 
-  mark(m: Pick<Marks, 'last' | 'check' | 'arrows' | 'shown'>) {
+  mark(m: Pick<Marks, 'last' | 'check' | 'arrows' | 'shown' | 'loose'>) {
     this.marks = m
     this.paint()
   }

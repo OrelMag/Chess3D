@@ -286,6 +286,8 @@ export interface Marks {
   arrows?: { from: string; to: string }[]
   /** squares to point out, in the arrows' blue */
   shown?: string[]
+  /** men that can be taken at a gain, ringed in red */
+  loose?: string[]
 }
 const ARROWS = 4
 
@@ -366,7 +368,10 @@ export class Board {
             float told = m.g > 0.25 && m.g < 0.75 ? smoothstep(0.39 - w, 0.39 + w, edge) * (1.0 - smoothstep(0.475 - w, 0.475 + w, edge)) : 0.0;
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.2, 0.5, 0.85), vec3(0.03, 0.2, 0.42), pale), told * 0.9);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.62, 0.12), step(0.75, m.g) * 0.6);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.05, 0.02), m.a * 0.9 * (1.0 - smoothstep(0.34, 0.74, d)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.05, 0.02), step(0.75, m.a) * 0.9 * (1.0 - smoothstep(0.34, 0.74, d)));
+            // half of it is a man in danger: a ring outside his foot
+            float danger = m.a > 0.25 && m.a < 0.75 ? smoothstep(0.4 - w, 0.4 + w, d) * (1.0 - smoothstep(0.465 - w, 0.465 + w, d)) : 0.0;
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.85, 0.1, 0.05), vec3(0.62, 0.03, 0.01), pale), danger * 0.9);
             float spot = m.b > 0.75 ? 1.0 - smoothstep(0.13 - w, 0.13 + w, d) : 0.0;
             float ring = m.b > 0.25 && m.b < 0.75 ? smoothstep(0.43 - w, 0.43 + w, d) * step(edge, 0.485) : 0.0;
             float t = max(spot, ring);
@@ -491,6 +496,7 @@ export class Board {
     for (const s of m.shown ?? []) a[at(s) + 1] = 128
     if (m.selected) a[at(m.selected) + 1] = 255
     for (const t of m.targets ?? []) a[at(t.square) + 2] = t.capture ? 128 : 255
+    for (const s of m.loose ?? []) a[at(s) + 3] = 128
     if (m.check) a[at(m.check) + 3] = 255
     const middle = (s: string) => [s.charCodeAt(0) - 96.5, Number(s[1]) - 0.5]
     let turned = false

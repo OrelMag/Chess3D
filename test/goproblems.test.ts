@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Go } from '../src/go'
-import { GO_LEVELS, pickGoProblem, region, solution, standing, type Branch, type GoLevel, type GoProblem } from '../src/goproblems'
+import { GO_LEVELS, pickGoProblem, region, solution, standing, type Branch, type GoLevel, type GoProblem, hintPoints } from '../src/goproblems'
 
 const all = JSON.parse(readFileSync('public/goproblems.json', 'utf8')) as GoProblem[]
 const board = (p: GoProblem) => new Go({ size: 19, scoring: 'territory', komi: 0, setup: { b: p.b, w: p.w }, first: 'b' })
@@ -76,5 +76,16 @@ describe('judging a problem', () => {
     const g = board(p)
     const at = (n: string) => { const q = g.parse(n); return q === null ? null : g.xy(q) }
     expect(region(p, at)).toEqual({ x: 2, y: 2.5, span: 3 })
+  })
+})
+
+describe('a hint', () => {
+  it('names three points, the wanted one among them and no other that works', () => {
+    const next = [{ m: 'C3' }, { m: 'D4', ok: 1 as const }, { m: 'E5', ok: 2 as const }]
+    expect(hintPoints(next, ['D5', 'E5', 'C4'])).toEqual(['C3', 'D4', 'D5'])
+  })
+  it('is empty where nothing works any more, or passing is right', () => {
+    expect(hintPoints([{ m: 'C3' }], ['D5'])).toEqual([])
+    expect(hintPoints([{ m: 'pass', ok: 1 }], ['D5'])).toEqual([])
   })
 })

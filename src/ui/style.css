@@ -594,6 +594,9 @@ fieldset input:focus-visible + span {
 #boards label {
   flex-basis: 45%;
 }
+#clock-choice label {
+  flex-basis: 22%;
+}
 /* what a choice looks like, in its own colours */
 .sample {
   display: inline-block;
@@ -1326,6 +1329,13 @@ body:not(.go) .go-only {
 #go-problem-count {
   color: var(--soft);
   font-size: 0.9em;
+}
+/* three do not fit beside one another: the answer has a line of its own */
+#go-problem .tools {
+  flex-wrap: wrap;
+}
+#go-problem-answer {
+  flex-basis: 100%;
 }
 #go-problem > button {
   width: 100%;

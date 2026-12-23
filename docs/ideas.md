@@ -79,6 +79,11 @@ Nothing is in progress. Suggested order:
 - [x] Hints and better moves as arrows on the board (`1c66bcd`)
 - [x] Settings in four parts beside the board, with samples of the woods and colours, and a shorter menu (`9678cc8`)
 - [ ] Your rank and progress at go, the same way
+- [x] Small things go had and chess had not: one game saved as a PGN file, the last seconds ticking, men in danger ringed, more clocks
+- [ ] A coach at chess, as at go: it stops at a costly move, says what went wrong and lets it be taken back (M)
+- [ ] Reasons in words at chess, for hints, explanations and reviews, as go gives them (M to L)
+- [ ] A small game for beginners at chess, such as a game of pawns, as capture go is (M)
+- [ ] Odds at chess, of material or time, as handicap stones are at go (S to M)
 - [x] Capture go for beginners (`48603da`)
 - [ ] Famous games and Chess960
 
@@ -97,6 +102,8 @@ Nothing is in progress. Suggested order:
 - [x] Clocks for go: byo-yomi or an increment, against the computer, a person or a friend online (`de29919`)
 - [x] Go problems at three levels, 420 from Go Game Guru, with answers to wrong moves (`d44d597`)
 - [x] Handicap stones (`1b45cbc`)
+- [x] Small things chess had and go had not: hints and a count in a row for problems, typing a point at once, and its own text about the opponent
+- [ ] Endgames of go to practise, as at chess (L)
 - [x] The computer playing itself at go, each side at its own rank, with Pause (`84a9b86`)
 - [x] Stones in the bowls and lids that rest on one another, as real ones do (`84a9b86`)
 - [x] Bowls that hold a set for the board (181 and 180 stones for 19×19, fewer for the small boards) and empty as the stones are played (`d047722`)

@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
-import { castlingTrouble, factsOf, whyNot, whyNotTyped, whyStuck } from '../src/rules'
+import { castlingTrouble, factsOf, inDanger, whyNot, whyNotTyped, whyStuck } from '../src/rules'
 
 const at = (fen: string) => new Chess(fen)
 const start = () => new Chess()
@@ -97,4 +97,24 @@ describe('a typed move that is allowed but not clear', () => {
     ['7k/4P3/8/8/8/8/7P/4K3 w - - 0 1', 'e7e8', /^Say what the pawn becomes: .*e8=N/],
     ['4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1', 'd5', 'Type that move as exd5.'],
   ])('%s %s', (fen, text, said) => expect(whyNotTyped(at(fen), text)).toMatch(said))
+})
+
+describe('men in danger', () => {
+  it.each([
+    ['nothing at the start', undefined, []],
+    ['a loose man, whoever is to move', '4k3/8/8/3n4/8/8/8/3RK3 b - - 0 1', ['d5']],
+    ['the same, for the side that takes', '4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1', ['d5']],
+    ['not one that is defended against a dearer man', '4k3/8/4p3/3n4/8/8/8/3RK3 w - - 0 1', []],
+    ['a dearer man attacked by a pawn, though defended', '4k3/8/4p3/3n4/4P3/8/8/4K3 w - - 0 1', ['d5']],
+    ['one attacked twice and defended once', '4k3/8/4p3/3n4/8/8/3R4/3RK3 w - - 0 1', []],
+    ['a pawn attacked twice by rooks and defended once by a rook', '3rk3/8/8/3p4/8/8/3R4/3RK3 w - - 0 1', ['d5']],
+    ['not when the taker is pinned', '4r1k1/8/8/3p4/4N3/2N5/8/4K3 w - - 0 1', ['d5', 'e4']],
+    ['nor to the king when it is defended', '4k3/4Q3/3B4/8/8/8/8/4K3 b - - 0 1', []],
+  ] as [string, string | undefined, string[]][])('%s', (_, fen, men) => expect(inDanger(new Chess(fen)).sort()).toEqual(men))
+  it('leaves the game as it was', () => {
+    const c = new Chess('4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1')
+    const before = c.fen()
+    inDanger(c)
+    expect(c.fen()).toBe(before)
+  })
 })

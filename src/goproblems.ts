@@ -99,3 +99,17 @@ export function region(p: GoProblem, parse: (name: string) => [number, number] |
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, span: Math.max(x1 - x0, y1 - y0) + 1 }
 }
+
+/** The move wanted next: the authors' own, or another that works; none once the problem can no longer be solved. */
+export const wanted = (next: readonly Branch[]): Branch | undefined => next.find(leadsHome) ?? next.find(works)
+/**
+ * A hint: three points, one of them the move that is wanted. The others are wrong tries the authors wrote down, and then
+ * the nearest of `near`, the points one may play on, closest first. In the order of their names, which gives nothing away.
+ */
+export function hintPoints(next: readonly Branch[], near: readonly string[]): string[] {
+  const right = wanted(next)
+  if (!right || right.m === 'pass') return []
+  const wrong = next.filter((b) => !works(b) && b.m !== 'pass').map((b) => b.m)
+  const others = [...new Set([...wrong, ...near.filter((m) => !next.some((b) => b.m === m))])]
+  return [right.m, ...others.slice(0, 2)].sort()
+}
