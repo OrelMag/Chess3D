@@ -90,6 +90,30 @@ describe('why a move of go is good or costly', () => {
     expect(w.said).not.toContain('G5')
   })
 
+  it('asks before a move that few of the level would find, and names it nowhere', async () => {
+    const { think } = network()
+    const reader = new WhyReader(settings, think, () => 12)
+    const level = (name: string, p = 0.7) => async (): Promise<Reading> => ({ moves: [{ move: empty.parse(name)!, p }, { move: empty.parse('G5')!, p: 1 - p }], win: 0.5, lead: 0, ownership: new Float32Array(81) })
+    // three in ten find it
+    expect(await reader.ask(start, level('B2'))).toBeNull()
+    expect(await reader.ask(start, level('G5'))).toBeNull()
+    const q = (await reader.ask(start, level('B2', 0.9)))!
+    expect(q).toMatchObject({ colour: 'w', best: 'G5' })
+    expect(q.text).toMatch(/still open to both/)
+    expect(q.hint).toBe('Look around H4.')
+    expect(q.text + q.hint).not.toContain('G5')
+    // beside Black's last move at G7
+    expect((await reader.ask(start, level('H8', 0.9)))!.text).toMatch(/still open to both/)
+    expect(await new WhyReader(settings, network(false).think, () => 12).ask(start, level('B2', 0.9))).toBeNull()
+  })
+
+  it('asks whether the last move must be answered when the better one is far from it', async () => {
+    // Black's third move is far from G5 now, and the level answers beside it
+    const reader = new WhyReader(settings, network().think, () => 12)
+    const level = async (): Promise<Reading> => ({ moves: [{ move: empty.parse('B2')!, p: 0.9 }], win: 0.5, lead: 0, ownership: new Float32Array(81) })
+    expect((await reader.ask(['E5', 'C3', 'C2'], level))!.text).toMatch(/^Must you answer Black’s last move/)
+  })
+
   it('numbers a line only where each number has a point of its own', () => {
     const w = { line: ['A1', 'B1', 'A1', 'C1'], begins: 'b' as const }
     expect(numbered(empty, w as never)).toEqual([{ text: '1', p: empty.parse('A1'), as: 'b' }, { text: '2', p: empty.parse('B1'), as: 'w' }])

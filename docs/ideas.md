@@ -149,7 +149,7 @@ Nothing is in progress. Suggested order:
 - [x] Lessons at go on the common ideas: ladders, nets, snapbacks, races, seki, ko threats, shape and sente (`af9aa91`)
 - [x] Help during play at go: a pressed group's liberties and ladders, a rules aide, and a coach that stops at costly moves (`48603da`)
 - [x] A guided game of go, first step: the coach says why a move is good or costly, on 9×9, checked by playing both choices on (`e206468`)
-- [ ] A guided game of go, second step: a question before the move, where strong players and those of the level would choose differently, and principles for the opening (M)
+- [x] A guided game of go, second step: a question before the move, where strong players and those of the level would choose differently, and principles for the opening (M)
 - [ ] A guided game of go, third step: after the game, which ideas were seen and missed, with the lessons that fit, and help that fades (M)
 - [x] Ladders and other ideas shown in the lessons: moves numbered as in a diagram, what follows, and Watch it first (`3ddafb9`)
 - [x] The professional at go keeps what it has read from move to move, and reads on while the player thinks, on a computer’s graphics card

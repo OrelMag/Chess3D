@@ -1165,14 +1165,23 @@ step('go: the coach stops at a costly move, shows a better one, and lets a sound
 await p.click('#new'); await p.check('input[name=go-coach][value=why]'); await p.click('#new-start')
 await p.waitForFunction(() => !document.querySelector('#new-game').open && !staunton.go().moves.length); await p.waitForTimeout(1000)
 const big = () => p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { b: '15k' } }); for (const m of 'E5 F6 F5 E6 D6 D5 D4 C5 C6 C4 D3 C3 C2'.split(' ')) g.play(m); staunton.enterGo(g) })
-await big(); await stone('B2'); await p.waitForSelector('#coach:not([hidden])', { timeout: 90000 })
+// where the device is fast enough, it asks first, and says where to look only when asked
+await big()
+if (await p.waitForSelector('#coach-hint:not([hidden])', { timeout: 30000 }).catch(() => null)) {
+  assert.match(await p.textContent('#coach-said'), /^Must you answer Black’s last move/); await p.screenshot({ path: '.shots/e-ask.png' })
+  await p.click('#coach-hint'); assert.match(await p.textContent('#coach-said'), /Look around/); assert.doesNotMatch(await p.textContent('#coach-said'), /G5/)
+  step('go: the coach asks before a move that is easily missed')
+}
+await stone('B2'); await p.waitForSelector('#coach:not([hidden])', { timeout: 90000 })
 const said = await p.textContent('#coach-said'); assert.match(said, /B2\. .*with the best move\./); assert.doesNotMatch(said, /G5/)
 // a device too slow to play both choices on has the plain coach instead
 if (await p.isVisible('#coach-line')) {
 await p.click('#coach-line'); assert.ok(await p.locator('#go-letters i').count() > 3); await p.screenshot({ path: '.shots/e-why.png' })
 await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-why-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
-await p.click('#coach-back'); await p.waitForFunction(() => staunton.go().moves.length === 13 && document.querySelector('#coach').hidden && !document.querySelector('#go-letters i'))
-await stone('G5'); await p.waitForSelector('#coach:not([hidden])', { timeout: 90000 })
+await p.click('#coach-back'); await p.waitForFunction(() => staunton.go().moves.length === 13 && !document.querySelector('#go-letters i'))
+// the question stands again
+assert.equal(await p.isVisible('#coach-back'), false)
+await stone('G5'); await p.waitForFunction(() => /G5/.test(document.querySelector('#coach-said').textContent) && !document.querySelector('#coach').hidden, null, { timeout: 90000 })
 assert.match(await p.textContent('#coach-said'), /G5\. .*Had you played elsewhere/); assert.equal(await p.isVisible('#coach-back'), false)
 await p.click('#coach-line'); await p.waitForTimeout(800); await p.screenshot({ path: '.shots/e-why-elsewhere.png' })
 await p.click('#coach-on'); await p.waitForFunction(() => staunton.go().moves.length === 15, null, { timeout: 60000 })

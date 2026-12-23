@@ -52,6 +52,7 @@
         <p id="coach-said" role="status"></p>
         <div class="tools">
           <button id="coach-back" class="primary">Take it back</button>
+          <button id="coach-hint" hidden>Give me a hint</button>
           <button id="coach-line" aria-pressed="false" hidden>Show what happens</button>
           <button id="coach-show">Show a better move</button>
           <button id="coach-on">Play on</button>
@@ -387,7 +388,7 @@
               <label><input type="radio" name="go-coach" value="all" /><span>Every mistake</span></label>
               <label><input type="radio" name="go-coach" value="why" /><span>With reasons</span></label>
             </fieldset>
-            <p class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. With reasons, on 9×9 and a device fast enough to play on and check them, it also says why a good move was good. In games without a clock.<span id="go-coach-where"></span></p>
+            <p class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. With reasons, on 9×9 and a device fast enough to play on and check them, it also says why a good move was good, and asks a question before a move that is easily missed. In games without a clock.<span id="go-coach-where"></span></p>
             <p class="note">The computer plays as people of that rank play, from KataGo’s network trained on their games. It is downloaded once, about 27 MB.<span id="go-where"></span></p>
           </div>
           <details id="go-file">

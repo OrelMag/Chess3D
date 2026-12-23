@@ -46,6 +46,21 @@ export interface GoWhy {
   said: string
 }
 
+/** What to ask the player before a move that matters: the question, and a hint for who asks for one. */
+export interface GoQuestion {
+  colour: Stone
+  best: string
+  /** the empty points it is about, to be marked with the hint */
+  points: number[]
+  text: string
+  hint: string
+}
+/** Strong players mostly agree on the move, and few of the player's level would find it. */
+const SURE = 0.35
+export const RARE = 0.25
+/** How long the opening lasts, on 9×9, for the questions about it. */
+const OPENING = 12
+
 const blacks = (go: Go, r: Reading) => {
   const s = go.turn === 'b' ? 1 : -1
   return { lead: s * r.lead, win: go.turn === 'b' ? r.win : 1 - r.win, own: r.ownership.map((x) => s * x) }
@@ -88,6 +103,27 @@ function middle(go: Go, points: number[]): string {
   return go.name(points[at.reduce((b, q, i) => (far(q) < far(at[b]) ? i : b), 0)])
 }
 
+const apart = (go: Go, p: number, q: number) => {
+  const [[ax, ay], [bx, by]] = [go.xy(p), go.xy(q)]
+  return Math.max(Math.abs(ax - bx), Math.abs(ay - by))
+}
+/** The question for a position, from what the better move wins over the one the level would play; null where there is nothing sure to ask. */
+function question(go: Go, best: number, usual: number, found: ReturnType<typeof between>): string | null {
+  const them = NAME[otherStone(go.turn)]
+  if (found?.kind === 'own stones') return 'Some of your stones are in danger. Which, and how do you help them?'
+  if (found?.kind === 'their stones') return `Some of ${them}’s stones are weak. Which, and where do you play against them?`
+  if (go.last >= 0 && apart(go, usual, go.last) <= 2 && apart(go, best, go.last) > 3) return `Must you answer ${them}’s last move, or is there something bigger?`
+  if (found) return 'A part of the board is still open to both. Where, and who gets there first?'
+  if (go.moves.length >= OPENING) return null
+  // the opening, where nothing changes hands yet: what sets the two moves apart on the board
+  const height = (p: number) => Math.min(...go.xy(p).flatMap((v) => [v, go.size - 1 - v])) + 1
+  if (height(usual) <= 2 && height(best) >= 3) return 'Low stones gain little this early. Where does one stand higher?'
+  const room = (p: number) => Math.min(...[...go.board.keys()].filter((q) => go.board[q]).map((q) => apart(go, p, q)))
+  if (room(best) > room(usual)) return 'Where is there more room, further from the stones?'
+  if (room(best) < room(usual)) return 'This is no time to play far away. Where do the stones meet?'
+  return null
+}
+
 const percent = (x: number) => `${Math.round(x * 100)}%`
 /** What to ask oneself next time. */
 const ASK = {
@@ -120,7 +156,7 @@ function tell(go: Go, w: Omit<GoWhy, 'said'>, cost: { lost: number; before: numb
 export class WhyReader {
   private lines = new Map<string, Promise<Line>>()
   /** the first choice in the position last asked about */
-  private choice: { key: string; best: Promise<string> } | null = null
+  private choice: { key: string; best: Promise<string>; sure: number } | null = null
   private stopped = false
   constructor(
     readonly settings: GoSettings,
@@ -147,8 +183,8 @@ export class WhyReader {
     const made = this.playOn(this.at(moves))
     this.lines.set(key, made)
     made.catch(() => this.lines.delete(key))
-    // a move, its rival and elsewhere, for the last few turns
-    if (this.lines.size > 9) this.lines.delete(this.lines.keys().next().value!)
+    // a move, its rivals and elsewhere, for the last few turns
+    if (this.lines.size > 12) this.lines.delete(this.lines.keys().next().value!)
     return made
   }
 
@@ -169,10 +205,10 @@ export class WhyReader {
   private best(go: Go): Promise<string> {
     const key = go.moves.join(' ')
     if (this.choice?.key === key) return this.choice.best
-    const best = this.think(go).then(({ moves: [{ move }] }) => (move === 'pass' ? 'pass' : go.name(move)))
-    this.choice = { key, best }
-    best.catch(() => (this.choice = null))
-    return best
+    const choice: { key: string; sure: number; best: Promise<string> } = { key, sure: 0, best: this.think(go).then(({ moves: [{ move, p }] }) => ((choice.sure = p), move === 'pass' ? 'pass' : go.name(move))) }
+    this.choice = choice
+    choice.best.catch(() => (this.choice = null))
+    return choice.best
   }
 
   /** Works out ahead, while the player thinks, what the next move will be measured against. */
@@ -182,6 +218,27 @@ export class WhyReader {
     if (best === 'pass') return
     await this.line([...moves, best])
     if (moves.at(-1) !== 'pass') await this.line([...moves, 'pass'])
+  }
+
+  /** What to ask before the next move, seen beside the eyes of the player's own level; null where the move matters little or is easily found. */
+  async ask(moves: readonly string[], level: (go: Go) => Promise<Reading>): Promise<GoQuestion | null> {
+    if (!this.plies() || moves.at(-1) === 'pass') return null
+    const go = this.at(moves)
+    const best = await this.best(go)
+    if (best === 'pass' || this.choice!.sure < SURE) return null
+    const point = go.parse(best)!
+    const r = await level(go)
+    const usual = r.moves[0].move
+    if (usual === 'pass' || usual === point || (r.moves.find((m) => m.move === point)?.p ?? 0) >= RARE) return null
+    const [good, other] = [await this.line([...moves, best]), await this.line([...moves, go.name(usual)])]
+    const s = go.turn === 'b' ? 1 : -1
+    const chances = (l: Line) => (go.turn === 'b' ? l.first.win : 1 - l.first.win)
+    if (judgeGo(s * (good.first.lead - other.first.lead), chances(good) - chances(other)) === 'good' || s * (good.last.lead - other.last.lead) < 1) return null
+    const found = between(go, go.turn, good, other)
+    const text = question(go, point, usual, found)
+    if (!text) return null
+    const hint = found ? `Look around ${middle(go, found.points)}.` : `Strong players would play somewhere on the ${best[0]} line.`
+    return { colour: go.turn, best, points: found?.points.filter((p) => !go.board[p]) ?? [], text, hint }
   }
 
   /** What there is to say of the last of `moves`: its cost, and the reason where one holds. Null where nothing is sure. */
