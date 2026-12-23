@@ -263,6 +263,7 @@ const resumed = (() => {
   }
 })()
 let game = resumed ?? new Game({ elo: prefs.elo, playerElo: prefs.elo, player: 'w', time: null })
+/** not there yet while the page shows only the main menu, from which Settings can be opened all the same */
 let table: Table
 let started = resumed !== null
 let side: Color = game.settings.player
@@ -951,11 +952,12 @@ function coachThinks(of: Go, position: Go): Promise<Reading> {
   return r
 }
 /**
- * Whether the coach looks over the player's moves here: in an untimed game against the computer. Not on the card of an
- * iPhone or iPad, where every look brings the page nearer its end, nor where a look takes seconds.
+ * Whether the coach looks over the player's moves here: in an untimed game against the computer, and not where a look
+ * takes seconds. On an iPhone's or iPad's card only in the page without a 3D scene (`flat`), as beside one the browser
+ * ended the page (docs/iphone-gpu.md).
  */
 const coached = (g: Go) => coachable(g) && goPlayer.lookAt(g.size) < SLOWEST
-const coachable = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(appleMobile() && goPlayer.gpu)
+const coachable = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(appleMobile() && goPlayer.gpu && !flat)
 const SLOWEST = 4000
 /** the turns of each game that found the device too slow for what the coach was asked for */
 const slowTurns = new WeakMap<Go, number>()
@@ -1254,7 +1256,6 @@ button('coach-on').onclick = () => {
   showGo(false)
   void goReply()
 }
-if (appleMobile()) $('go-coach-where').textContent = ' On an iPhone or iPad it rests while the graphics card plays.'
 button('coach-off').onclick = () => {
   if (go) prefs.goCoach = 'off'
   else prefs.coach = 'off'
@@ -1560,6 +1561,7 @@ const sideNear = (g: Go): Color => (g.settings.problem?.lesson ? (g.settings.pro
 let dressed: Promise<unknown> = Promise.resolve()
 /** The go board's build and wood and the stones' material, as chosen in Settings; says whether the board was made anew. */
 function dressGo(): boolean {
+  if (!table) return false
   const rebuilt = table.setGoStand(isGoStand(prefs.goStand) ? prefs.goStand : 'table')
   table.goban.setWood(isGoWood(prefs.goWood) ? prefs.goWood : 'kaya')
   table.goban.setStones(isGoStones(prefs.goStones) ? prefs.goStones : 'shell', prefs.goWear === 'worn')
@@ -1611,7 +1613,7 @@ let goOnShow: { board: ArrayLike<number>; last: number; numbers: ArrayLike<numbe
 const points = (n: number) => `${n} point${n === 1 ? '' : 's'}`
 function showGo(animate: boolean) {
   const g = go
-  if (!g) return
+  if (!g || !table) return
   const score = g.counting ? g.score() : null
   const review = goReview()
   if (!review) goImproving = false
@@ -3595,6 +3597,7 @@ function finish() {
 // ---- advice ---------------------------------------------------------------------
 let evaluating: AbortController | null = null
 function evaluate() {
+  if (!table) return
   evaluating?.abort()
   // the bar would give a puzzle away
   const hidden = !prefs.evaluation || (!!game.settings.puzzle && stage() !== 'solved') || (drillStage() ?? 'over') !== 'over' || !!game.settings.course || !!game.settings.pawns || (!!game.settings.online && !game.result)
@@ -3723,6 +3726,7 @@ function showLead() {
   }
 }
 function refreshMarks() {
+  if (!table) return
   const { chess, last } = position()
   showLead()
   tendSketch()
@@ -4168,7 +4172,7 @@ goGpu.onchange = () => {
   chooseGraphics(goGpu.checked)
   // on an iPhone a second network started in the same page had Safari reload it, as the first one's memory on the
   // card is not given back in time: the page is loaded again instead, the game kept, and the network starts once
-  if (appleMobile() && (people.started || katago.started || goOnly || pageFor(go) !== 'full')) {
+  if (table && appleMobile() && (people.started || katago.started || goOnly || pageFor(go) !== 'full')) {
     keepGo()
     reloadFor('the graphics card setting changed')
     return
@@ -4730,6 +4734,7 @@ button('top').onclick = () => lookFrom(!planned() && !above)
 const planned = () => !siteTesting && (go ? prefs.goView : prefs.chessView) === '2d'
 /** Has the table show the game in 2D or 3D, as chosen for it; `lookFrom` then takes the view there. Resolves once the men are changed. */
 function showPlan(): Promise<void> {
+  if (!table) return Promise.resolve()
   const plan = planned()
   document.body.classList.toggle('plan', plan)
   const b = button('view')
@@ -4859,8 +4864,20 @@ button('panel-toggle').onclick = () => openPanel(!$('panel').classList.contains(
 button('settings-open').onclick = () => {
   // on a small screen the board stands over the settings, so that what is chosen can be seen
   openPanel(false)
+  openSettings()
+}
+/** Settings show the choices for the game on the table; over the main menu, where there is none yet, for either. */
+function openSettings() {
+  $('settings-games').hidden = !!table
+  if (!table) {
+    document.querySelector<HTMLInputElement>(`input[name="settings-game"][value="${prefs.game === 'go' ? 'go' : 'chess'}"]`)!.checked = true
+    settingsFor()
+  }
   dialog('settings').showModal()
 }
+/** The choices are told apart by the page's `go`, which nothing else goes by while there is no board; it is taken off as Settings closes. */
+const settingsFor = () => document.body.classList.toggle('go', chosen('settings-game') === 'go')
+document.querySelectorAll<HTMLInputElement>('input[name="settings-game"]').forEach((i) => (i.onchange = settingsFor))
 // The rules, with what they say of the position on the board
 button('rules-open').onclick = () => {
   openPanel(false)
@@ -4954,7 +4971,7 @@ soft.checked = prefs.soft
 soft.onchange = () => {
   prefs.soft = soft.checked
   savePrefs()
-  table.stage.setSoft(prefs.soft)
+  table?.stage.setSoft(prefs.soft)
 }
 const effort = $<HTMLInputElement>('effort')
 effort.checked = prefs.effort
@@ -4969,7 +4986,7 @@ shadows.checked = prefs.shadows
 shadows.onchange = () => {
   prefs.shadows = shadows.checked
   savePrefs()
-  table.stage.setShadows(prefs.shadows)
+  table?.stage.setShadows(prefs.shadows)
 }
 const showClock = $<HTMLInputElement>('show-clock')
 showClock.checked = prefs.clock
@@ -5021,10 +5038,12 @@ for (const [i, side, name] of [[0, 'w', 'white-wood'], [1, 'b', 'black-wood']] a
   offer(`${name}s`, name, Object.entries(TIMBERS).filter(([, t]) => t.side === side).map(([value, t]) => [value, t.name, `linear-gradient(100deg, ${t.early}, ${t.streak} 55%, ${t.late})`]), timbers()[i], () => {
     prefs.set = `${chosen('white-wood')}/${chosen('black-wood')}`
     savePrefs()
-    table.setTimbers(...timbers())
+    table?.setTimbers(...timbers())
   })
 // a page has the 3D scene or it does not, as the go network's place asks: the other kind is loaded once Settings is closed, with the game kept
 dialog('settings').addEventListener('close', () => {
+  // over the main menu no page is made yet: the choice made there decides which it will be
+  if (!table) return document.body.classList.remove('go')
   const wanted = pageFor(go)
   if (!go || go.settings.online || wanted === page) return
   keepGo()
@@ -5066,7 +5085,7 @@ goBare.checked = prefs.goBare
 goBare.onchange = () => {
   prefs.goBare = goBare.checked
   savePrefs()
-  if (!go) return
+  if (!go || !table) return
   void showPlan()
   showGo(false)
   lookFrom(false)
@@ -5088,7 +5107,7 @@ offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d
   prefs.design = value
   savePrefs()
   setOnly()
-  table.setDesign(design()).catch((e) => {
+  table?.setDesign(design()).catch((e) => {
     console.warn(e)
     if (value === prefs.design) say('These pieces could not be downloaded. Check the connection, then choose them again.')
   })
@@ -5097,7 +5116,7 @@ offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.na
   prefs.board = value
   savePrefs()
   woodOnly()
-  table.setBoard(boardLook())
+  table?.setBoard(boardLook())
 })
 woodOnly()
 setOnly()
@@ -5106,7 +5125,7 @@ coordinates.checked = prefs.coordinates
 coordinates.onchange = () => {
   prefs.coordinates = coordinates.checked
   savePrefs()
-  table.setBoard(boardLook())
+  table?.setBoard(boardLook())
 }
 const goCoordinates = $<HTMLInputElement>('go-coordinates')
 goCoordinates.checked = prefs.goCoordinates
@@ -5152,10 +5171,10 @@ goShowMoves.onchange = () => {
 }
 /** Two-way choices about the pieces and the board. */
 const looks = {
-  condition: () => table.setWear(prefs.condition === 'worn'),
-  knights: (animate = true) => table.pieces.setKnights(prefs.knights === 'king', animate),
-  border: () => table.setBoard(boardLook()),
-  lacquer: () => table.setBoard(boardLook()),
+  condition: () => table?.setWear(prefs.condition === 'worn'),
+  knights: (animate = true) => table?.pieces.setKnights(prefs.knights === 'king', animate),
+  border: () => table?.setBoard(boardLook()),
+  lacquer: () => table?.setBoard(boardLook()),
 }
 for (const name of ['condition', 'knights', 'border', 'lacquer'] as const)
   document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => {
@@ -5167,6 +5186,7 @@ for (const name of ['condition', 'knights', 'border', 'lacquer'] as const)
     }
   })
 function setBackdrop(name: BackdropName) {
+  if (!table) return
   table.setBackdrop(name).then(
     () => name === backdrop() && document.body.classList.toggle('pale', !!BACKDROPS[name].pale),
     (e) => {
@@ -5191,7 +5211,7 @@ function pickBackdrop(value: string) {
   setBackdrop(backdrop())
 }
 function setSurface(name: SurfaceName) {
-  table.setSurface(name).catch((e) => {
+  table?.setSurface(name).catch((e) => {
     console.warn(e)
     if (name === surface()) say('This table could not be downloaded. Check the connection, then choose it again.')
   })
@@ -6318,6 +6338,12 @@ async function open(target: Go | null, then?: () => void) {
     loading.querySelector('span')!.textContent = 'The board could not be shown. This page needs WebGL 2 and a working connection. Reload to try again.'
     return
   }
+  // begun behind the main menu, the scene may be older than what was chosen in Settings there
+  if (early) {
+    table.setTimbers(...timbers())
+    table.setBoard(boardLook())
+    await Promise.all([table.setDesign(design()), table.setBackdrop(backdrop())]).catch((e) => console.warn(e))
+  }
   setBackdrop(backdrop())
   if (surface() !== 'background') setSurface(surface())
   table.onframe = placeBadge
@@ -6421,6 +6447,7 @@ button('menu-go').onclick = () => openNewGame({ game: 'go', ...lately() })
 button('menu-lessons').onclick = () => openNewGame({ mode: 'lesson', who: 'lesson' })
 button('menu-puzzles').onclick = () => openNewGame({ mode: 'puzzle', who: 'problem' })
 button('menu-library').onclick = () => void openLibrary()
+button('menu-settings').onclick = openSettings
 
 let turned = 0
 addEventListener('resize', () => {

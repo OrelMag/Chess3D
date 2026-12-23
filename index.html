@@ -275,6 +275,7 @@
           <button id="menu-lessons"><strong>Lessons</strong><small>Step by step</small></button>
           <button id="menu-puzzles"><strong>Puzzles</strong><small>Find the best move</small></button>
           <button id="menu-library"><strong>Your games</strong><small>Kept on this device</small></button>
+          <button id="menu-settings"><strong>Settings</strong><small>Pieces, boards and play</small></button>
         </nav>
         <p id="menu-note" role="status"></p>
       </div>
@@ -418,7 +419,7 @@
               <label><input type="radio" name="go-coach" value="all" /><span>Every mistake</span></label>
               <label><input type="radio" name="go-coach" value="why" /><span>With reasons</span></label>
             </fieldset>
-            <p class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. With reasons, it stops on the larger boards only for a big loss or where your chances fell, and mentions the rest in passing; and on a device fast enough to play on and check them, it also says why a good move was good, and asks a question before a move that is easily missed. After the game it lists what you saw and missed, with lessons that fit; what you find in three games on a size of board it no longer asks about there. In games without a clock.<span id="go-coach-where"></span></p>
+            <p class="note">The coach stops the game at a costly move of yours, says what went wrong and lets you take it back. With reasons, it stops on the larger boards only for a big loss or where your chances fell, and mentions the rest in passing; and on a device fast enough to play on and check them, it also says why a good move was good, and asks a question before a move that is easily missed. After the game it lists what you saw and missed, with lessons that fit; what you find in three games on a size of board it no longer asks about there. In games without a clock.</p>
             <p class="note">The computer plays as people of that rank play, from KataGo’s network trained on their games. It is downloaded once, about 27 MB; KataGo at the far right is a network of its own, 29 MB more.<span id="go-where"></span></p>
           </div>
           <details id="go-file">
@@ -684,6 +685,10 @@
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog">
         <h1 id="settings-title">Settings</h1>
+        <fieldset class="modes" id="settings-games" aria-label="Settings for" hidden>
+          <label><input type="radio" name="settings-game" value="chess" checked /><span>Chess</span></label>
+          <label><input type="radio" name="settings-game" value="go" /><span>Go</span></label>
+        </fieldset>
         <div id="settings-tabs" role="tablist" aria-label="Settings">
           <button type="button" role="tab" id="tab-pieces" aria-controls="set-pieces"><span class="chess">Pieces</span><span class="go-only">Stones</span></button>
           <button type="button" role="tab" id="tab-board" aria-controls="set-board">Board</button>
