@@ -13,7 +13,7 @@ import { figures, FIGURES, isFigureSet } from './scene/figures'
 import { SketchLayer, toggled, type Shape } from './sketch'
 import { FlatTable } from './scene/flat'
 import { LiveTable } from './scene/live'
-import { fits, kept as keptPictures, portray, SHAPES } from './scene/portrait'
+import { fits, kept as keptPictures, photographed, portray, SHAPES } from './scene/portrait'
 import { Table, type Stones } from './scene/table'
 import { nameGoMove, nameGoOpening } from './gonames'
 import { GO_BOWLS, GO_STANDS, GO_STONES, GO_WOODS, isGoBowls, isGoStand, isGoStones, isGoWood } from './scene/goban'
@@ -44,12 +44,12 @@ import { found, lineOf, openingBy, OPENINGS, trained, trainingStage, written, ty
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, tock, wakeSound } from './sound'
 import { describeTime, GO_TIMES } from './goclock'
-import { chessEntry, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
+import { chessEntry, describe, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
 import { shelf } from './shelf'
 import { accepts, ASK_AGAIN, isCalm, mayOffer, offers, expectation, withClocks } from './draws'
 import { gamesToAdd, LISTS, mergeIdeas, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, SEEN, STEPS, type Learning } from './backup'
 import { answered as afterAnswer, chessLesson, dueLessons, goLesson, lessonsOf, trimmed, type Progress } from './lessons'
-import { drawLibrary } from './ui/library'
+import { drawLibrary, thumbnail } from './ui/library'
 import { drawProgress } from './ui/progress'
 import { captureMove, CROSSCUT, isCaptureLevel } from './capturego'
 import { readGroup, type GroupRead } from './goread'
@@ -288,8 +288,30 @@ function reloadFor(why: string) {
   } catch {
     // no reason kept
   }
+  goOnward()
   location.reload()
 }
+/**
+ * The page is about to be loaded again by the site itself: the next one goes straight on, past the main menu, and the
+ * curtain is down already, so that the pages between look like one that is loading. `done` is how far its bar has come.
+ * Kept with its time and not in the tab's own storage, which may not follow it into another process.
+ */
+const ONWARD = 'staunton.onward'
+function goOnward(done = 0) {
+  write(ONWARD, { at: Date.now(), done })
+  $('loading').classList.remove('gone', 'waiting')
+  progress(done)
+}
+/** how far the bar had come when the page before handed over, or null where no page of the site's did */
+const onward = (() => {
+  const o = read<{ at: number; done: number }>(ONWARD)
+  write(ONWARD, null)
+  return o && Date.now() - o.at < 60_000 ? o.done : null
+})()
+function progress(share: number) {
+  $('loading').style.setProperty('--done', String(share))
+}
+if (onward) progress(onward)
 maia.barred = () => {
   if (siteTesting) {
     // the test reads go alone; what asked for Maia is kept for it to show
@@ -321,7 +343,8 @@ let go: Go | null = (() => {
  * such a card. A game with a friend keeps the whole scene, and the
  * processor, as loading the page again would break the connection.
  */
-const invited = /[#&]join=/.test(location.hash)
+const invitation = () => /[#&]join=/.test(location.hash)
+const invited = invitation()
 type Page = 'full' | 'live' | 'flat'
 /**
  * The live board is off: beside it too the browser ended the page, in 9 of its last 16 runs on a phone, and why is not
@@ -351,13 +374,12 @@ const session = (key: string, value?: string | null) => {
 }
 const portraying = session(PORTRAY)?.match(/^(\d+),(\d+)$/)?.slice(1).map(Number) ?? null
 if (portraying) session(PORTRAY, null)
-/** what this page is; decided once, as it loads */
-const page: Page = portraying ? 'full' : pageFor(go)
-const flat = page === 'flat'
+/** what this page is; decided once, in `open`, when it is known what is played: until then nothing of it is made */
+let page: Page = 'full'
+let flat = false
 /** this page only knows go: chess loads another */
-const goOnly = page !== 'full'
-barGraphics(appleMobile() && !siteTesting && !goOnly)
-if (page === 'live') showingLive()
+let goOnly = false
+barGraphics(appleMobile() && !siteTesting)
 /** the review of a finished game of go, with the game and the number of moves it was made for */
 let goReviewOf: { g: Go; at: number; review: GoReview } | null =
   go?.result && savedGo?.review?.moves.length === go.moves.length ? { g: go, at: go.moves.length, review: savedGo.review } : null
@@ -528,7 +550,7 @@ function playerOf(g: Go): GoPlayer {
 const askedOf = (rank: string) => (appleMobile() || (goPlayer === katago && rank === REVIEW_RANK) ? goPlayer : rank === KATA ? katago : people)
 const thinkAs = (position: Go, rank: string) => askedOf(rank).think(position, rank)
 // a phone's card as in the test runs that lived; on a computer's too, where a look then takes half as long
-people.capture = katago.capture = appleMobile() ? goOnly : true
+people.capture = katago.capture = !appleMobile()
 /**
  * Whether costly or doubtful moves may be read through, by KataGo's network on a computer's graphics card. Not where
  * the card has been tried and was no good.
@@ -538,12 +560,25 @@ const readsThrough = () => prefs.effort && !appleMobile() && graphics === true &
  * The live board is set up and drawn before the network is started beside it, and then left a moment: the two at once,
  * just after chess, had the browser end the page on an iPhone (docs/iphone-gpu.md). Twelve seconds at most.
  */
-if (page === 'live')
-  people.calm = katago.calm = async () => {
-    const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
-    while (performance.now() < 12_000 && !(table?.stage.settled && $('loading').classList.contains('gone'))) await wait(100)
-    await wait(1500)
+const calmly = async () => {
+  const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+  const until = performance.now() + 12_000
+  while (performance.now() < until && !(table?.stage.settled && $('loading').classList.contains('gone'))) await wait(100)
+  await wait(1500)
+}
+/** Settles what this page is, before anything is made in it. */
+function becomes(kind: Page) {
+  page = kind
+  flat = kind === 'flat'
+  goOnly = kind !== 'full'
+  barGraphics(appleMobile() && !siteTesting && !goOnly)
+  if (kind === 'live') {
+    showingLive()
+    people.calm = katago.calm = calmly
   }
+  if (appleMobile()) people.capture = katago.capture = goOnly
+  askGraphics()
+}
 /** the move the computer is thinking about, so that it is asked only once */
 let goThinking: { g: Go; at: number } | null = null
 /** the game whose computer could not play its last turn */
@@ -1276,6 +1311,8 @@ async function markDead(g: Go) {
 }
 /** Puts the go board on the table for this game, in place of the chess set. */
 function enterGo(g: Go, animate = true) {
+  if (!table) return void open(g, () => enterGo(g, animate))
+  closeMenu()
   if (peerFor && g.settings.online?.id !== peerFor) hangUp()
   thinking?.abort()
   thinking = null
@@ -1360,10 +1397,42 @@ async function handOver(why: string) {
   const there = (crossOriginIsolated || appleMobile()) && !read('staunton.noHop') && (await fetch('hop.html', { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false))
   if (!there) return reloadFor(why)
   write('staunton.reloadReason', why)
+  goOnward(PICTURED)
   location.replace(hop)
 }
 /** Whether the lines are named at the edge: when it is wished, and in lessons, which speak of points by name. */
 const lettered = (g: Go | null) => prefs.goCoordinates || !!g?.settings.problem?.course
+/** how far the curtain's bar has come with the scene made and the board photographed, the page that plays taking the rest */
+const [SCENE, PICTURED] = [0.3, 0.8]
+/** The shapes this device's page last had, upright and on its side, for the photographs to be taken for both at once. */
+const SHAPE = 'staunton.shape'
+type PageShape = [number, number]
+const sideways = ([w, h]: PageShape) => (w > h ? 'wide' : 'tall')
+function rememberShape() {
+  const shape = pageSize() as PageShape
+  // a page that photographs may have the scene in the shape of another
+  if (!appleMobile() || !shape[0] || !shape[1] || $('scene').style.width) return
+  write(SHAPE, { ...read<Record<string, PageShape>>(SHAPE), [sideways(shape)]: shape })
+}
+/** The page's other shape, as it was last seen; without a browser's bars it is known before the phone was ever turned. */
+function otherShape(shape: PageShape): PageShape | null {
+  const other = sideways(shape) === 'wide' ? 'tall' : 'wide'
+  const seen = read<Record<string, PageShape>>(SHAPE)?.[other]
+  if (seen) return seen
+  if (!matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) return null
+  return [shape[1], shape[0]]
+}
+/** The shapes of page the board of `g` has still to be photographed for: none that was tried in the last hour. */
+async function unphotographed(g: Go): Promise<PageShape[]> {
+  if (prefs.goView === '2d') return []
+  const key = pictureKey(g)
+  const tried = portrayed(key)
+  const here = (portraying ?? pageSize()) as PageShape
+  const lacking: PageShape[] = []
+  for (const shape of [here, otherShape(here)])
+    if (shape && !tried.some((t) => fits(...t, ...shape)) && !(await photographed(key, shape))) lacking.push(shape)
+  return tried.length >= SHAPES ? [] : lacking
+}
 /** Sets the board out in the scene and photographs it for the page without one, unless that was done before. */
 async function takePictures(g: Go) {
   if (prefs.goView === '2d') return
@@ -1372,12 +1441,11 @@ async function takePictures(g: Go) {
   try {
     side = sideNear(g)
     const key = pictureKey(g)
-    const [w, h] = portraying ?? pageSize()
-    if (await keptPictures(key, w, h)) return
-    // not the tab's own storage, which may not follow it into another process
-    write('staunton.portrayed', { key, at: Date.now(), shapes: [...portrayed(key).filter((t) => !fits(...t, w, h)), [w, h]] })
+    const shapes = await unphotographed(g)
+    if (!shapes.length) return
+    // all of them before the first, which may fail; not in the tab's own storage, which may not follow it into another process
+    write('staunton.portrayed', { key, at: Date.now(), shapes: [...portrayed(key), ...shapes] })
     loading.classList.remove('gone')
-    loading.querySelector('span')!.textContent = 'Setting up the go board'
     document.body.classList.add('go')
     table.setClock(null, 'w')
     table.playGo(g.size, stones)
@@ -1387,13 +1455,15 @@ async function takePictures(g: Go) {
     // at once if they are there already
     await Promise.all([table.setBackdrop(backdrop()), table.setSurface(surface())])
     above = false
-    // behind the curtain the scene takes the size of the page that asked, which this one may not have
-    scene.style.width = `${w}px`
-    scene.style.height = `${h}px`
-    table.stage.resize()
-    table.stage.focus(null)
-    table.stage.view(side, 'seat', 0, false)
-    await portray(table, g.size, key, (f) => loading.style.setProperty('--done', String(f)))
+    for (const [i, [w, h]] of shapes.entries()) {
+      // behind the curtain the scene takes the size of the page that asked, which this one may not have
+      scene.style.width = `${w}px`
+      scene.style.height = `${h}px`
+      table.stage.resize()
+      table.stage.focus(null)
+      table.stage.view(side, 'seat', 0, false)
+      await portray(table, g.size, key, (f) => progress(SCENE + ((i + f) / shapes.length) * (PICTURED - SCENE)))
+    }
   } catch (e) {
     console.warn(`The 3D board could not be photographed, so it is drawn from above: ${e instanceof Error ? e.message : e}`)
   } finally {
@@ -1419,13 +1489,13 @@ async function wearPictures() {
   if (wearing !== wanted || go !== g) return pictures?.board.close()
   ;(table as unknown as FlatTable).dress(pictures, sideNear(g))
   if (pictures) return
-  // once for each board and shape of page, and for so many shapes: a phone turned on its side once loaded the page for
-  // ever, its bars there in one page and gone in the next. Without photographs the board is drawn by hand
   const size = pageSize()
-  const tried = portrayed(key)
-  if (tried.length >= SHAPES || tried.some((t) => fits(...t, ...size))) return
-  const again = () => {
+  const again = async () => {
     if (wearing !== wanted || go !== g) return
+    // a phone turned on its side has the board drawn by hand until a page next photographs it, for that shape as well:
+    // the page was once loaded again here, and at worst for ever, its bars there in one page and gone in the next.
+    // Only a board not photographed at all, one just chosen in Settings, has the page loaded again
+    if (portrayed(key).length || (await photographed(key)) || wearing !== wanted || go !== g) return
     // Settings stays open until the player has chosen everything
     if (document.querySelector('dialog[open]')) return void setTimeout(again, 500)
     session(PORTRAY, String(size))
@@ -1458,7 +1528,6 @@ async function settingUp(ready: Promise<unknown>) {
   const late = setTimeout(() => {
     // `takePictures` has a curtain of its own up, which stays until the pictures are taken
     if (!loading.classList.contains('gone')) return
-    loading.querySelector('span')!.textContent = 'Setting up the go board'
     loading.classList.add('waiting')
     loading.classList.remove('gone')
   }, 250)
@@ -2953,6 +3022,8 @@ function moveName(ply: number) {
 
 // ---- the game -------------------------------------------------------------------
 function begin(settings: Settings, setup?: Setup) {
+  if (!table) return void open(null, () => begin(settings, setup))
+  closeMenu()
   if (started) shelveChess(true)
   if (peerFor && settings.online?.id !== peerFor) hangUp()
   explaining?.control.abort()
@@ -3545,6 +3616,8 @@ async function hint() {
 function say(text: string | null) {
   $('advice').textContent = text
   $('advice').hidden = !text
+  // what keeps a game chosen in the main menu from starting is said there
+  $('menu-note').textContent = dialog('menu').open ? text : ''
   showTold()
 }
 /** On a small screen the menu is closed over what is said of the moves in an exercise, so it is said over the table as well. */
@@ -4209,7 +4282,8 @@ dialog('new-game').querySelector('form')!.addEventListener('submit', (e) => {
 })
 button('new-cancel').onclick = () => dialog('new-game').close('cancel')
 
-function openNewGame() {
+/** Asks for a new game: the one chosen last, or of the kind the main menu names. */
+function openNewGame(of?: { game?: 'chess' | 'go'; mode: string; who: string }) {
   // the site's test reads go alone: no game is begun meanwhile, and nothing covers its box
   if (siteTesting) return
   setupText.value = ''
@@ -4218,13 +4292,13 @@ function openNewGame() {
   $<HTMLInputElement>('turning').checked = prefs.turning
   openingChoice.value = openingBy(prefs.opening).id
   endgameChoice.value = endgameBy(prefs.endgame).id
-  for (const [name, value] of [['mode', prefs.mode], ['coach', prefs.coach], ['pawns', prefs.pawns], ['book', prefs.lessonBook], ['side', prefs.side], ['time', prefs.time], ['game', prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
+  for (const [name, value] of [['mode', of?.mode ?? prefs.mode], ['coach', prefs.coach], ['pawns', prefs.pawns], ['book', prefs.lessonBook], ['side', prefs.side], ['time', prefs.time], ['game', of?.game ?? prefs.game], ['go-size', String(prefs.goSize)], ['go-rules', prefs.goRules]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   $<HTMLSelectElement>('odds').value = 'none'
   goText.value = ''
   $<HTMLDetailsElement>('go-file').open = false
   $<HTMLSelectElement>('go-handicap').value = String(prefs.goHandicap)
-  for (const [name, value] of [['go-who', prefs.goWho], ['go-coach', prefs.goCoach], ['go-capture', prefs.goCapture], ['go-capture-who', prefs.goCaptureWho], ['go-capture-colour', prefs.goCaptureColour], ['go-book', prefs.goBook], ['go-colour', prefs.goColour], ['go-think', prefs.goThink], ['go-level', goLevel()], ['go-corner-side', prefs.goCornerSide]])
+  for (const [name, value] of [['go-who', of?.who ?? prefs.goWho], ['go-coach', prefs.goCoach], ['go-capture', prefs.goCapture], ['go-capture-who', prefs.goCaptureWho], ['go-capture-colour', prefs.goCaptureColour], ['go-book', prefs.goBook], ['go-colour', prefs.goColour], ['go-think', prefs.goThink], ['go-level', goLevel()], ['go-corner-side', prefs.goCornerSide]])
     document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((i) => (i.checked = i.value === value))
   $<HTMLInputElement>('go-turning').checked = prefs.turning
   $<HTMLSelectElement>('go-corner').value = CORNERS.some((c) => c.id === prefs.goCorner) ? prefs.goCorner : 'any'
@@ -4238,18 +4312,25 @@ function openNewGame() {
   goRankW.rank = prefs.goRankW
   showMode()
   showGame()
-  button('new-cancel').hidden = !started && !go
-  // on a first visit this dialog covers the menu, and a backup from another device may be waiting to be restored
+  button('new-cancel').hidden = !started && !go && !dialog('menu').open
+  // on a first visit this dialog covers the panel, and a backup from another device may be waiting to be restored
   button('new-library').hidden = started || !!go
   dialog('new-game').returnValue = ''
   dialog('new-game').showModal()
   // Start has the focus, for Enter, and would scroll a low screen past every choice
   dialog('new-game').scrollTop = 0
 }
-dialog('new-game').addEventListener('cancel', (e) => !started && !go && e.preventDefault())
+dialog('new-game').addEventListener('cancel', (e) => !started && !go && !dialog('menu').open && e.preventDefault())
 dialog('new-game').addEventListener('close', () => {
   if (dialog('new-game').returnValue === 'lessons') return wakeSound()
-  if (dialog('new-game').returnValue !== 'start') return started || go ? undefined : openNewGame()
+  if (dialog('new-game').returnValue !== 'start') return started || go || dialog('menu').open ? undefined : openNewGame()
+  // from the main menu, a page with the 3D scene is made first: chess and a game with a friend need it from the start.
+  // Other games of go have theirs chosen in `enterGo`
+  if (!table && (chosen('game') === 'chess' || chosen('go-who') === 'online')) return void open(null, startChosen)
+  startChosen()
+})
+/** Starts what is chosen in New game. */
+function startChosen() {
   wakeSound()
   openPanel(false)
   if (chosen('game') === 'go') {
@@ -4300,8 +4381,9 @@ dialog('new-game').addEventListener('close', () => {
     }
     if (goFile) {
       const recorded = goFile.recorded
-      enterGo(Go.restore({ ...goFile, settings: { ...goFile.settings, ...computer, ...names(goFile.settings.names), ...(goFile.result ? {} : goTime()) } }))
-      if (recorded?.winner && !go!.result) say(`The record ends with ${STONE_NAME[recorded.winner]} winning by ${points(recorded.margin!)}. Pass twice to count it here.`)
+      const g = Go.restore({ ...goFile, settings: { ...goFile.settings, ...computer, ...names(goFile.settings.names), ...(goFile.result ? {} : goTime()) } })
+      enterGo(g)
+      if (recorded?.winner && !g.result) say(`The record ends with ${STONE_NAME[recorded.winner]} winning by ${points(recorded.margin!)}. Pass twice to count it here.`)
       return
     }
     const size = Number(chosen('go-size')) as GoSize
@@ -4367,7 +4449,7 @@ dialog('new-game').addEventListener('close', () => {
   const player: Color = prefs.side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (prefs.side as Color)
   if (prefs.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)
   begin({ elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player, time, ...oddsFor(player) }, from)
-})
+}
 
 /** A game against a friend: set out at once, and the invitation sent. */
 function startOnlineChess() {
@@ -4414,7 +4496,7 @@ function startOnlineGo() {
   void invite()
 }
 
-button('new').onclick = openNewGame
+button('new').onclick = () => openNewGame()
 button('hint').onclick = () => void hint()
 button('explain').onclick = () => void explainMove()
 button('solution').onclick = () => void (game.settings.training ? trainingHelp(true) : puzzleSolution())
@@ -5952,7 +6034,10 @@ function openEntry(e: Entry) {
   dialog('library').close()
   if (dialog('new-game').open) dialog('new-game').close('cancel')
   const here = go ? go.settings.entry : started ? game.settings.entry : undefined
-  if (here === e.id) return
+  if (here === e.id) return resume()
+  // from the main menu, before there is a board; `enterGo` sees to it at go
+  if (!table && e.game === 'chess') return void open(null, () => openEntry(e))
+  closeMenu()
   if (peer) hangUp()
   if (e.game === 'go') {
     const g = Go.restore(forOpening(e))
@@ -6137,27 +6222,48 @@ setInterval(() => {
 }, 100)
 
 // ---- curtain up -----------------------------------------------------------------
-async function open() {
+/** The 3D scene with chess set out in it; `to` is how far the curtain's bar comes with it. */
+const makeTable = (to = 1) =>
+  Table.open(
+    $<HTMLCanvasElement>('scene'),
+    { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged), refused },
+    design(),
+    timbers(),
+    boardLook(),
+    backdrop(),
+    (f) => progress((onward ?? 0) + (to - (onward ?? 0)) * f),
+  )
+/** the scene, begun behind the main menu where any game will want it */
+let early: Promise<Table> | null = null
+let opening = false
+/**
+ * Makes the page that `target` is played on (chess where it is null), and goes on with the game on the table, or
+ * with `then` in its place.
+ */
+async function open(target: Go | null, then?: () => void) {
+  if (opening) return
+  opening = true
+  const fromMenu = dialog('menu').open
+  closeMenu()
   const loading = $('loading')
   // the test's `&noscene`: the page without a graphics context, which `&lost` only gives up once it was made
   if (/^#site-test.*&noscene\b/.test(testFlags)) {
     loading.classList.add('gone')
     return void import('./sitetest').then((t) => t.siteTest({ table: null, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   }
+  let kind: Page = portraying ? 'full' : pageFor(target)
+  // photographs still to be taken want the scene first: this page takes them and hands over once. Only where the player
+  // has just chosen, never in a page the site itself has loaded, so that no two pages can go on handing over
+  if (kind === 'flat' && fromMenu && target && (await unphotographed(target)).length) kind = 'full'
+  // this page photographs the board and hands over: the curtain stays down
+  const photographs = kind === 'full' && pageFor(target) !== 'full'
+  becomes(kind)
   document.body.classList.toggle('flat', flat)
   document.body.classList.toggle('live', page === 'live')
   try {
     if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'), backdrop())
-    else if (page === 'live') table = (await LiveTable.open($<HTMLCanvasElement>('scene'), backdrop(), (f) => loading.style.setProperty('--done', String(f)))).asTable
-    else table = await Table.open(
-      $<HTMLCanvasElement>('scene'),
-      { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged), refused },
-      design(),
-      timbers(),
-      boardLook(),
-      backdrop(),
-      (f) => loading.style.setProperty('--done', String(f)),
-    )
+    else if (page === 'live') table = (await LiveTable.open($<HTMLCanvasElement>('scene'), backdrop(), progress)).asTable
+    else table = await (early ?? makeTable(photographs ? SCENE : 1))
   } catch (e) {
     console.error(e)
     loading.querySelector('span')!.textContent = 'The board could not be shown. This page needs WebGL 2 and a working connection. Reload to try again.'
@@ -6176,6 +6282,8 @@ async function open() {
   table.stage.setShadows(prefs.shadows)
   looks.condition()
   looks.knights(false)
+  // no time runs while the main menu is up
+  game.resume()
   setOut()
   side = seat()
   // a game of go sets its own view
@@ -6189,7 +6297,7 @@ async function open() {
   addEventListener('hashchange', () => {
     if (/^#site-test/.test(location.hash)) reloadFor('the address changed to the test')
   })
-  loading.classList.add('gone')
+  if (!photographs) loading.classList.add('gone')
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
   if (import.meta.env.PROD && !/^#site-test.*&nosw\b/.test(testFlags)) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))
@@ -6203,7 +6311,8 @@ async function open() {
   // a page opened from a friend's invitation answers it, over whatever game was on the table
   const joining = /[#&]join=/.test(location.hash) ? location.hash : null
   if (joining) history.replaceState(null, '', location.pathname + location.search)
-  if (go) enterGo(go, false)
+  if (then) then()
+  else if (go) enterGo(go, false)
   else if (!started) {
     if (!joining) openNewGame()
   } else {
@@ -6224,4 +6333,60 @@ async function open() {
     void answerInvite(link)
   })
 }
-void open()
+// ---- the main menu ----------------------------------------------------------------
+/** Goes on with the game on the table; from a page that has only shown the main menu, makes its board first. */
+function resume() {
+  if (table) return closeMenu()
+  void open(go)
+}
+function closeMenu() {
+  if (dialog('menu').open) dialog('menu').close()
+}
+/**
+ * The main menu. A page begins with it, and has then made neither a board nor an opponent: on an iPhone chess and go
+ * need pages of different kinds, and a page that waits for the choice need not be loaded again for it.
+ */
+function openMenu() {
+  const there = go ? goEntry(go, null, null) : started ? chessEntry(game, null, null) : null
+  const said = there && describe(there)
+  button('menu-resume').hidden = !there
+  $('menu-game').textContent = there ? (there.game === 'go' ? 'Go' : 'Chess') + (said!.outcome === 'open' ? '' : `, ${said!.said.toLowerCase()}`) : ''
+  $('menu-detail').textContent = said ? `${said.title} · ${said.detail}` : ''
+  $('menu-board').replaceChildren(...(there ? [thumbnail(there)] : []))
+  $('menu-note').textContent = ''
+  dialog('menu').showModal()
+  // the first thing to press has the focus, for Enter
+  button(there ? 'menu-resume' : 'menu-chess').focus()
+}
+// without a game to go back to, or a board to show, nothing lies behind it
+dialog('menu').addEventListener('cancel', (e) => !table && e.preventDefault())
+// a browser may close a dialog in spite of that
+dialog('menu').addEventListener('close', () => !table && !opening && openMenu())
+button('menu-open').onclick = openMenu
+button('menu-resume').onclick = resume
+/** what New game shows for Chess and Go: the way they were last played, but no exercise, which have a place of their own */
+const playing = (mode: string, not: string[], else_: string) => (not.includes(mode) ? else_ : mode)
+const lately = () => ({ mode: playing(prefs.mode, ['lesson', 'puzzle'], 'play'), who: playing(prefs.goWho, ['lesson', 'problem'], 'computer') })
+button('menu-chess').onclick = () => openNewGame({ game: 'chess', ...lately() })
+button('menu-go').onclick = () => openNewGame({ game: 'go', ...lately() })
+button('menu-lessons').onclick = () => openNewGame({ mode: 'lesson', who: 'lesson' })
+button('menu-puzzles').onclick = () => openNewGame({ mode: 'puzzle', who: 'problem' })
+button('menu-library').onclick = () => void openLibrary()
+
+let turned = 0
+addEventListener('resize', () => {
+  clearTimeout(turned)
+  // the bars of a phone's browser move for a while
+  turned = window.setTimeout(rememberShape, 1500)
+})
+rememberShape()
+// a page the site loaded itself goes straight on, as do an invitation, the site's test and the tools (`#debug`, but `#menu&debug`)
+if (onward !== null || portraying || invited || siteTesting || (/^#(.*&)?debug$/.test(location.hash) && !/^#menu\b/.test(location.hash))) void open(go)
+else {
+  game.pause()
+  openMenu()
+  // on an iPhone or iPad the choice decides whether there is to be a scene; elsewhere there always is
+  if (!appleMobile()) (early = makeTable()).catch(() => undefined)
+  // an invitation opened in this tab only changes the address's end, and is answered by a page of its own
+  addEventListener('hashchange', () => !table && !opening && invitation() && reloadFor('an invitation was opened'))
+}

@@ -215,6 +215,7 @@ What follows from it:
 On iPhones and iPads:
 
 - **The graphics card is off at first.** Settings › Graphics card for the computer's go turns it on (`graphics.ts`). If the page dies while the network runs there, the setting is turned off again and a sentence says so.
+- **The main menu decides the page.** Since the main menu, a page makes nothing until a game is chosen, so opening the site and choosing chess or go loads no other page, unless the go board is still to be photographed. Turning the phone never loads a page: the board is drawn by hand until the next page that photographs, which then does both shapes. Checked in Chrome posing as an iPhone only.
 - **One network a page.** Changing the setting once the network has started reloads the page, with the game kept (`reloadFor` in `main.ts`). Starting a second network in the same page ran Safari out of memory.
 - **Maia is let go during go.** The chess opponent is unloaded when go begins and refused while it is played (`Maia.unload`, `maia.barred`). It loads again from the browser's cache when chess comes back.
 - **One look at a time** (the queue in `GoPlayer`).

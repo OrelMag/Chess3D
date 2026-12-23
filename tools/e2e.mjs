@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, pawns, goendgames, rules, offline) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, pawns, goendgames, rules, offline, menu, menuphone, menuturn) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'pawns', 'goendgames', 'rules', 'offline']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menuphone', 'menuturn']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -12,7 +12,7 @@ const plays = (name) => parts.includes(name)
 const drawing = { win32: ['--use-angle=d3d11', '--enable-gpu'], darwin: ['--use-angle=metal', '--enable-gpu'] }[process.platform] ?? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 const b = await chromium.launch({ channel: 'chrome', args: [...drawing, '--ignore-gpu-blocklist', '--mute-audio'] })
 // moves are typed all through, in the part of the menu that More opens
-const opened = () => { const k = 'staunton.prefs', v = JSON.parse(localStorage.getItem(k) ?? '{}'); if (v.more === undefined) localStorage.setItem(k, JSON.stringify({ ...v, more: true })) }
+const opened = () => { if (location.protocol === 'about:') return; const k = 'staunton.prefs', v = JSON.parse(localStorage.getItem(k) ?? '{}'); if (v.more === undefined) localStorage.setItem(k, JSON.stringify({ ...v, more: true })) }
 const fresh = async (how) => { const c = await b.newContext(how); await c.addInitScript(opened); return c }
 const context = await fresh({ viewport: { width: 1400, height: 800 } })
 let p = await context.newPage()
@@ -776,36 +776,123 @@ assert.equal(await pictured(), false)
 }
 await p.evaluate(() => document.querySelector('#view').click()); await p.waitForFunction(() => staunton.table.pictured, null, { timeout: 45000 })
 assert.equal(await p.evaluate(() => window.scenes), 0, 'the page made a WebGL context')
-// turned on its side, with the browser's bars there while a page photographs and gone while one plays: this loaded the page for ever
+// turned on its side the board is drawn by hand and the page is not loaded again, which it once was for ever; back upright the photographs return
 {
   let loads = 0
   const count = (f) => f === p.mainFrame() && loads++
   p.on('framenavigated', count)
-  // done once the photographs have been worn for a while on a page of the height it should have
-  const turnTo = async (width, playing, photographing) => {
-    let height = 0, calm = 0
-    for (const end = Date.now() + 45000; calm < 25; ) {
-      assert.ok(Date.now() < end && loads < 12, `turned to ${width} wide, the page was loaded ${loads} times and shows no photographs`)
-      const s = await p.evaluate(() => ({ flat: document.body.classList.contains('flat'), worn: !!window.staunton?.table?.pictured })).catch(() => null)
-      const want = s && !s.flat ? photographing : playing
-      if (want !== height) { height = want; await p.setViewportSize({ width, height }) }
-      calm = s?.flat && s.worn ? calm + 1 : 0
-      await p.waitForTimeout(100)
-    }
-  }
   const before = await played()
-  await turnTo(874, 402, 330)
-  assert.ok(loads <= 3, `the page was loaded ${loads} times for one turn`)
-  await p.screenshot({ path: '.shots/e-go-sideways.png' })
-  loads = 0
-  await turnTo(402, 714, 714); await turnTo(874, 402, 330); await turnTo(402, 714, 714)
-  assert.equal(loads, 0, 'turned back, the page was loaded again')
+  for (let i = 0; i < 2; i++) {
+    await p.setViewportSize({ width: 874, height: 402 }); await p.waitForTimeout(3500)
+    assert.equal(await pictured(), false)
+    await p.screenshot({ path: '.shots/e-go-sideways.png' })
+    await p.setViewportSize({ width: 402, height: 714 }); await p.waitForTimeout(2500)
+    assert.equal(await pictured(), true, 'upright again, the photographs are gone')
+  }
+  assert.equal(loads, 0, 'the phone was turned and the page loaded again')
   assert.equal(await played(), before)
   p.off('framenavigated', count)
 }
 await p.evaluate(() => staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', time: null }))
 await on(null); await p.waitForFunction(() => window.staunton?.table.pieces.all?.length === 32)
 step('go: photographs on an iPhone’s graphics card, the board drawn by hand once turned, the phone on its side and back, and chess in 3D after it')
+}
+// for the parts that begin in the main menu
+const front = `${process.argv[2]}#menu&debug`
+const table = () => p.waitForFunction(() => window.staunton && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 45000 })
+if (plays('menu')) {
+// the main menu, which a page begins with: the tools' own pages go past it, unless their address asks for it
+const desk = await fresh({ viewport: { width: 1200, height: 800 } })
+p = await desk.newPage(); watch(p)
+await p.goto(front); await p.waitForSelector('#menu[open]')
+assert.equal(await p.isVisible('#menu-resume'), false)
+await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-menu.png' })
+await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.waitForTimeout(200)
+assert.equal(await p.isVisible('#menu[open]'), true, 'the menu closed over nothing')
+// New game over it, given up and taken
+await p.click('#menu-lessons'); assert.equal(await p.textContent('#new-start'), 'Start lesson'); await p.click('#new-cancel')
+await p.click('#menu-go'); assert.equal(await p.isVisible('#go-section'), true); await p.click('#new-cancel')
+assert.equal(await p.isVisible('#menu[open]'), true)
+await p.click('#menu-chess'); await p.check('input[name=mode][value=local]'); await p.check('input[name=time][value="3+2"]'); await p.click('#new-start')
+await table(); assert.equal(await p.isVisible('#menu[open]'), false)
+assert.equal(await p.evaluate(() => staunton.game().settings.local), true)
+await p.evaluate(() => { for (const m of ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1c4', 'g8f6']) staunton.perform(m) })
+await p.click('#menu-open'); assert.match(await p.textContent('#menu-resume'), /Chess/); await p.click('#menu-resume')
+assert.equal(await p.isVisible('#menu[open]'), false)
+step('menu: a first visit, New game from it and back, and the menu during a game')
+// loaded again, the game waits in the menu and no time runs
+await p.reload(); await p.waitForSelector('#menu-resume:not([hidden])')
+const left = () => p.evaluate(() => staunton.game().clock.w)
+const kept = await p.evaluate(() => JSON.parse(localStorage.getItem('staunton.game')).clock.w)
+await p.waitForTimeout(5000); await p.screenshot({ path: '.shots/e-menu-resume.png' })
+await p.click('#menu-resume'); await table()
+assert.ok(kept - (await left()) < 4000, `the menu took ${kept - (await left())} ms off the clock`)
+assert.equal(await plies(), 6)
+step('menu: a timed game goes on with the time it had')
+// a puzzle that cannot be fetched, and a game of the library, taken from the menu
+await p.reload(); await p.waitForSelector('#menu[open]')
+await p.click('#menu-puzzles'); await p.click('#new-start'); await p.waitForFunction(() => window.staunton?.game().settings.puzzle)
+await p.reload(); await p.waitForSelector('#menu[open]')
+await p.click('#menu-library'); await p.waitForSelector('#library[open]'); await p.keyboard.press('Escape')
+assert.equal(await p.isVisible('#menu[open]'), true)
+await p.click('#menu-library'); await p.locator('#library-list button').first().click(); await p.waitForFunction(() => window.staunton?.game().ply === 6)
+await p.reload(); await p.waitForSelector('#menu[open]')
+await p.route('**/goproblems.json', (r) => r.fulfill({ status: 500 }))
+await p.click('#menu-puzzles'); await p.check('input[name=game][value=go]'); await p.click('#new-start')
+await p.waitForFunction(() => /could not be fetched/.test(document.querySelector('#menu-note').textContent))
+problems.splice(0, problems.length, ...problems.filter((x) => !/500/.test(x)))
+await p.unroute('**/goproblems.json')
+step('menu: puzzles and the library from it, and what went wrong said there')
+
+}
+if (plays('menuphone') || plays('menuturn')) {
+// an iPhone with the network on the graphics card: every choice in the menu is one page, or one handing over where the board is to be photographed
+const phone = await fresh({ viewport: { width: 402, height: 714 }, screen: { width: 402, height: 874 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
+p = await phone.newPage(); watch(p)
+await p.addInitScript(() => {
+  if (location.protocol === 'about:') return // between two visits, where nothing can be kept
+  if (!localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on')
+  const make = HTMLCanvasElement.prototype.getContext
+  window.scenes = 0
+  HTMLCanvasElement.prototype.getContext = function (kind, ...r) { if (/webgl/.test(kind)) window.scenes++; return make.call(this, kind, ...r) }
+})
+let loads = []
+p.on('framenavigated', (f) => f === p.mainFrame() && loads.push(/hop/.test(f.url()) ? 'hop' : 'page'))
+const menu = async () => { await p.goto('about:blank'); await p.goto(front); await p.waitForSelector('#menu[open]'); await p.waitForTimeout(600); loads = [] }
+const worn = () => p.waitForFunction(() => window.staunton?.go() && document.body.classList.contains('flat') && staunton.table.pictured && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 })
+const settled = async () => { await p.waitForTimeout(3000); return loads.filter((l) => l === 'page').length }
+const small = async (size) => { await p.click('#menu-go'); await p.check('input[name=game][value=go]'); await p.check(`input[name=go-size][value="${size}"]`); await p.check('input[name=go-who][value="people"]'); await p.click('#new-start') }
+if (plays('menuphone')) {
+await menu(); await p.screenshot({ path: '.shots/e-menu-phone.png' })
+assert.equal(await p.evaluate(() => window.scenes), 0, 'the menu made a 3D scene')
+await small(9); await worn()
+assert.equal(await settled(), 1, 'a first game of go loaded the page more than once')
+await menu(); await p.click('#menu-resume'); await worn()
+assert.equal(await settled(), 0, 'going on with go loaded the page again')
+await menu(); await small(9); await worn()
+assert.equal(await settled(), 0, 'a new game of go loaded the page again')
+await menu(); await p.click('#menu-chess'); await p.click('#new-start'); await table()
+assert.equal(await settled(), 0, 'chess after go loaded the page again')
+assert.equal(await p.evaluate(() => !staunton.go() && staunton.table.pieces.all.length), 32)
+step('menu: on an iPhone, one page for each choice')
+}
+if (plays('menuturn')) {
+// turned once, the other shape is known, and the next page that photographs does both
+await menu(); await small(9); await worn()
+await p.setViewportSize({ width: 874, height: 340 }); await p.waitForTimeout(3000)
+await menu(); await p.screenshot({ path: '.shots/e-menu-sideways.png' })
+await p.click('#menu-resume'); await worn(); assert.equal(await settled(), 1)
+await p.screenshot({ path: '.shots/e-go-sideways-pictured.png' })
+await p.setViewportSize({ width: 402, height: 714 }); await worn(); assert.equal(await settled(), 1)
+await menu(); await small(13); await worn(); assert.equal(await settled(), 1)
+await p.setViewportSize({ width: 874, height: 340 }); await p.waitForTimeout(500); await worn(); assert.equal(await settled(), 1, 'turned, the page was loaded again')
+// photographs that cannot be kept: drawn by hand, and no page after page
+await p.addInitScript(() => { if (location.protocol !== 'about:') Cache.prototype.put = () => Promise.reject(new Error('full')) })
+await menu(); await small(19); await p.waitForFunction(() => window.staunton?.go()?.size === 19 && document.body.classList.contains('flat'), null, { timeout: 60000 })
+assert.ok((await settled()) <= 1, 'without photographs the page is loaded over and over')
+await menu(); await p.click('#menu-resume'); await p.waitForFunction(() => window.staunton?.go()); assert.equal(await settled(), 0)
+step('menu: photographs for both ways to hold the phone, and none at all, without more pages')
+}
 }
 if (plays('library')) {
 // the library: games finished and left, chess and go, opened again, deleted and brought back, and saved as a file

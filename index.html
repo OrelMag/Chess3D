@@ -225,6 +225,7 @@
             <a id="go-guide" class="go-only" href="./go.html" target="_blank" rel="noopener">How to play Go</a>
           </div>
         </details>
+        <button id="menu-open">Main menu</button>
         <button id="new" class="primary">New game</button>
       </aside>
       <button id="panel-toggle" aria-controls="panel" aria-expanded="false">Menu</button>
@@ -259,6 +260,24 @@
         <p id="photo-note" role="status"></p>
       </form>
     </section>
+
+    <dialog id="menu" aria-labelledby="menu-title">
+      <div>
+        <h1 id="menu-title">Grand Strategy</h1>
+        <button id="menu-resume" hidden>
+          <span id="menu-board"></span>
+          <span><strong>Continue</strong><span id="menu-game"></span><small id="menu-detail"></small></span>
+        </button>
+        <nav aria-label="Main menu">
+          <button id="menu-chess"><strong>Chess</strong><small>A new game</small></button>
+          <button id="menu-go"><strong>Go</strong><small>A new game</small></button>
+          <button id="menu-lessons"><strong>Lessons</strong><small>Step by step</small></button>
+          <button id="menu-puzzles"><strong>Puzzles</strong><small>Find the best move</small></button>
+          <button id="menu-library"><strong>Your games</strong><small>Kept on this device</small></button>
+        </nav>
+        <p id="menu-note" role="status"></p>
+      </div>
+    </dialog>
 
     <dialog id="new-game" aria-labelledby="new-game-title">
       <form method="dialog">
