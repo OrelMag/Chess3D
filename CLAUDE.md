@@ -29,7 +29,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/openings.ts` | Names openings by position from `public/openings.tsv`, which `tools/openings/build.mjs` makes |
 | `src/puzzles.ts` | Chooses a puzzle for a rating from `public/puzzles.tsv`, which `tools/puzzles/build.mjs` makes, and judges the moves made in it. No DOM |
 | `src/endgames.ts` | The endgames to practise, where one stands in them and when a move lets the goal slip. `node tools/endgames/check.mjs` holds every position against Lichess's tablebases: run it when one is added. No DOM |
-| `src/progress.ts`, `src/ui/progress.ts` | The player's rating from the library's games against Maia, and its section and graph over the list |
+| `src/progress.ts`, `src/ui/progress.ts` | The player's rating from the library's games against Maia, and rank from those of go against the computer (`ratedGo`), and their section and graph over the list |
 | `src/setup.ts` | Reads a pasted FEN or PGN, cleans it (chess.js trusts castling rights and kings in check) and explains what is wrong with it. No DOM |
 | `src/online.ts` | Playing a friend online: the invitation and reply codes (squeezed WebRTC descriptions), the messages between the two pages and their checks, and how two copies of a game are reconciled. No DOM |
 | `src/net/peer.ts` | One WebRTC connection and its data channel, described in full before it is sent, since no server passes candidates on |

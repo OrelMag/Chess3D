@@ -1517,32 +1517,32 @@ body:not(.go) #go-letters {
 }
 
 /* ---- the player's rating, over their games ---- */
-#progress {
+.progress {
   display: grid;
   gap: 10px;
 }
-#progress .level {
+.progress .level {
   min-height: 0;
 }
-#progress .note {
+.progress .note {
   font-size: 13px;
 }
-#progress-graph {
+.progress figure {
   position: relative;
   margin: 0;
   outline-offset: 4px;
 }
-#progress-graph svg {
+.progress figure svg {
   display: block;
   width: 100%;
   height: 110px;
   overflow: visible;
 }
-#progress-graph .rule { stroke: var(--line); stroke-width: 1; }
-#progress-graph .run { fill: none; stroke: var(--brass); stroke-width: 2; stroke-linejoin: round; }
-#progress-graph circle { fill: var(--brass); stroke: #1f1510; stroke-width: 2; }
-#progress-graph text { fill: var(--soft); font: 12px var(--sans); font-variant-numeric: tabular-nums; }
-#progress-graph .tip {
+.progress figure .rule { stroke: var(--line); stroke-width: 1; }
+.progress figure .run { fill: none; stroke: var(--brass); stroke-width: 2; stroke-linejoin: round; }
+.progress figure circle { fill: var(--brass); stroke: #1f1510; stroke-width: 2; }
+.progress figure text { fill: var(--soft); font: 12px var(--sans); font-variant-numeric: tabular-nums; }
+.progress figure .tip {
   position: absolute;
   top: 0;
   translate: -50% 0;
@@ -1555,7 +1555,7 @@ body:not(.go) #go-letters {
   white-space: nowrap;
   pointer-events: none;
 }
-#progress-graph .tip[hidden] {
+.progress figure .tip[hidden] {
   display: none;
 }
 

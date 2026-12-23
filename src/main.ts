@@ -5287,6 +5287,7 @@ function showLibrary() {
   drawLibrary($('library-list'), of.slice(0, drawn), { open: openEntry, remove: (e) => void removeEntry(e) })
   $('library-empty').hidden = of.length > 0
   drawProgress($('progress'), which === 'go' ? null : progressOf(library))
+  drawProgress($('go-progress'), which === 'chess' ? null : progressOf(library, 'go'), 'go')
   button('library-more').hidden = of.length <= drawn
   showPractice()
   button('library-pgn').hidden = which === 'go' || !library.some((e) => e.game === 'chess')

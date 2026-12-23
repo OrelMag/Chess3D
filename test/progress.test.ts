@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { Game, type Settings } from '../src/game'
-import { chessEntry, type ChessEntry } from '../src/library'
-import { estimate, progressOf, ratedGames, type Played } from '../src/progress'
+import { Go, type GoSettings } from '../src/go'
+import { chessEntry, goEntry, type ChessEntry, type GoEntry } from '../src/library'
+import { estimate, GO_RANKS, progressOf, rankNumber, ratedGames, ratedGo, shortRank, type Played } from '../src/progress'
 
 const at = (against: number, score: number): Played => ({ when: 0, against, score, accuracy: null })
 let day = 0
@@ -37,5 +38,32 @@ describe('progress', () => {
     expect(p.run[1].rating).toBeGreaterThan(p.run[0].rating)
     expect([p.won, p.drawn, p.lost]).toEqual([3, 0, 1])
     expect(p.run.at(-1)!.rating).toBe(p.rating)
+  })
+})
+
+describe('progress at go', () => {
+  const game = (winner: 'b' | 'w', s: Partial<GoSettings> = {}): GoEntry => {
+    const g = new Go({ size: 19, scoring: 'area', komi: 7.5, computer: { w: '5k' }, entry: `go${day}`, ...s })
+    g.play('D4')
+    g.resign(winner === 'b' ? 'w' : 'b')
+    return goEntry(g, null, null, ++day)
+  }
+  it('writes ranks as one row of numbers', () => {
+    expect(['30k', '1k', '1d', '9d'].map(rankNumber)).toEqual([-29, 0, 1, 9])
+    expect([-29, 0.4, 0.6, 9].map(shortRank)).toEqual(['30k', '1k', '1d', '9d'])
+  })
+  it('counts games against a person’s rank only, and handicap on the full board', () => {
+    const setup = { b: ['Q4', 'D16'], w: [] }
+    const games = [game('b'), game('b', { computer: { w: 'pro' } }), game('b', { think: 'short' }), game('b', { computer: undefined }), game('b', { computer: { b: '5k', w: '5k' } }), game('b', { capture: 1, size: 9 }), game('w', { handicap: 2, setup, first: 'b' }), game('w', { handicap: 2, size: 9, setup: { b: ['C3'], w: [] } }), game('b', { setup })]
+    expect(ratedGo(games).map((g) => [g.against, g.score])).toEqual([[-4, 1], [-6, 0]])
+  })
+  it('puts an even score at the opponents’ rank, and moves less on a small board', () => {
+    const many = (n: number, s: Partial<GoSettings> = {}) => Array.from({ length: 12 }, (_, i) => game(i % n ? 'b' : 'w', s))
+    expect(Math.abs(progressOf(many(2), 'go')!.rating - -4)).toBeLessThan(0.4)
+    const big = estimate(ratedGo(many(12)), GO_RANKS)!
+    const small = estimate(ratedGo(many(12, { size: 9 })), GO_RANKS)!
+    expect(big.rating).toBeGreaterThan(-3)
+    expect(small.spread).toBeGreaterThan(big.spread)
+    expect(progressOf(many(2), 'chess')).toBeNull()
   })
 })

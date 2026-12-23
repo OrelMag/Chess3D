@@ -760,19 +760,33 @@
           <button type="button" id="library-practise" class="primary">Practise them</button>
           <button type="button" id="library-review" title="Finds your mistakes in the games not gone over yet, while this list is open"></button>
         </div>
-        <section id="progress" aria-label="Your progress at chess" hidden>
+        <section id="progress" class="progress" aria-label="Your progress at chess" hidden>
           <div class="level">
-            <output id="progress-rating"></output>
+            <output></output>
             <div>
               <strong>Your rating at chess</strong>
-              <p id="progress-said"></p>
+              <p></p>
             </div>
           </div>
-          <figure id="progress-graph" tabindex="0">
+          <figure tabindex="0">
             <svg role="img"></svg>
             <div class="tip" hidden></div>
           </figure>
           <p class="note">Worked out from your finished games against Maia, hints and moves taken back included, and on Lichess’s scale as Maia’s ratings are.</p>
+        </section>
+        <section id="go-progress" class="progress" aria-label="Your progress at go" hidden>
+          <div class="level">
+            <output></output>
+            <div>
+              <strong>Your rank at go</strong>
+              <p></p>
+            </div>
+          </div>
+          <figure tabindex="0">
+            <svg role="img"></svg>
+            <div class="tip" hidden></div>
+          </figure>
+          <p class="note">Worked out from your finished games against the computer at a rank, playing at once, moves taken back included. Handicap counts on the full board. The scale is that of the ranks it plays at, those of the KGS server; a small board tells less than a big one.</p>
         </section>
         <p id="library-note" role="status"></p>
         <p id="library-empty">No games here yet. Every game you finish is kept on this device, and those you leave unfinished can be taken up again. Games from another device come with a backup made there.</p>

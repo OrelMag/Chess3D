@@ -82,7 +82,7 @@ Nothing is in progress. Suggested order:
 - [x] A larger chess board on upright phones, seen from higher up (`1c66bcd`)
 - [x] Hints and better moves as arrows on the board (`1c66bcd`)
 - [x] Settings in four parts beside the board, with samples of the woods and colours, and a shorter menu (`9678cc8`)
-- [ ] Your rank and progress at go, the same way
+- [x] Your rank and progress at go, the same way
 - [x] Small things go had and chess had not: one game saved as a PGN file, the last seconds ticking, men in danger ringed, more clocks (`8565d7a`)
 - [x] A coach at chess, as at go: it stops at a costly move, says what went wrong and lets it be taken back (M)
 - [x] Reasons in words at chess, for hints, explanations and reviews, as go gives them (M to L)
