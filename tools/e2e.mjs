@@ -843,6 +843,13 @@ await p.waitForFunction(() => /could not be fetched/.test(document.querySelector
 problems.splice(0, problems.length, ...problems.filter((x) => !/500/.test(x)))
 await p.unroute('**/goproblems.json')
 step('menu: puzzles and the library from it, and what went wrong said there')
+// a game gone over from the menu, where no board has fetched the openings: its book moves are known all the same
+await p.evaluate((e) => new Promise((done) => { const r = indexedDB.open('staunton'); r.onsuccess = () => { const t = r.result.transaction('games', 'readwrite'), s = t.objectStore('games'); s.clear(); s.put(e); t.oncomplete = () => { r.result.close(); done() } } }), { id: 'm1', game: 'chess', when: 1.7e12, moves: 10, names: { w: 'Maia 1500', b: 'You' }, you: 'b', board: '8/8/8/8/8/8/8/8',
+  saved: { settings: { elo: 1500, playerElo: 1500, player: 'b', time: null, entry: 'm1' }, moves: 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6'.split(' '), clock: null, result: { winner: 'w', reason: 'resignation' } } })
+await p.reload(); await p.waitForSelector('#menu[open]')
+await p.click('#menu-library'); await p.click('#library-review')
+await p.waitForFunction(() => new Promise((done) => { const r = indexedDB.open('staunton'); r.onsuccess = () => { const q = r.result.transaction('games').objectStore('games').get('m1'); q.onsuccess = () => { r.result.close(); done(q.result.review?.labels[0] === 'book') } } }), null, { timeout: 60000, polling: 500 })
+step('menu: games gone over from it, with their openings')
 
 }
 if (plays('menusettings')) {
@@ -898,6 +905,11 @@ assert.equal(await settled(), 0, 'a new game of go loaded the page again')
 await menu(); await p.click('#menu-chess'); await p.click('#new-start'); await table()
 assert.equal(await settled(), 0, 'chess after go loaded the page again')
 assert.equal(await p.evaluate(() => !staunton.go() && staunton.table.pieces.all.length), 32)
+// during a game of go: chess needs another page, which starts the game chosen and does not ask for it again
+await menu(); await small(9); await worn(); await p.tap('#panel-toggle'); await p.waitForTimeout(400); await p.tap('#menu-open')
+await p.click('#menu-chess'); await p.check('input[name=mode][value=local]'); await p.click('#new-start')
+await p.waitForFunction(() => window.staunton && !staunton.go() && staunton.game().settings.local && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 45000 })
+assert.equal(await p.evaluate(() => document.querySelectorAll('dialog[open]').length), 0, 'the game chosen was asked for again')
 step('menu: on an iPhone, one page for each choice')
 }
 if (plays('menuturn')) {

@@ -262,12 +262,14 @@ const minds: Minds = { predict: (f, e, o) => maia.predict(f, e, o), search: (f, 
 
 interface Kept extends SavedGame {
   review?: Review | null
+  /** just begun, on a page that could not show it: the page loaded for it starts it, though no move is made yet */
+  begun?: boolean
 }
 const kept = read<Kept>('staunton.game')
 const resumed = (() => {
   const saved = kept
   try {
-    return saved && (saved.moves.length || saved.settings.start) ? Game.restore(saved) : null
+    return saved && (saved.moves.length || saved.settings.start || saved.begun) ? Game.restore(saved) : null
   } catch {
     return null
   }
@@ -276,6 +278,8 @@ let game = resumed ?? new Game({ elo: prefs.elo, playerElo: prefs.elo, player: '
 /** not there yet while the page shows only the main menu, from which Settings can be opened all the same */
 let table: Table
 let started = resumed !== null
+/** this page has begun a game that the next one is to start; kept each time, for the page saves the game as it goes too */
+let begun = false
 let side: Color = game.settings.player
 let thinking: AbortController | null = null
 /** moves in a row that each side has thought its game lost */
@@ -3096,6 +3100,7 @@ function begin(settings: Settings, setup?: Setup) {
   if (goOnly) {
     // chess needs the scene, which this page never made
     review = null
+    begun = true
     keep()
     return reloadFor('chess needs the 3D board')
   }
@@ -3760,6 +3765,19 @@ function arrowHere(): { from: string; to: string } | null {
 }
 /** names of openings; the game does without them if they cannot be downloaded */
 let book: Book | null = null
+/** The names of openings, fetched once; without them the site goes on, and the next to ask tries again. */
+let fetching: Promise<void> | null = null
+const loadBook = () =>
+  (fetching ??= fetch(`${import.meta.env.BASE_URL}openings.tsv`)
+    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+    .then((text) => {
+      book = parseBook(text)
+      showOpening()
+    })
+    .catch((e) => {
+      fetching = null
+      console.warn(`The names of openings could not be loaded: ${e.message}`)
+    }))
 function showOpening() {
   const name = book && openingOf(book, game.history.slice(0, shown()).map((m) => m.after))
   const [family, ...variation] = (name ?? '').split(': ')
@@ -3945,7 +3963,7 @@ function sync() {
 }
 const keep = () => {
   if (started) shelveChess()
-  write('staunton.game', started ? ({ ...game.save(), review } satisfies Kept) : null)
+  write('staunton.game', started ? ({ ...game.save(), review, ...(begun ? { begun } : {}) } satisfies Kept) : null)
 }
 let evaluated: { game: Game | null; ply: number } = { game: null, ply: -1 }
 
@@ -6011,6 +6029,8 @@ async function goOverGames() {
   const note = $('library-note')
   let done = 0
   let failed = false
+  // over the main menu no board has fetched them yet, and a review is kept as it is made
+  await loadBook()
   for (const e of todo) {
     if (control.signal.aborted) break
     // deleted since the list was made
@@ -6174,6 +6194,8 @@ for (const [id, kind, type] of [['library-pgn', 'chess', 'application/x-chess-pg
 const learning = () => Object.fromEntries([...LISTS, ...STEPS].map((k) => [k, prefs[k]])) as Learning
 button('library-backup').onclick = async () => {
   try {
+    // the game on the table is kept with the name of its opening
+    if (started) await loadBook()
     // the game on the table goes along, though it has not ended
     if (go) shelveGo(go, true), keepGo()
     else if (started) shelveChess(true), keep()
@@ -6388,13 +6410,7 @@ async function open(target: Go | null, then?: () => void) {
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
   if (import.meta.env.PROD && !/^#site-test.*&nosw\b/.test(testFlags)) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))
-  fetch(`${import.meta.env.BASE_URL}openings.tsv`)
-    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-    .then((text) => {
-      book = parseBook(text)
-      showOpening()
-    })
-    .catch((e) => console.warn(`The names of openings could not be loaded: ${e.message}`))
+  void loadBook()
   // a page opened from a friend's invitation answers it, over whatever game was on the table
   const joining = /[#&]join=/.test(location.hash) ? location.hash : null
   if (joining) history.replaceState(null, '', location.pathname + location.search)
