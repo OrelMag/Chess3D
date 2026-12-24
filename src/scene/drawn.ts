@@ -443,9 +443,10 @@ export class Hand {
     }
     const end = (n - 1) / 2
     g.strokeStyle = g.fillStyle = GO_WOODS[goban.wood].ink
-    const step = eye.see(ACROSS / 2, 0, 0).x - eye.see(-ACROSS / 2, 0, 0).x
+    // by how near the board is, not by a step across the page, which from the side comes to nothing
+    const step = eye.see(0, 0, 0).k * ACROSS
     // lacquer lines are a millimetre wide: from afar they look thin and pale, not thin and black
-    const wide = Math.abs(step) * 0.042
+    const wide = step * 0.042
     g.lineWidth = Math.max(0.75, wide)
     for (const outer of [false, true]) {
       g.globalAlpha = Math.min(1, wide / 0.75) * (outer ? 1 : 0.72)

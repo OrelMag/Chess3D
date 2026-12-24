@@ -751,6 +751,40 @@ await p.waitForTimeout(150)
 assert.equal(await pictured(), false, 'the photographs stay though the view was turned')
 await tap('E4'); await still()
 await p.screenshot({ path: '.shots/e-go-drawn.png' })
+// from the side the lines are as plain as from the seat: they once faded away there
+{
+  const lines = await p.evaluate(async () => {
+    const { stage, goban } = staunton.table
+    const { camera, controls } = stage
+    const was = camera.position.clone()
+    const frames = async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame) }
+    const canvas = document.querySelector('#scene')
+    /** how much darker the darkest pixel around a line's middle is than the wood in the middle of a square */
+    const seen = () => {
+      const k = canvas.width / canvas.clientWidth
+      const light = (x, z, r) => {
+        const v = was.clone().set(x, 0, z).project(camera)
+        const [px, py] = [((v.x + 1) / 2) * canvas.width, ((1 - v.y) / 2) * canvas.height].map(Math.round)
+        const d = canvas.getContext('2d').getImageData(px - r, py - r, 2 * r + 1, 2 * r + 1).data
+        const all = []; for (let i = 0; i < d.length; i += 4) all.push(d[i] + d[i + 1] + d[i + 2])
+        return Math.min(...all) / 3
+      }
+      const [a, b, c] = [30, 31, 39].map((q) => goban.centre(q))
+      const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+      const wood = light(...mid(b, c), 1)
+      return [mid(a, b), mid(a, c)].map((m) => Math.round(wood - light(...m, Math.ceil(k))))
+    }
+    const all = {}
+    for (const turn of [0, 0.25, 0.5, 0.75]) {
+      camera.position.setFromSphericalCoords(was.length(), 1, turn * 2 * Math.PI); controls.update(); await frames()
+      all[turn] = seen()
+    }
+    camera.position.copy(was); controls.update(); await frames()
+    return all
+  })
+  for (const [turn, darker] of Object.entries(lines)) assert.ok(darker.every((d) => d > 25), `lines missing on the drawn go board: ${turn} of a turn, ${JSON.stringify(lines)}`)
+  step(`go: the drawn board's lines from every side ${JSON.stringify(lines)}`)
+}
 for (const m of ['A1', 'D5', 'B1', 'F5', 'C1', 'E6']) { await tap(m); await still() }
 assert.equal(await played(), 'E5 E4 A1 D5 B1 F5 C1 E6')
 assert.deepEqual(await p.evaluate(() => [staunton.go().taken.w, staunton.table.goban.loose.w.lid.length, staunton.table.goban.stones().standing.length]), [1, 1, 7])
