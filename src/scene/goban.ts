@@ -392,6 +392,8 @@ export class Goban extends Arrangement {
   private numbers: InstancedMesh
   private numberCells = new InstancedBufferAttribute(new Float32Array(CAP * 2), 2)
   private numbered: ArrayLike<number> | null = null
+  /** whether the picture of the numbers is there */
+  private painted = false
   private numbersTurned = false
   private ring: Mesh
   /** per point: R black stone, G white stone, B what it counts for (64 Black, 192 White), A closed by ko */
@@ -548,7 +550,9 @@ export class Goban extends Arrangement {
     // lying on the stone, its top away from Black's edge
     label.rotateX(-Math.PI / 2)
     label.setAttribute('cell', this.numberCells)
-    const ink = new MeshBasicMaterial({ map: numberAtlas(), transparent: true, depthWrite: false })
+    // the numbers' own picture is painted when they are first shown (`showNumbers`): it takes 16 MB, and most games go without
+    const ink = new MeshBasicMaterial({ map: new CanvasTexture(document.createElement('canvas')), transparent: true, depthWrite: false })
+    ink.map!.colorSpace = SRGBColorSpace
     ink.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec2 cell;')
@@ -812,6 +816,12 @@ export class Goban extends Arrangement {
    * turns them to be read from White's side.
    */
   showNumbers(numbers: ArrayLike<number> | null, turned: boolean) {
+    if (numbers && !this.painted) {
+      this.painted = true
+      const ink = this.numbers.material as MeshBasicMaterial
+      ink.map!.dispose()
+      ink.map = numberAtlas()
+    }
     this.numbered = numbers
     this.numbersTurned = turned
     this.dirty = true
