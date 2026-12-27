@@ -401,6 +401,7 @@ let flat = false
 /** this page only knows go: chess loads another */
 let goOnly = false
 barGraphics(appleMobile() && !siteTesting && !besideScene())
+if (besideScene() && !siteTesting) showingLive()
 /** the review of a finished game of go, with the game and the number of moves it was made for */
 let goReviewOf: { g: Go; at: number; review: GoReview } | null =
   go?.result && savedGo?.review?.moves.length === go.moves.length ? { g: go, at: go.moves.length, review: savedGo.review } : null
@@ -571,7 +572,8 @@ function playerOf(g: Go): GoPlayer {
 const askedOf = (rank: string) => (appleMobile() || (goPlayer === katago && rank === REVIEW_RANK) ? goPlayer : rank === KATA ? katago : people)
 const thinkAs = (position: Go, rank: string) => askedOf(rank).think(position, rank)
 // a phone's card as in the test runs that lived; on a computer's too, where a look then takes half as long
-people.capture = katago.capture = !appleMobile()
+// (a phone whose scene stands behind the main menu goes over games from there too)
+people.capture = katago.capture = !appleMobile() || (besideScene() && !siteTesting)
 people.jspi = katago.jspi = suspends
 /** Whether a network has a place in this page now: always on a computer; on a phone while go is played or a game of go gone over. */
 const mayStand = () => !appleMobile() || siteTesting || !!go || !!goingOver
@@ -602,6 +604,8 @@ function becomes(kind: Page) {
   if (kind === 'live' || (beside && !siteTesting)) showingLive()
   if (kind === 'live') people.calm = katago.calm = calmly
   if (appleMobile()) people.capture = katago.capture = goOnly || beside
+  // one that went over games from the main menu may have been started on other terms than this page's
+  if (appleMobile()) for (const p of [people, katago]) p.restart()
   askGraphics()
 }
 /** the move the computer is thinking about, so that it is asked only once */
@@ -1621,6 +1625,14 @@ async function settingUp(ready: Promise<unknown>) {
   loading.classList.remove('waiting')
   loading.classList.add('gone')
 }
+/** On an iPhone or iPad the go network on the card is let go where nothing needs it any more. */
+function letNetworksGo() {
+  if (mayStand()) return
+  for (const p of [people, katago])
+    // one still being started is let go once it stands, unless it is wanted again by then; `gpu` is still of the start before
+    if (p.state === 'loading') void p.load().then(() => !mayStand() && p.gpu && p.restart(), () => undefined)
+    else if (p.gpu) p.restart()
+}
 /** Takes the go board away for a game of chess. */
 function leaveGo() {
   if (!go) return
@@ -1633,11 +1645,7 @@ function leaveGo() {
   prefs.game = 'chess'
   savePrefs()
   // on an iPhone or iPad the network's memory goes to Maia and Stockfish, as Maia's does when go begins; it starts again in a few seconds
-  if (appleMobile())
-    for (const p of [people, katago])
-      // one still being started is let go once it stands, unless go is back by then; `gpu` is still of the start before
-      if (p.state === 'loading') void p.load().then(() => !go && p.gpu && p.restart(), () => undefined)
-      else if (p.gpu) p.restart()
+  letNetworksGo()
   document.body.classList.remove('go')
   aimAt(null)
   showLetters([])
@@ -6089,6 +6097,7 @@ async function goOverGames() {
   }
   reviewers.close()
   if (goingOver === control) goingOver = null
+  letNetworksGo()
   if (done && !failed) note.textContent = `Gone over ${done} game${done === 1 ? '' : 's'}.`
   else if (!failed) note.textContent = ''
   showPractice()
