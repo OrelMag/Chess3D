@@ -14,7 +14,7 @@ import { Eye, Hand, HandGoban, plainPalette, readPalette, type Palette, type Pla
 import { GO_BOWLS, GO_STONES, type GoBowls, type GoStones, type GoWood } from './goban'
 import { GoOnly } from './goonly'
 import { STONE } from './pile'
-import { DENSITY, type Pictures } from './portrait'
+import { density, type Pictures } from './portrait'
 import { ROOMS } from './rooms'
 import type { Plan, Stones, Table } from './table'
 import { View } from './view'
@@ -289,7 +289,7 @@ export class FlatTable extends GoOnly {
     const { clientWidth: cw, clientHeight: ch } = c
     if (!cw || !ch) return
     // the photographs' own pixels, so that they are not drawn at another size
-    const dpr = DENSITY
+    const dpr = density()
     const [w, h] = [Math.round(cw * dpr), Math.round(ch * dpr)]
     // a canvas given its size anew gets new memory each time
     if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h]

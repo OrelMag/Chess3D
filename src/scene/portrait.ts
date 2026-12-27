@@ -14,9 +14,10 @@ import type { Table } from './table'
 
 const CACHE = 'staunton-portrait'
 /** changed when the pictures are made differently, so that old ones are taken again */
-const VERSION = 5
-/** pixels of the photographs to a CSS pixel, and samples averaged in each */
-export const DENSITY = 2.25
+const VERSION = 6
+/** pixels of the photographs, and of the board drawn from them, to a CSS pixel: the screen's own, or the board looks blurred beside the page's letters */
+export const density = () => Math.min(3, devicePixelRatio || 1)
+/** samples averaged in each photograph */
 const SAMPLES = 36
 /** half the side of a cut-out, in steps between two points */
 const REACH = 0.86
@@ -109,7 +110,7 @@ export async function portray(table: Table, size: GoSize, key: string, progress:
   try {
     show(none)
     const sets = [() => show(none), ...[1, 2].flatMap((c) => [0, 1, 2, 3].map((part) => () => show(some(c as 1 | 2, part))))]
-    const [bare, ...shots] = await stage.photographs(w * h * DENSITY ** 2, SAMPLES, sets, progress)
+    const [bare, ...shots] = await stage.photographs(w * h * density() ** 2, SAMPLES, sets, progress)
     const scale = bare.width / w
     const at = (x: number, y: number, z: number) => {
       const v = new Vector3(x, y, z).project(stage.camera)
