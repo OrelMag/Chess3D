@@ -24,6 +24,8 @@ const remember = (key: string, value: string) => {
 }
 
 const UNANSWERED = 'the network stopped answering'
+/** a start broken off by `restart`, for another to take its place */
+const ANEW = 'the network is started anew'
 /**
  * Looks between nudges of the worker's garbage collector on an iPhone or iPad's card (`nudge` in `kata.worker.ts`):
  * without them Safari ended the page some 150 looks into a reading, with them the site's test read past 650.
@@ -110,28 +112,35 @@ export class GoPlayer {
     // not on iPhones and iPads: there the go page crashed once the network was given several cores, as Safari ran out
     // of memory (each thread loads onnxruntime anew, and a refused start leaves a second worker loading meanwhile)
     const threads = remembered(CORES) !== 'one' && !appleMobile()
-    this.loading = this.start(false, threads)
-      .catch(async (e: Error & { downloaded?: boolean }) => {
+    const tries = () =>
+      this.start(false, threads).catch(async (e: Error & { downloaded?: boolean }) => {
+        if (e.message === ANEW) throw e
         const many = this.many
         // the second try is on one core: a browser may refuse onnxruntime's threads, and with them the start
         await this.start(!e.downloaded, false)
         // one that came down whole and would not start on several cores does not try them again here
         if (many && e.downloaded) remember(CORES, 'one')
       })
-      .then(
-        () => {
-          this.state = 'ready'
-          this.onchange()
-        },
-        (e: Error) => {
-          console.warn(`The Go network could not be loaded: ${e.message}`)
-          this.state = 'failed'
-          this.reason = e.message
-          this.loading = undefined
-          this.onchange()
-          throw e
-        },
-      )
+    // whoever waits for a start broken off by `restart` waits for the one that takes its place
+    const lasting = (): Promise<void> =>
+      tries().catch((e: Error) => {
+        if (e.message !== ANEW) throw e
+        return lasting()
+      })
+    this.loading = lasting().then(
+      () => {
+        this.state = 'ready'
+        this.onchange()
+      },
+      (e: Error) => {
+        console.warn(`The Go network could not be loaded: ${e.message}`)
+        this.state = 'failed'
+        this.reason = e.message
+        this.loading = undefined
+        this.onchange()
+        throw e
+      },
+    )
     return this.loading
   }
 
@@ -234,11 +243,6 @@ export class GoPlayer {
     return this.gpu ? 'on the graphics card' : this.cores > 1 ? `on ${this.cores} of the processor’s cores` : 'on the processor'
   }
 
-  /**
-   * Starts the network afresh at the next look, as Settings › Graphics card for go changed: a worker holds one build
-   * of onnxruntime, for the card or for the processor. The network comes from the browser's cache, not downloaded.
-   * A look under way finishes first.
-   */
   /** For the site's test: the network lets go of all it holds on the graphics card, its worker staying; onnxruntime ends its device then. */
   letGo() {
     this.worker?.postMessage({ type: 'release' } satisfies KataRequest)
@@ -249,8 +253,21 @@ export class GoPlayer {
     this.worker?.postMessage({ type: 'churn' } satisfies KataRequest)
   }
 
+  /**
+   * Starts the network afresh at the next look, as Settings › Graphics card for go changed: a worker holds one build
+   * of onnxruntime, for the card or for the processor. The network comes from the browser's cache, not downloaded.
+   * A look under way finishes first; one still being started starts again at once, for those who wait for it.
+   */
   restart() {
     if (!this.loading) return
+    // in mid-start the start is broken off, its timer with it: left running, that ended the next worker a minute later, and
+    // until then nobody who waited for the network heard anything
+    if (this.state === 'loading') {
+      this.progress = 0
+      this.gpu = this.captured = false
+      graphicsLeft()
+      return this.stop?.(ANEW)
+    }
     if (this.waiting.size) {
       this.stale = true
       return
@@ -260,6 +277,7 @@ export class GoPlayer {
     this.worker = undefined
     this.loading = undefined
     this.stop = undefined
+    this.gpu = this.captured = false
     graphicsLeft()
     this.state = 'idle'
     this.onchange()
