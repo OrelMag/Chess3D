@@ -12,7 +12,7 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { sharpen } from './fine'
-import { Ground, PLACE_VERTEX } from './ground'
+import { Ground, PLACE_VERTEX, type Planks } from './ground'
 import { BOARD, BOARD_H, FRAME, thickness } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
 import type { Lettering } from './rim'
@@ -334,12 +334,14 @@ export class Board {
   private depth = BOARD_H
 
   constructor(
-    private textures: { dark: Texture; light: Texture; table: Texture; tableNormal: Texture; tableRough: Texture },
+    private textures: { dark: Texture; light: Texture },
+    /** the wood of the room's own table, where it is to be seen at once */
+    planks: Planks | null,
     private size: number,
     private anisotropy: number,
     private look: BoardLook,
   ) {
-    this.ground = new Ground(anisotropy, textures)
+    this.ground = new Ground(anisotropy, planks)
     const picture = this.lay(look)
     this.marksTexture.magFilter = this.marksTexture.minFilter = NearestFilter
     this.marksTexture.needsUpdate = true

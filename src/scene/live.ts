@@ -6,7 +6,7 @@
  * loads the page again with its own table. Anything added here takes memory beside the network, and has to be tried on
  * the phone (`#site-test&noscene&real`).
  */
-import { Raycaster, SRGBColorSpace, TextureLoader, Vector2, type Texture } from 'three'
+import { Raycaster, Vector2, type Texture } from 'three'
 import type { GoSize } from '../go'
 import { BACKDROPS, type BackdropName } from './backdrop'
 import { Goban, type GoStand } from './goban'
@@ -16,18 +16,11 @@ import { thickness } from './layout'
 import { ROOMS } from './rooms'
 import { Stage } from './stage'
 import { lay, SURFACES, type Surface, type SurfaceName } from './surfaces'
-import { enter, type Plan, type Stones, type Table } from './table'
+import { enter, picture, plankTable, type Plan, type Stones, type Table } from './table'
 
-const base = import.meta.env.BASE_URL
 /** pixels of the board's picture to a unit of the board, some 1200 across, and how finely slanting pictures are read */
 const FINE = 150
 const SLANT = 4
-
-const picture = async (file: string, colour: boolean): Promise<Texture> => {
-  const t = await new TextureLoader().loadAsync(`${base}textures/${file}`)
-  if (colour) t.colorSpace = SRGBColorSpace
-  return t
-}
 
 export class LiveTable extends GoOnly {
   readonly goban: Goban
@@ -135,8 +128,8 @@ export class LiveTable extends GoOnly {
   /** The room's own table of wood is fetched only where it is seen. */
   private async plank(name: BackdropName) {
     if (this.ground.wooden || BACKDROPS[name].colour || this.wantedSurface !== 'background') return
-    const [table, tableNormal, tableRough] = await Promise.all([picture('wood_table_001_color.webp', true), picture('wood_table_001_normal.webp', false), picture('wood_table_001_rough.webp', false)])
-    if (!this.ground.wooden) this.ground.setPlanks({ table, tableNormal, tableRough })
+    const planks = await plankTable()
+    if (!this.ground.wooden) this.ground.setPlanks(planks)
   }
 
   private ray = new Raycaster()

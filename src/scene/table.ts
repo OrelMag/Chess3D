@@ -10,6 +10,7 @@ import { SURFACES, lay, type Surface, type SurfaceName } from './surfaces'
 import { Clock, CLOCK_REACH, type ClockState } from './clock'
 import { figures, type FigureSet } from './figures'
 import { Goban, type GoStand } from './goban'
+import type { Planks } from './ground'
 import { occluders } from './occlusion'
 import type { GoSize } from '../go'
 import { centre, DESIGNS, squareAt, thickness, type DesignName } from './layout'
@@ -58,6 +59,17 @@ function shelf<K, V>(fetch: (name: K) => Promise<V>): (name: K) => Promise<V> {
   }
 }
 export const enter = shelf((name: RoomName): Promise<Texture> => new HDRLoader().loadAsync(`${base}textures/${ROOMS[name].file}`))
+export const picture = async (file: string, colour: boolean): Promise<Texture> => {
+  const t = await new TextureLoader().loadAsync(`${base}textures/${file}`)
+  if (colour) t.colorSpace = SRGBColorSpace
+  return t
+}
+/** The rooms' own table of wood, nearly a megabyte: not downloaded before a plain colour, which hides all of it. */
+const planksOnce = shelf(async (_: 'wood'): Promise<Planks> => {
+  const [table, tableNormal, tableRough] = await Promise.all([picture('wood_table_001_color.webp', true), picture('wood_table_001_normal.webp', false), picture('wood_table_001_rough.webp', false)])
+  return { table, tableNormal, tableRough }
+})
+export const plankTable = () => planksOnce('wood')
 const unbox = shelf((name: DesignName): Promise<Object3D> =>
   new GLTFLoader()
     .setMeshoptDecoder(MeshoptDecoder)
@@ -129,24 +141,16 @@ export class Table {
   static async open(canvas: HTMLCanvasElement, hand: Hand, design: DesignName, timbers: [TimberName, TimberName], look: BoardLook, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
     const stage = new Stage(canvas)
     let done = 0
-    const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 7), v))
-    const images = new TextureLoader().setPath(`${base}textures/`)
-    const picture = async (file: string, colour: boolean): Promise<Texture> => {
-      const t = await images.loadAsync(file)
-      if (colour) t.colorSpace = SRGBColorSpace
-      return t
-    }
-    const [dark, light, table, tableNormal, tableRough, room, model] = await Promise.all([
+    const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 5), v))
+    const [dark, light, planks, room, model] = await Promise.all([
       step(picture('walnut_veneer_02_color.webp', true)),
       step(picture('white_maple_veneer_color.webp', true)),
-      step(picture('wood_table_001_color.webp', true)),
-      step(picture('wood_table_001_normal.webp', false)),
-      step(picture('wood_table_001_rough.webp', false)),
+      step(BACKDROPS[backdrop].colour ? Promise.resolve(null) : plankTable()),
       step(enter(BACKDROPS[backdrop].room)),
       step(unbox(design)),
     ])
     stage.setRoom(ROOMS[BACKDROPS[backdrop].room], room)
-    const board = new Board({ dark, light, table, tableNormal, tableRough }, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), look)
+    const board = new Board({ dark, light }, planks, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), look)
     stage.setBoard(board)
     const pieces = new Pieces(DESIGNS[design], model, ...timbers)
     stage.scene.add(pieces.group)
@@ -367,7 +371,7 @@ export class Table {
   async setBackdrop(name: BackdropName) {
     this.wanted = name
     const backdrop = BACKDROPS[name]
-    const picture = await enter(backdrop.room)
+    const [picture] = await Promise.all([enter(backdrop.room), this.plank(name)])
     if (this.wanted !== name) return
     this.stage.setRoom(ROOMS[backdrop.room], picture)
     this.stage.setBackdrop(backdrop)
@@ -379,9 +383,17 @@ export class Table {
     this.wantedSurface = name
     const surface: Surface = SURFACES[name]
     const maps = surface.file ? await lay(surface, this.stage.renderer.capabilities.getMaxAnisotropy()) : null
+    if (this.wanted) await this.plank(this.wanted)
     if (this.wantedSurface !== name) return
     this.board.ground.setSurface(surface, maps)
     this.stage.disturb(false)
+  }
+  /** Fetches the room's own table where it is seen: with a plain colour or another surface chosen it never is. */
+  private async plank(name: BackdropName) {
+    const { ground } = this.board
+    if (ground.wooden || BACKDROPS[name].colour || (this.wantedSurface ?? 'background') !== 'background') return
+    const planks = await plankTable()
+    if (!ground.wooden) ground.setPlanks(planks)
   }
   setTimbers(white: TimberName, black: TimberName) {
     this.pieces.setTimbers(white, black)
