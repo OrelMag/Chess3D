@@ -1630,7 +1630,11 @@ function leaveGo() {
   prefs.game = 'chess'
   savePrefs()
   // on an iPhone or iPad the network's memory goes to Maia and Stockfish, as Maia's does when go begins; it starts again in a few seconds
-  if (appleMobile()) for (const p of [people, katago]) if (p.gpu) p.restart()
+  if (appleMobile())
+    for (const p of [people, katago])
+      // one still being started is let go once it stands, unless go is back by then; `gpu` is still of the start before
+      if (p.state === 'loading') void p.load().then(() => !go && p.gpu && p.restart(), () => undefined)
+      else if (p.gpu) p.restart()
   document.body.classList.remove('go')
   aimAt(null)
   showLetters([])

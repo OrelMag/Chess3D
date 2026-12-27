@@ -1619,6 +1619,16 @@ await length(2); await seated(); assert.equal(await p.evaluate(() => staunton.go
 assert.equal(await p.evaluate(() => staunton.table.stage.renderer.getPixelRatio()), 3, 'the board is not drawn with all the screen’s pixels beside the network')
 await p.waitForFunction(() => staunton.table.stage.settled, null, { timeout: 20000 })
 await p.waitForTimeout(800); await p.screenshot({ path: '.shots/e-go-iphone-scene.png' })
+// left for chess while the network is still being started, it is let go once it stands
+await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null })); await p.waitForFunction(() => staunton.goPlayer.state === 'idle')
+assert.equal(await p.evaluate(async () => {
+  staunton.enterGo(new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { w: '15k' } }))
+  while (staunton.goPlayer.state !== 'loading') await new Promise((done) => setTimeout(done, 5))
+  staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null })
+  return staunton.goPlayer.state
+}), 'loading')
+await p.waitForFunction(() => staunton.goPlayer.state === 'idle' && !staunton.go(), null, { timeout: 60000 })
+await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { w: '15k' } }); g.play('E5'); staunton.enterGo(g) }); await length(2); await seated()
 assert.equal(loads, 0, 'chess and go loaded the page again')
 assert.deepEqual([...new Set(builds.filter(Boolean))], ['jspi'], 'the usual build of onnxruntime was fetched')
 step('go: beside the whole scene on an iPhone’s graphics card, chess before and after it on one page')
