@@ -1,6 +1,6 @@
 # The go network on an iPhone's graphics card
 
-Status, 22 December 2026: **a way round it holds so far:** with a board drawn on an ordinary canvas, without WebGL, none of 8 runs died, two of them of ten minutes, where the live 3D one died in 5 of 10 (the ninth and tenth series). The game uses it, and the first real games on the phone held (23 December). The cause itself is not known. With the card on, go is played on photographs of the 3D board. A light live board stood beside the network for ten minutes twice, then died in 9 runs of 16, in spells that look like the phone's own state, and is switched off. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
+Status, 27 December 2026: the way round still holds, and five series with a recorder have narrowed the cause without naming it: see "Where the search stands, 27 December" below. Status, 22 December 2026: **a way round it holds so far:** with a board drawn on an ordinary canvas, without WebGL, none of 8 runs died, two of them of ten minutes, where the live 3D one died in 5 of 10 (the ninth and tenth series). The game uses it, and the first real games on the phone held (23 December). The cause itself is not known. With the card on, go is played on photographs of the 3D board. A light live board stood beside the network for ten minutes twice, then died in 9 runs of 16, in spells that look like the phone's own state, and is switched off. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
 
 The phone used for every test: a recent iPhone (15 to 17), iOS 27.0.1, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
 
@@ -324,6 +324,34 @@ In Chrome, posing as an iPhone, a page ended as it ran read back as "last ticked
 | it runs, the worker's collector is seen after, and the page lives | taking them early is harmless, and may itself be the cure: try it for ten minutes |
 | the death stays at 8 to 9 s whatever is run | no collector is the trigger, and the clock is elsewhere |
 | the device that drops everything dies | it is reproduced without onnxruntime, and can be taken apart kind by kind |
+
+**No collector is the trigger** (Brave, 27 December):
+
+| Kind | Died | Seconds from the one look to the end |
+| --- | --- | --- |
+| the network at rest | 2 of 2 | 8.3 and 9.3 |
+| at rest, the worker's collector run at once | 2 of 2 | 8.9 and 8.6; the worker's collector seen 6 and 8 times, last some 7 s before the end, so it did run |
+| at rest, the page's collector run at once | 2 of 2 | 8.2 and 8.4 |
+| no network, a device whose buffers, programs and bind groups were all dropped | 0 of 2 | lived 45 s |
+
+- The death did not move by a second, whichever collector was made to run, and the page did not live either. What onnxruntime leaves for the collector is cleared, and so is the collection as a moment.
+- A device without onnxruntime that makes as much, reads buffers back through mappings and drops it all, lived.
+- **The clock stands at 8.2 to 9.4 s after the network's one look** in ten deaths of eleven with the network at rest, over three series, whatever was done meanwhile: nothing, everything let go and the device ended, either collector run.
+
+**Where the search stands, 27 December.** Five series with the recorder, 45 runs, a control that died in 29 runs of 29:
+
+- The page is ended, or crashes, from one tenth of a second to the next, with its thread, its frames, WebGL and the recorder all running. Nothing hangs and nothing is lost first.
+- It takes the site's WebGL scene, and onnxruntime's WebGPU build having loaded the network and looked once. It does not take reading, nor holding anything on the card after, nor the device itself after.
+- It is not WebGPU beside WebGL as such, not the amount held on the card, not work on the card, not the scene's turns, not either garbage collector, and not onnxruntime on the processor.
+- Some 8 to 9.4 s after that first look the page ends. What runs on that clock is not known, and no further run from the page can say: it lies in WebKit or iOS, between onnxruntime's start on the card and the scene's WebGL.
+
+**The blind series end here,** as agreed with the user before the fifteenth. What is left that could still tell:
+
+- **The phone's system log, over a cable to the PC** (Apple Devices from the Microsoft Store for the driver, then `uvx pymobiledevice3 syslog live`, tried on this PC up to the driver on 27 December): WebKit writes why a page's process ended (`processDidTerminate`, with its reason), and iOS writes its own kills. One crash with the log running should name it. `uvx pymobiledevice3 crash pull` fetches the reports the phone would not show.
+- **What onnxruntime does that the imitation does not,** should the log not settle it: its WebGPU build's own WebAssembly, the features and limits it asks of the device, its shaders, its uniform buffers. Each can be added to `idledevice.ts` and run beside the control, which now takes 16 s to die.
+- **A newer onnxruntime or iOS:** `#site-test&batch` as it stands is the check, 6 minutes.
+
+Until then go on an iPhone's card stays on photographs and the board drawn by hand, which hold.
 
 ## What visitors got before the flat board
 
