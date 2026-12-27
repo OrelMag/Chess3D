@@ -21,6 +21,7 @@ import type { Chess, Color, PieceSymbol } from 'chess.js'
 import { centre, DESIGNS, MM, flatSpot, thickness, traySpot, type Design } from './layout'
 import { occluders } from './occlusion'
 import type { Figures } from './figures'
+import { sharpen } from './fine'
 import { ivoryMaterial } from './ivory'
 import { setTimber, woodMaterial, type TimberName } from './wood'
 
@@ -148,6 +149,7 @@ export class Pieces {
       const square = new PlaneGeometry(FIGURE, FIGURE).rotateX(-Math.PI / 2)
       for (const [name, map] of figures) {
         const mesh = new InstancedMesh(square, new MeshBasicMaterial({ map, transparent: true, alphaTest: 0.02 }), CAPACITY)
+        mesh.material.onBeforeCompile = sharpen
         mesh.material.color.setScalar(BRIGHT[name[0]])
         mesh.frustumCulled = false
         this.figures.set(name, mesh)

@@ -11,6 +11,7 @@ import {
   Vector4,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { sharpen } from './fine'
 import { Ground, PLACE_VERTEX } from './ground'
 import { BOARD, BOARD_H, FRAME, thickness } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
@@ -436,6 +437,7 @@ export class Board {
           #endif
           totalEmissiveRadiance += glow;`,
         )
+      sharpen(s)
     }
     this.mesh = new Mesh(box, material)
     this.mesh.position.y = -thickness.value / 2

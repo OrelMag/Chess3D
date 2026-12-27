@@ -3,6 +3,7 @@
  * The other side is stained red, as some of the men found on Lewis still faintly are.
  */
 import { DoubleSide, MeshPhysicalMaterial, type Texture } from 'three'
+import { sharpen } from './fine'
 
 /** the photograph was lit softly in the studio; under the room's light the ivory needs its own brightness back */
 const BRIGHTER = 1.4
@@ -64,6 +65,7 @@ export function ivoryMaterial(map: Texture, stained: boolean): MeshPhysicalMater
         reflectedLight.indirectSpecular *= computeSpecularOcclusion(nv, sky, material.roughness);
         clearcoatSpecularIndirect *= computeSpecularOcclusion(nv, sky, material.clearcoatRoughness);`,
       )
+    sharpen(s)
   }
   return m
 }

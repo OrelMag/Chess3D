@@ -3,6 +3,7 @@
  * are turned to the player there, and so upside down on the page. They lie on four strips just over the frame.
  */
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
+import { sharpen } from './fine'
 
 /** pixels to a unit */
 const FINE = 200
@@ -48,6 +49,7 @@ export class Rim {
       map.colorSpace = SRGBColorSpace
       map.anisotropy = 4
       const mesh = new Mesh(new PlaneGeometry(w, h).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }))
+      mesh.material.onBeforeCompile = sharpen
       mesh.position.set(cx, 0.004, cz)
       this.group.add(mesh)
     }

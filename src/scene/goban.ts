@@ -31,6 +31,7 @@ import {
   SplineCurve,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { sharpen } from './fine'
 import { MM } from './layout'
 import type { Lettering } from './rim'
 import { wash } from './wash'
@@ -391,6 +392,7 @@ export class Goban extends Arrangement {
     super()
     this.sides = new MeshPhysicalMaterial({ roughness: 0.5, sheen: 0.3, sheenRoughness: 0.6 })
     this.ends = new MeshPhysicalMaterial({ roughness: 0.6, sheen: 0.3, sheenRoughness: 0.6 })
+    this.sides.onBeforeCompile = this.ends.onBeforeCompile = sharpen
     this.wood = this.saw('kaya')
     this.top = new MeshPhysicalMaterial({ roughness: 0.38, specularIntensity: 0.55 })
     this.pointsTexture.magFilter = this.pointsTexture.minFilter = NearestFilter
@@ -443,6 +445,7 @@ export class Goban extends Arrangement {
           reflectedLight.indirectDiffuse *= sky;
           reflectedLight.indirectSpecular *= mix(1.0, sky, 0.7);`,
         )
+      sharpen(s)
     }
     this.block = new Mesh(undefined, [this.sides, this.sides, this.top, this.sides, this.ends, this.ends])
     this.block.castShadow = this.block.receiveShadow = true
@@ -483,6 +486,7 @@ export class Goban extends Arrangement {
     this.setStones('shell', false)
 
     const lacquered = (this.lacquered = new MeshPhysicalMaterial({ clearcoat: 0.45, clearcoatRoughness: 0.3, side: DoubleSide }))
+    lacquered.onBeforeCompile = sharpen
     this.setBowlWood('chestnut')
     const bowlShape = turned(BOWL_OUTLINE)
     const lidShape = turned(lidOutline(), true)
@@ -522,6 +526,7 @@ export class Goban extends Arrangement {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec2 cell;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = vMapUv / ${ATLAS.toFixed(1)} + cell;`)
+      sharpen(sh)
     }
     this.numbers = new InstancedMesh(label, ink, CAP)
     this.numbers.count = 0
