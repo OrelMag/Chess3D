@@ -6518,10 +6518,16 @@ else {
   game.pause()
   openMenu()
   // on an iPhone or iPad the choice decides whether there is to be a scene, unless go too is played in it; elsewhere there always is
-  const raise = () => (early = makeTable()).catch(() => undefined)
-  if (!appleMobile()) raise()
-  // once the menu is on the screen, which the making of it would hold up on a phone
-  else if (besideScene()) requestAnimationFrame(() => setTimeout(() => opening || table || raise(), 50))
+  if (!appleMobile()) (early = makeTable()).catch(() => undefined)
+  // once the menu is on the screen, and its shaders compiled beside the page, or the menu would not answer meanwhile
+  else if (besideScene())
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        if (opening || table) return
+        early = makeTable().then((t) => t.stage.prepare(t.stage.scene).then(() => t))
+        early.catch(() => undefined)
+      }, 50),
+    )
   // an invitation opened in this tab only changes the address's end, and is answered by a page of its own
   addEventListener('hashchange', () => !table && !opening && invitation() && reloadFor('an invitation was opened'))
   // as is the test's link
