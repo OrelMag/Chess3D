@@ -32,6 +32,7 @@ import {
   SplineCurve,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { sharpen } from './fine'
 import { MM } from './layout'
 import type { Lettering } from './rim'
 import { wash } from './wash'
@@ -262,13 +263,14 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, label
 
 /**
  * The lines and star points drawn by the shader, as sharp from close by as from the seat, where painted ones were blurred
- * by the size of the board's picture. Each covers as much of a pixel as lies under it, so one thinner than that is paler.
+ * by the size of the board's picture. Each covers as much of a pixel as lies under it, so one thinner than that is paler; the average of still samples smooths
+ * the edges by itself, which so need less of it there (`fine.ts`).
  */
 const LINED = /* glsl */ `
 #ifdef LINED
   {
     vec2 at = vec2(vPlace.x, -vPlace.z), whole = (lines - 1.0) * 0.5 * spacing;
-    vec2 px = max(vec2(length(vec2(dFdx(at.x), dFdy(at.x))), length(vec2(dFdx(at.y), dFdy(at.y)))), 1e-6);
+    vec2 px = max(vec2(length(vec2(dFdx(at.x), dFdy(at.x))), length(vec2(dFdx(at.y), dFdy(at.y)))), 1e-6) * exp2(finer);
     vec2 g = at / spacing + (lines - 1.0) * 0.5, i = clamp(floor(g + 0.5), vec2(0.0), lines - 1.0);
     vec2 off = abs(g - i) * spacing;
     vec2 wide = mix(vec2(${LINE.toFixed(6)}), vec2(${OUTER.toFixed(6)}), max(step(i, vec2(0.5)), step(lines - 1.5, i)));
@@ -422,6 +424,7 @@ export class Goban extends Arrangement {
     super()
     this.sides = new MeshPhysicalMaterial({ roughness: 0.5, sheen: 0.3, sheenRoughness: 0.6 })
     this.ends = new MeshPhysicalMaterial({ roughness: 0.6, sheen: 0.3, sheenRoughness: 0.6 })
+    this.sides.onBeforeCompile = this.ends.onBeforeCompile = sharpen
     this.wood = this.saw('kaya')
     this.top = new MeshPhysicalMaterial({ roughness: 0.38, specularIntensity: 0.55 })
     if (lined) this.top.defines = { ...this.top.defines, LINED: '' }
@@ -476,6 +479,7 @@ export class Goban extends Arrangement {
           reflectedLight.indirectDiffuse *= sky;
           reflectedLight.indirectSpecular *= mix(1.0, sky, 0.7);`,
         )
+      sharpen(s)
     }
     this.block = new Mesh(undefined, [this.sides, this.sides, this.top, this.sides, this.ends, this.ends])
     this.block.castShadow = this.block.receiveShadow = true
@@ -516,6 +520,7 @@ export class Goban extends Arrangement {
     this.setStones('shell', false)
 
     const lacquered = (this.lacquered = new MeshPhysicalMaterial({ clearcoat: 0.45, clearcoatRoughness: 0.3, side: DoubleSide }))
+    lacquered.onBeforeCompile = sharpen
     this.setBowlWood('chestnut')
     const bowlShape = turned(BOWL_OUTLINE)
     const lidShape = turned(lidOutline(), true)
@@ -557,6 +562,7 @@ export class Goban extends Arrangement {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec2 cell;')
         .replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = vMapUv / ${ATLAS.toFixed(1)} + cell;`)
+      sharpen(sh)
     }
     this.numbers = new InstancedMesh(label, ink, CAP)
     this.numbers.count = 0

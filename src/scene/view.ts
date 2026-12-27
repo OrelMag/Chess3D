@@ -82,12 +82,14 @@ export abstract class View {
     const rim = this.upright ? 4.5 : 4.9
     const wide = this.camera.aspect > 1.25 ? (this.plan ? 5.6 : 6) : rim // room for the captured men, if there is any
     const f = this.field
+    // the men taken and the tops of the far men lie the same way about whoever is looking: Black saw his board larger, with its rim behind his name
+    const near = Math.cos(azimuth) < 0 ? -1 : 1
     // with nothing beside it, the go board in 2D fills the picture
     const by = this.plan && !this.also.length ? 0.08 : 0.4
     const corners = (
       f
         ? [[-f.x - by, 0, f.z + by], [f.x + by, 0, f.z + by], [-f.x - by, 0, -f.z - by], [f.x + by, 0, -f.z - by], [-f.x, -f.h, f.z], [f.x, -f.h, f.z], [-f.x, -f.h, -f.z], [f.x, -f.h, -f.z]]
-        : [[-wide, 0, rim], [wide, 0, rim], [-rim, 0, -rim], [rim, 0, -rim], [-3.5, 1.75, -3.5], [3.5, 1.75, -3.5]]
+        : [[-wide, 0, near * rim], [wide, 0, near * rim], [-rim, 0, -near * rim], [rim, 0, -near * rim], [-3.5, 1.75, -near * 3.5], [3.5, 1.75, -near * 3.5]]
     ).map((p) => new Vector3(...p))
     let [left, right, top, bottom] = [Infinity, -Infinity, -Infinity, Infinity]
     for (const p of [...corners, ...this.also]) {

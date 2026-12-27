@@ -4,6 +4,7 @@
  * board that stands alone (`live.ts`), which fetches the wood's pictures only when they are seen.
  */
 import { Color, CylinderGeometry, Mesh, MeshStandardMaterial, RepeatWrapping, Vector2, type Texture } from 'three'
+import { sharpen } from './fine'
 import { BOARD, TABLE_R, thickness } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
 import { SURFACES, type Surface, type SurfaceMaps } from './surfaces'
@@ -52,6 +53,7 @@ export class Ground {
           reflectedLight.indirectDiffuse *= sky;
           reflectedLight.indirectSpecular *= sky;`,
         )
+      sharpen(s)
     }
     this.mesh = new Mesh(new CylinderGeometry(TABLE_R, TABLE_R - 0.3, 0.7, 160), wood)
     this.mesh.receiveShadow = true

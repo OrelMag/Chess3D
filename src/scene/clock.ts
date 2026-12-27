@@ -37,6 +37,7 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { Color } from 'chess.js'
+import { sharpen } from './fine'
 import { BOARD, MM, thickness } from './layout'
 
 /** case: 180 mm long, 105 mm tall, 75 mm deep at the foot, the front leaning back 15 degrees */
@@ -196,6 +197,7 @@ export class Clock {
     const steel = new MeshStandardMaterial({ color: 0x15120f, metalness: 0.6, roughness: 0.35 })
     const red = new MeshStandardMaterial({ color: 0xb0241b, roughness: 0.5, side: DoubleSide })
     const enamel = new MeshStandardMaterial({ map: dialFace(), roughness: 0.55 })
+    enamel.onBeforeCompile = sharpen
     // glass adds only its reflections, so the dial shows through it at no cost
     const glass = new MeshStandardMaterial({ color: 0x000000, roughness: 0.03, transparent: true, depthWrite: false, blending: AdditiveBlending })
     followBackdrop(glass, plain, false)
