@@ -130,10 +130,12 @@ export async function useGraphics(): Promise<boolean> {
 const watchful = () => appleMobile()
 let inUse = false
 let listening = false
+/** A page in the background keeps no mark: iOS may drop it there, which is no crash. Shown again, it is marked anew. */
+const mark = () => (document.hidden ? 'ok' : TRYING)
 /** The network is being started on the card: until `graphicsDone`, and on a phone until the page leaves, a page that dies here is remembered. */
 export function graphicsStarting() {
   inUse = true
-  remember(TRYING)
+  remember(mark())
   // a page without the live board leaves what is known of it
   if (live) remember('live', BOARD)
   else if (remembered(BOARD) === 'live') remember(null, BOARD)
@@ -149,7 +151,7 @@ export function graphicsStarting() {
 /** It ran there (true), or the worker refused the card, wrong or slow (false), or the start failed for another reason (null). */
 export function graphicsDone(ran: boolean | null) {
   inUse = ran === true && watchful()
-  remember(ran === null ? null : ran ? (inUse ? TRYING : 'ok') : REFUSED)
+  remember(ran === null ? null : ran ? (inUse ? mark() : 'ok') : REFUSED)
 }
 /**
  * The positions read on the card since this page began, kept as it goes on a phone: a page that dies there tells

@@ -90,6 +90,28 @@ describe('where the go network runs', () => {
     expect(back.graphicsWanted()).toBe(false)
     expect(await back.useGraphics()).toBe(false)
   })
+  it('takes no page dropped in the background for a crash, its network started or ready only there', async () => {
+    device(IPHONE, 5)
+    let g = await page()
+    g.chooseGraphics(true)
+    g.showingLive()
+    // the player goes to another app during the download
+    doc.hidden = true
+    g.graphicsStarting()
+    expect((await page()).liveBoardFell()).toBe(false)
+    g = await page()
+    g.showingLive()
+    doc.hidden = false
+    g.graphicsStarting()
+    doc.hidden = true
+    listeners.get('visibilitychange')!()
+    g.graphicsDone(true)
+    expect((await page()).liveBoardFell()).toBe(false)
+    // back in front it is watched again
+    doc.hidden = false
+    listeners.get('visibilitychange')!()
+    expect((await page()).liveBoardFell()).toBe(true)
+  })
   it('tells how far the page that died had read on the card', async () => {
     device(IPHONE, 5)
     const g = await page()
