@@ -745,7 +745,7 @@ input:checked + span .sample {
   padding-inline: 20px;
 }
 /* a dialog longer than the window still shows what starts the game or closes it: nothing told that it was further down */
-@media (min-width: 821px) and (min-height: 561px) {
+@media (min-width: 600px) and (min-height: 561px) {
   dialog form > .actions {
     position: sticky;
     bottom: -24px;
