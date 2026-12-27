@@ -416,6 +416,8 @@ What WebKit wrote of the page's memory, in MB. It notes a warning when the page 
 - All this fits WebKit compiling the asyncify code anew; the log still does not name the compiler.
 - **Not yet known:** whether it lives for ten minutes and through real games, and what an iPhone whose WebKit has no JSPI should do (keep the photographs).
 
+**The seventeenth series**, `#site-test&batch` since then, to be run with the log recorded: two runs of ten minutes with the JSPI build beside the whole scene at a game's pace (`&game`: 100 looks, then 3 s in which the scene is drawn), one captured, one not and nudged. If both live and the memory does not climb from minute to minute, the live 3D board can come back to the game with this build. If the memory climbs, the log says how fast, and which of the two climbs says whether capture is needed. If only one dies, the other is the way.
+
 **To record again:** open Apple Devices on the PC, connect the phone, tap Trust; then `uvx pymobiledevice3 syslog live --label --no-debug > run.log` while the series runs (some 16 MB a minute), and `python tools/iphone/memory.py run.log` for each page's memory and end. Developer Mode is not needed. The log is of the whole phone: keep it out of the repository.
 
 ## What visitors got before the flat board

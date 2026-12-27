@@ -8,20 +8,17 @@ import { lastFlight } from './blackbox'
 import { chooseGraphics } from './engine/graphics'
 import { tell } from './flight'
 
-const KEY = 'staunton.siteTestSixteenth'
+const KEY = 'staunton.siteTestSeventeenth'
 /**
- * The sixteenth series, run with the phone's system log recorded over a cable (`docs/iphone-gpu.md`). The log named the
- * cause: iOS ends the page as it passes 2048 MB. The scene takes some 670 MB, and with onnxruntime's build for the card
- * the page takes 1270 to 1520 and rises past the limit, though the network is at rest. The suspect is WebKit compiling
- * that build's 29 MB of WebAssembly anew, optimised. This sets the 18 MB build without the rewriting beside it, at rest
- * and reading, and the usual build without the scene, for how high it goes by itself.
+ * The seventeenth series, run with the phone's system log recorded over a cable (`docs/iphone-gpu.md`). In the sixteenth
+ * onnxruntime's JSPI build lived 4 runs of 4 beside the whole scene, at 720 to 890 MB, where the usual build passed iOS's
+ * 2048 MB. Those runs were of 45 s: these two are of ten minutes at a game's pace, 100 looks and then 3 s in which the
+ * scene is drawn, once with the network's steps captured and once made anew at every look, the collector nudged.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
-const REST: Kind = ['&capture&nonudge&rest', 'The usual build, at rest after one look', 45, 0]
-const JSPI: Kind = ['&capture&nonudge&rest&jspi', 'The JSPI build, at rest after one look', 45, 0]
-const READS: Kind = ['&capture&nonudge&jspi', 'The JSPI build, reading', 45, 0]
-const ALONE: Kind = ['&capture&nonudge&rest&noscene', 'The usual build at rest, no scene', 45, 0]
-const ORDER = [JSPI, REST, READS, ALONE, JSPI, READS]
+const CAPTURED: Kind = ['&capture&nonudge&jspi&game', 'The JSPI build at a game’s pace, captured', 600, 0]
+const PLAIN: Kind = ['&jspi&game', 'The JSPI build at a game’s pace, not captured', 600, 0]
+const ORDER = [CAPTURED, PLAIN]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */
