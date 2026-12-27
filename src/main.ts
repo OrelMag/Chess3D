@@ -1442,6 +1442,15 @@ function enterGo(g: Go, animate = true) {
   showGo(false)
   goTurnBoard()
   goReply()
+  warmUp(g)
+}
+/**
+ * The go network fetched and started while the player thinks about the first move, on a phone that plays go in the 3D
+ * scene: it was asked for only at the computer's turn, which then waited for it. The board's first pictures come before it.
+ */
+function warmUp(g: Go) {
+  if (page !== 'full' || !besideScene() || !g.settings.computer || g.settings.capture || g.result) return
+  void dressed.catch(() => undefined).then(() => setTimeout(() => go === g && goPlayer.state === 'idle' && void goPlayer.load().catch(() => undefined), 1500))
 }
 /** What the photographs of the go board show; others are taken when any of it changes. */
 const pictureKey = (g: Go) =>
