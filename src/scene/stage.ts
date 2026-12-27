@@ -38,6 +38,7 @@ import {
   PMREMGenerator,
   RedFormat,
   Scene,
+  ShaderChunk,
   ShaderMaterial,
   SphereGeometry,
   Spherical,
@@ -48,6 +49,7 @@ import {
   WebGLRenderTarget,
   type Texture,
 } from 'three'
+import { appleMobile } from '../engine/graphics'
 import type { Backdrop } from './backdrop'
 import type { Board } from './board'
 import type { Ground } from './ground'
@@ -105,6 +107,19 @@ function worn(o: Object3D): Texture[] {
       if ((v as Texture | undefined)?.isTexture && !(v as { isRenderTargetTexture?: boolean }).isRenderTargetTexture) found.push(v as Texture)
   }
   return found
+}
+/**
+ * How much finer the pictures on things are read on an iPhone or iPad, in steps of half their size. The card smooths a
+ * picture for one look at each pixel; here the still picture is the average of `SAMPLES` looks, and a moving one of
+ * several frames, so that smoothing only blurred the lines of the go board, the letters and the grain.
+ */
+const FINER = 1
+function installFiner() {
+  const plain = 'texture2D( map, vMapUv )'
+  const chunk = ShaderChunk.map_fragment
+  if (chunk.includes(`vMapUv, -`)) return
+  if (!chunk.includes(plain)) throw new Error('three has changed how it reads a picture')
+  ShaderChunk.map_fragment = chunk.replace(plain, `texture2D( map, vMapUv, -${FINER.toFixed(1)} )`)
 }
 /** the most pixels a phone's picture of the chess board takes, unless 1.75 a point is more */
 const PHONE_PIXELS = 2.3e6
@@ -279,6 +294,8 @@ export class Stage extends View {
     this.modest = matchMedia('(pointer: coarse)').matches || r.capabilities.maxTextureSize < 8192
     this.scale = devicePixelRatio
     installShadows(this.modest)
+    // a simple stage draws each frame once, with nothing averaged to smooth what is read so finely
+    if (appleMobile() && !simple) installFiner()
     r.toneMapping = ACESFilmicToneMapping
     r.outputColorSpace = SRGBColorSpace
     r.shadowMap.enabled = true
