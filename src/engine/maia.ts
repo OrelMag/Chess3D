@@ -29,6 +29,8 @@ export class Maia {
   private failedAt = -Infinity
   private waiting = new Map<number, { resolve: (p: Prediction) => void; reject: (e: Error) => void }>()
   private next = 0
+  /** counts the loadings, so that one let go of in a pause between two tries does not go on after it */
+  private round = 0
   /** ends the worker running now, failing what it owes */
   private stop?: (message: string) => void
   /**
@@ -46,12 +48,15 @@ export class Maia {
     this.state = 'loading'
     this.progress = 0
     this.onchange()
-    this.loading = this.persist().then(
+    const mine = ++this.round
+    this.loading = this.persist(mine).then(
       () => {
         this.state = 'ready'
         this.onchange()
       },
       (e: Error) => {
+        // unloaded meanwhile, and perhaps loading anew
+        if (mine !== this.round) throw e
         // let go of on purpose, which is no failure: it loads again, from the browser's cache, when it may
         if (this.barred()) {
           this.idle()
@@ -68,6 +73,7 @@ export class Maia {
   /** Ends the worker and frees all it holds; the next use loads Maia again, from the browser's cache. */
   unload() {
     if (!this.worker && !this.loading) return
+    this.round++
     this.stop?.('Maia was let go')
     this.idle()
   }
@@ -88,17 +94,18 @@ export class Maia {
     this.onchange()
   }
 
-  private async persist() {
+  private async persist(mine: number) {
     // a runtime that could not start has nothing to do with the download, which need not be fetched again over mobile data
     let downloaded = true
     for (let attempt = 0; ; attempt++)
       try {
         return await this.start(attempt > 0 && !downloaded)
       } catch (e) {
-        if (this.barred()) throw e
+        if (this.barred() || mine !== this.round) throw e
         downloaded = /memory|backend|wasm/i.test((e as Error).message)
         if (attempt === PATIENCE.length) throw e
         await new Promise((r) => setTimeout(r, PATIENCE[attempt]))
+        if (this.barred() || mine !== this.round) throw e
       }
   }
 
