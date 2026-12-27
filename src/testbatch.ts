@@ -8,20 +8,20 @@ import { lastFlight } from './blackbox'
 import { chooseGraphics } from './engine/graphics'
 import { tell } from './flight'
 
-const KEY = 'staunton.siteTestTwelfth'
+const KEY = 'staunton.siteTestThirteenth'
 /**
- * The twelfth series. In the eleventh the recorder (`blackbox.ts`) showed every page ended from outside while all of
- * it ran, 10 to 12 s after the network's first look, and the whole scene each time within 2 s of being drawn again
- * after its 100 looks, which also took some 10 s. This tells the two apart, and tries the collector: the whole scene
- * as before; with a reading of 400 looks, so that no turn comes in the first 40 s; and with the worker's collector
- * nudged every 4 looks, which made deaths rarer once. Dying mid-reading at the same age, the second says it is a
- * clock from the network's start; living until its turn, that it is the scene coming back.
+ * The thirteenth series. In the twelfth the whole scene died in 9 runs of 9, some 10 to 12 s after the network's first
+ * look, in the middle of a reading of 400 as surely as at a turn: a clock from the network's start, and a kind that
+ * now dies every time, so that a kind living beside it means something. This asks how little of the network the clock
+ * needs: the whole of it reading, as before; the network loaded and at rest after one look; and no network at all,
+ * only a WebGPU device left idle, in a worker as the network's is, or on the page's thread.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
-const WHOLE: Kind = ['&capture&nonudge&game', 'The whole 3D scene, turn after 100 looks', 50, 0]
-const LONG: Kind = ['&capture&nonudge&game=400', 'The whole 3D scene, turn after 400 looks', 75, 0]
-const NUDGED: Kind = ['&capture&game', 'The whole 3D scene, the collector nudged', 50, 0]
-const ORDER = [WHOLE, LONG, NUDGED, LONG, NUDGED, WHOLE, NUDGED, WHOLE, LONG]
+const WHOLE: Kind = ['&capture&nonudge&game', 'The network reading', 45, 0]
+const REST: Kind = ['&capture&nonudge&rest', 'The network at rest after one look', 45, 0]
+const WORKER: Kind = ['&idle=worker', 'No network, an idle WebGPU device in a worker', 45, 0]
+const PAGE: Kind = ['&idle=page', 'No network, an idle WebGPU device on the page', 45, 0]
+const ORDER = [WHOLE, WORKER, REST, PAGE, WORKER, REST, PAGE, WHOLE, REST, WORKER, PAGE, WHOLE]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */

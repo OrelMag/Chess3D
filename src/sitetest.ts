@@ -26,6 +26,9 @@
  * `&spin` draws a triangle in WebGL beside the network and `&light` a light go board, at every frame, and `&real` the
  * site's own board drawn lightly, turning half of the time (`scene/light.ts`); `&drawn` is a board without WebGL (`scene/drawn.ts`).
  *
+ * `&idle=worker` and `&idle=page` load no network at all: a WebGPU device is asked for, in a worker or on the page's
+ * thread, and left idle beside the scene (`idledevice.ts`). `&rest` has the network read one position and then stand by.
+ *
  * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
  * (`staunton.siteTest`). Start turns the card on and loads the page again, so that the network is started once in it,
  * as a second start had Safari reload the page. The saved go game is not restored meanwhile (`main.ts`), so the test's
@@ -36,7 +39,7 @@ import type { GoPlayer } from './engine/goai'
 import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
 import { lastFlight, record } from './blackbox'
-import { SLOT, tell } from './flight'
+import { READY, SLOT, tell } from './flight'
 import { batch, batchLength, batchMinutes, batchOver, CHESS_SECONDS, chessFirst, chessShown, endBatch, keepBatch, nextRun, onCard, runSeconds, summary, testFlags, turns } from './testbatch'
 import type { Drawn } from './scene/light'
 import { Pack } from './scene/pack'
@@ -432,8 +435,23 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     })
     const engines = () =>
       [...new Set(performance.getEntriesByType('resource').map((e) => e.name.split('/').pop()!.split('?')[0]).filter((n) => /worker|stockfish|maia|ort-wasm|\.onnx$|\.wasm$/i.test(n)))].join(', ')
+    // `&idle`: no network, only a WebGPU device that does nothing; `&rest`: the network, at rest after one look
+    const idle = /&idle=(worker|page)\b/.exec(flags)?.[1]
+    const rest = /&rest\b/.test(flags)
+    const standBy = async () => {
+      while (performance.now() < Math.min(runSeconds(), 600) * 1000) {
+        await new Promise((done) => setTimeout(done, 250))
+        state.textContent = `${r.looks} positions, standing by ${Math.round(performance.now() / 1000)} s after loading`
+      }
+    }
     try {
-      while ((batch || r.looks < ENOUGH) && performance.now() < runSeconds() * 1000) {
+      if (idle) {
+        const said = idle === 'page' ? await (await import('./idledevice')).idleDevice() : await new Promise<string>((done) => (new Worker(new URL('./idle.worker.ts', import.meta.url), { type: 'module' }).onmessage = ({ data }: MessageEvent<string>) => done(data)))
+        note(`${said}, ${idle === 'page' ? 'on the page’s thread' : 'in a worker'}`)
+        flight.mark(SLOT.net, READY)
+        await standBy()
+      }
+      while (!idle && (batch || r.looks < ENOUGH) && performance.now() < runSeconds() * 1000) {
         const t = performance.now()
         const reading = await o.goPlayer.think(g, PRO)
         r.ms = performance.now() - t
@@ -481,6 +499,11 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         const move = firstThought(g, reading)
         if (!g.play(move) || g.moves.length > 400 || (g.moves.at(-1) === 'pass' && g.moves.at(-2) === 'pass')) g = new Go({ size: 19, scoring: 'area', komi: 7.5 })
         drawing?.show(g)
+        if (rest) {
+          note('the network at rest')
+          await standBy()
+          break
+        }
         if (slow) await new Promise((done) => setTimeout(done, 300))
         // the stage is let go 0.4 s after the last look of a reading, and drawn again from scratch
         if (pack && r.looks % 60 === 0) {
@@ -510,7 +533,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     r.done = true
     keep(r)
     if (batch?.running) {
-      batch.results.push(`${failed ? state.textContent : `${r.looks} positions in ${runSeconds()} s, no crash`}, ${turns(r)}${(r.avgMs ?? r.ms).toFixed(0)} ms a look${onCard(r.gpu, batch.at)}${r.events?.length ? ` [${r.events.join('; ')}]` : ''}`)
+      batch.results.push(`${failed ? state.textContent : `${r.looks} positions in ${runSeconds()} s, no crash`}, ${turns(r)}${(r.avgMs ?? r.ms).toFixed(0)} ms a look${r.looks ? onCard(r.gpu, batch.at) : ''}${r.events?.length ? ` [${r.events.join('; ')}]` : ''}`)
       batch.at++
       batch.running = false
       keepBatch(batch)

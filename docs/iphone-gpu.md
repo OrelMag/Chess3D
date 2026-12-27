@@ -253,6 +253,29 @@ In Chrome, posing as an iPhone, a page ended as it ran read back as "last ticked
 | a collector is seen to run just before each death | what the collector frees is the trigger: look at what is let go then |
 | the nudged runs live and the others die | the worker's collector matters, as one earlier run suggested |
 
+**It is a clock from the network's start** (Brave, 27 December): all nine runs died.
+
+| Kind | Died | Seconds from the first answered look to the end | Looks by then |
+| --- | --- | --- | --- |
+| turn after 100 looks | 3 of 3 | some 9.4, 11.7, 12.5 | 100, and 0.3 to 1.8 s into the turn |
+| turn after 400 looks | 3 of 3 | some 9.9, 9.8, 12.2 | 122, 122, 107, in the middle of the reading |
+| turn after 100, the collector nudged | 3 of 3 | some 9.3, 11.5, 12.6 | 100, and 0.8 to 1.6 s into the turn |
+
+- **The turn only happened to fall there.** With no turn in sight the page died at the same age, a look under way. So the scene taking its memory back is not the trigger, and nothing that changes how the scene is put away or brought back can cure it.
+- **Nudging the worker's collector did nothing** here, and no collector's run stands in any relation to the end: the page's was seen 15 to 32 times a run, the worker's last 0.7 to 11.8 s before the end.
+- As before, all of the page ran to the end: its thread, 55 to 63 frames a second, WebGL answering in under 1 ms.
+- **The whole scene on the card now dies every time,** 13 runs of 13 over two series. That is a control no earlier series had: a kind that lives beside it tells something, spell or no spell.
+- With the first series, where the page died as surely with the network on the processor after a start on the card had failed, and the fourth, where it died with the network standing by, this suggests that reading is not needed at all: perhaps only a WebGPU device beside the scene, some 15 to 20 s after it is made.
+
+**The thirteenth series**, `#site-test&batch` since then, asks how little of the network the clock needs, with the whole scene in every run, 45 s each, three of each kind: the network reading (the control); loaded and at rest after one look (`&rest`); and no network at all, only a WebGPU device with one small buffer, left idle in a worker (`&idle=worker`) or on the page's thread (`&idle=page`). In the last three the scene is never put away.
+
+| If | Then |
+| --- | --- |
+| an idle device dies as the control does | a WebGPU device beside the site's WebGL scene is enough: onnxruntime and the network are cleared, and what remains is to find which part of the scene it is, with a run of seconds that needs no network |
+| the idle devices live and the network at rest dies | it is what onnxruntime holds on the card or in its memory, without any reading |
+| only the reading dies | it is the work on the card itself |
+| the device in a worker dies and the one on the page lives | the worker is part of it, and the network could be tried on the page's thread |
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:
