@@ -237,6 +237,11 @@ export class GoPlayer {
    * of onnxruntime, for the card or for the processor. The network comes from the browser's cache, not downloaded.
    * A look under way finishes first.
    */
+  /** For the site's test: the network lets go of all it holds on the graphics card, its worker staying; onnxruntime ends its device then. */
+  letGo() {
+    this.worker?.postMessage({ type: 'release' } satisfies KataRequest)
+  }
+
   restart() {
     if (!this.loading) return
     if (this.waiting.size) {

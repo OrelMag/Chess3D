@@ -8,20 +8,21 @@ import { lastFlight } from './blackbox'
 import { chooseGraphics } from './engine/graphics'
 import { tell } from './flight'
 
-const KEY = 'staunton.siteTestThirteenth'
+const KEY = 'staunton.siteTestFourteenth'
 /**
- * The thirteenth series. In the twelfth the whole scene died in 9 runs of 9, some 10 to 12 s after the network's first
- * look, in the middle of a reading of 400 as surely as at a turn: a clock from the network's start, and a kind that
- * now dies every time, so that a kind living beside it means something. This asks how little of the network the clock
- * needs: the whole of it reading, as before; the network loaded and at rest after one look; and no network at all,
- * only a WebGPU device left idle, in a worker as the network's is, or on the page's thread.
+ * The fourteenth series. In the thirteenth a WebGPU device left idle beside the whole scene lived 6 runs of 6, in a
+ * worker and on the page, while the network loaded and at rest after one look died 3 of 3, as the reading did: so it is
+ * what onnxruntime holds or has done on the card, not the reading. This takes that apart: the network at rest (the
+ * control); at rest and then letting go of all it holds; at rest on the processor, where onnxruntime is there and the
+ * card is not; and no onnxruntime, but a device given as many buffers and programs as it makes, idle and kept running.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
-const WHOLE: Kind = ['&capture&nonudge&game', 'The network reading', 45, 0]
 const REST: Kind = ['&capture&nonudge&rest', 'The network at rest after one look', 45, 0]
-const WORKER: Kind = ['&idle=worker', 'No network, an idle WebGPU device in a worker', 45, 0]
-const PAGE: Kind = ['&idle=page', 'No network, an idle WebGPU device on the page', 45, 0]
-const ORDER = [WHOLE, WORKER, REST, PAGE, WORKER, REST, PAGE, WHOLE, REST, WORKER, PAGE, WHOLE]
+const LETGO: Kind = ['&capture&nonudge&rest&letgo', 'The network at rest, all it held let go', 45, 0]
+const CPU: Kind = ['&cpu&rest', 'The network at rest, on the processor', 45, 0]
+const HEAVY: Kind = ['&idle=worker&heavy', 'No network, a device with 1500 buffers and 150 programs, idle', 45, 0]
+const BUSY: Kind = ['&idle=worker&busy', 'No network, such a device kept running', 45, 0]
+const ORDER = [REST, HEAVY, LETGO, BUSY, CPU, HEAVY, LETGO, BUSY, CPU, REST]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */

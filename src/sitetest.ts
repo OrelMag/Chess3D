@@ -27,7 +27,9 @@
  * site's own board drawn lightly, turning half of the time (`scene/light.ts`); `&drawn` is a board without WebGL (`scene/drawn.ts`).
  *
  * `&idle=worker` and `&idle=page` load no network at all: a WebGPU device is asked for, in a worker or on the page's
- * thread, and left idle beside the scene (`idledevice.ts`). `&rest` has the network read one position and then stand by.
+ * thread, and left idle beside the scene (`idledevice.ts`); `&heavy` gives it buffers and programs as onnxruntime's, and
+ * `&busy` keeps those running. `&rest` has the network read one position and then stand by, and `&letgo` then has it
+ * let go of all it holds on the card.
  *
  * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
  * (`staunton.siteTest`). Start turns the card on and loads the page again, so that the network is started once in it,
@@ -446,7 +448,15 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     }
     try {
       if (idle) {
-        const said = idle === 'page' ? await (await import('./idledevice')).idleDevice() : await new Promise<string>((done) => (new Worker(new URL('./idle.worker.ts', import.meta.url), { type: 'module' }).onmessage = ({ data }: MessageEvent<string>) => done(data)))
+        const how = /&busy\b/.test(flags) ? 'busy' : /&heavy\b/.test(flags) ? 'heavy' : ''
+        const said =
+          idle === 'page'
+            ? await (await import('./idledevice')).idleDevice(how)
+            : await new Promise<string>((done) => {
+                const w = new Worker(new URL('./idle.worker.ts', import.meta.url), { type: 'module' })
+                w.onmessage = ({ data }: MessageEvent<string>) => done(data)
+                w.postMessage(how)
+              })
         note(`${said}, ${idle === 'page' ? 'on the page’s thread' : 'in a worker'}`)
         flight.mark(SLOT.net, READY)
         await standBy()
@@ -501,6 +511,12 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         drawing?.show(g)
         if (rest) {
           note('the network at rest')
+          // `&letgo`: the network lets go of all it holds on the card, and onnxruntime ends its device with that
+          if (/&letgo\b/.test(flags)) {
+            await new Promise((done) => setTimeout(done, 1500))
+            o.goPlayer.letGo()
+            note('the network let go of what it held')
+          }
           await standBy()
           break
         }

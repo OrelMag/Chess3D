@@ -276,6 +276,30 @@ In Chrome, posing as an iPhone, a page ended as it ran read back as "last ticked
 | only the reading dies | it is the work on the card itself |
 | the device in a worker dies and the one on the page lives | the worker is part of it, and the network could be tried on the page's thread |
 
+**A device alone is harmless, and the network at rest is enough** (Brave, 27 December):
+
+| Kind | Died | When, after loading |
+| --- | --- | --- |
+| the network reading | 3 of 3 | 16.5, 15.8 and 15.4 s |
+| the network at rest after one look | 3 of 3 | 15.3 and 15.7 s, some 8 to 10 s after its one look; once at 3.4 s, 0.4 s after it |
+| no network, an idle device in a worker | 0 of 3 | lived 45 s |
+| no network, an idle device on the page | 0 of 3 | lived 45 s |
+
+- **The reading is not needed.** A network that read one position and then stood by died as surely, and at the same age of the page. So neither the work on the card, nor its heat, nor anything that grows look by look is the cause.
+- **WebGPU beside the site's WebGL scene is not enough.** A device, with one small buffer, lived every time, in a worker as on the page, among controls that died every time.
+- **So it is what onnxruntime holds or has done on the card:** some 2000 buffers of 57 MB, some 1250 bind groups, its programs and their shaders, and the network's file beside its own memory. In the fifth series the whole scene lived with the network on the processor, so onnxruntime without the card may be harmless; that was not run beside a control that died.
+- The deaths keep to some 14 to 15 s after the run begins, a second or so after loading, when the network starts to load: 5 of 6 within 15.3 to 16.5 s of loading.
+
+**The fourteenth series**, `#site-test&batch` since then, takes that apart, two runs of each, 45 s, the whole scene in each: the network at rest (the control); at rest, and 1.5 s later letting go of all it holds on the card, with which onnxruntime ends its device too (`&letgo`); at rest on the processor (`&cpu&rest`); and no onnxruntime at all, but a device in a worker given 1500 buffers of 60 MB, written to, and 150 small programs each with a shader of its own (`&idle=worker&heavy`), left idle or kept running (`&busy`).
+
+| If | Then |
+| --- | --- |
+| the laden device dies | the amount held on the card beside the scene is enough, whoever holds it: find how much is too much, and hold less (a smaller scene, or buffers shared) |
+| the laden devices live and the network at rest dies | it is something onnxruntime does that the imitation does not: its kinds of buffer, its shaders, or its memory off the card |
+| letting go saves the page | holding is the harm, and a network that holds less, or lets go between readings, could stand beside the scene |
+| letting go does not save it | the harm is done by the time the network has loaded |
+| the processor dies too | the card is not needed, and iPhones as visitors have them are at risk |
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:
