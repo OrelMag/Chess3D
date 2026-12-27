@@ -366,11 +366,12 @@ const pinched = await seen()
 assert.ok(pinched.far < first.far * 0.7, `a pinch begun on a man took the view from ${first.far} to ${pinched.far}`)
 assert.deepEqual([await plies(), pinched.held], [0, null])
 await p.evaluate(() => document.querySelector('#top').click()); await p.waitForTimeout(1200)
-const drag = async (from, to) => { await fingers('touchStart', from); for (let i = 1; i <= 8; i++) await fingers('touchMove', from.map((v, k) => v + ((to[k] - v) * i) / 8)); await fingers('touchEnd'); await p.waitForTimeout(700) }
+const drag = async (from, to, after = 700) => { await fingers('touchStart', from); for (let i = 1; i <= 8; i++) await fingers('touchMove', from.map((v, k) => v + ((to[k] - v) * i) / 8)); await fingers('touchEnd'); await p.waitForTimeout(after) }
 await drag(await at('e5'), await at('d4'))
 assert.ok((await seen()).z !== 0 && (await plies()) === 0, 'one finger does not slide the board')
 await atRest(); const rest = await seen()
-await drag(await at('e2'), await at('e4', 0.32))
+// looked at before the board turns to the other player, 650 ms after the move
+await drag(await at('e2'), await at('e4', 0.32), 300)
 assert.equal(await p.evaluate(() => staunton.game().history.at(-1)?.san), 'e4')
 assert.ok(Math.hypot((await seen()).x - rest.x, (await seen()).z - rest.z) < 0.05, 'the board slid under a man being dragged')
 // the men taken lie by the taker, the dearest first, and the side ahead has its lead beside its name
