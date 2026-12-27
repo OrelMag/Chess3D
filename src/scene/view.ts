@@ -133,6 +133,7 @@ export abstract class View {
     const polar = this.plan ? LEVEL : kind === 'top' ? 0.03 : this.camera.aspect >= 0.8 ? 0.9 : this.upright ? 0.4 : 0.6
     const azimuth = side === 'w' ? 0 : Math.PI
     const whole = this.fit(polar, azimuth)
+    this.fitted = this.camera.aspect
     // a part of the board stands in the middle, and nothing beside it needs room
     const aim = this.near ? new Vector3(this.near.x, 0, this.near.z) : new Vector3()
     const lean = this.near ? new Vector2() : whole.lean
@@ -191,13 +192,20 @@ export abstract class View {
     this.controls.addEventListener('start', () => (this.glide = null))
   }
 
-  /** The picture took another shape than `before`: the board is fitted to it. */
+  /** the shape of the picture that the board was last fitted to */
+  private fitted: number | null = null
+  /**
+   * The picture took another shape than `before`: the board is fitted to it. What counts is the shape it was last fitted
+   * to, for a window drawn narrower by its edge changes by a hair at a time, and the board once ran out of the picture so.
+   */
   protected reshape(before: number) {
-    if (!this.posing && Math.abs(before - this.camera.aspect) > 0.15) {
+    if (!this.posing && Math.abs((this.fitted ?? before) - this.camera.aspect) > 0.15) {
+      this.fitted = this.camera.aspect
+      // a turn under way is on its way to a view for the old shape: it ends here, in the one for the new
+      const { y: polar, z: azimuth } = this.glide?.to ?? { y: this.controls.getPolarAngle(), z: this.controls.getAzimuthalAngle() }
+      this.glide = null
       // the board is fitted to the new shape about its middle
       this.controls.target.set(0, 0, 0)
-      const polar = this.controls.getPolarAngle()
-      const azimuth = this.controls.getAzimuthalAngle()
       const { distance, lean } = this.fit(polar, azimuth)
       this.setLean(lean)
       this.place(new Vector3(distance, polar, azimuth))

@@ -323,6 +323,7 @@ export class Stage extends View {
     const seen = new ResizeObserver(([{ devicePixelContentBoxSize: size }]) => {
       this.screen = size?.length ? { w: size[0].inlineSize, h: size[0].blockSize } : null
       this.resize()
+      this.redraw()
     })
     try {
       seen.observe(canvas, { box: 'device-pixel-content-box' })
@@ -574,6 +575,20 @@ export class Stage extends View {
     this.reshape(before)
     this.refresh()
     this.shown = this.base = this.rest = null // the pictures of the old size are gone
+  }
+
+  /**
+   * A canvas given another size is empty, and this comes after the page's frame: left to the next one, the picture was gone
+   * for a frame at every step, and so for as long as a window was drawn larger or smaller. It is drawn again at once.
+   */
+  private redraw() {
+    // not before the first picture, nor one whose shaders are still being compiled
+    if (!this.last || this.awaited || this.film || this.packed) return
+    if (this.simple) return this.sketch(performance.now())
+    this.unstow()
+    this.shoot(performance.now())
+    // the next frame may be of another size again: one like this, not samples for an average
+    this.samples = 0
   }
 
   /** Gives the pictures the stage keeps the size of the one on the page. */

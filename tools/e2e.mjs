@@ -676,6 +676,21 @@ assert.ok(await p.evaluate(() => Math.hypot(...staunton.table.stage.controls.tar
 await click('e2', 0.4); await click('e4')
 assert.equal(await plies(), 1)
 step('go: chess after a problem, seen whole')
+// a window drawn narrower by its edge, a little at a time: never without its picture, and the board whole in the end
+await p.evaluate(() => {
+  const scene = document.querySelector('#scene'), g = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d')
+  window.painted = []
+  // told of a new size after the stage is, and before the browser paints
+  const seen = new ResizeObserver(() => { g.clearRect(0, 0, 8, 8); g.drawImage(scene, 0, 0, 8, 8); painted.push(g.getImageData(4, 4, 1, 1).data[3]) })
+  seen.observe(scene)
+})
+await p.waitForTimeout(300); await p.evaluate(() => (painted = []))
+for (let width = 1200; width >= 700; width -= 20) { await p.setViewportSize({ width, height: 800 }); await p.waitForTimeout(20) }
+await p.waitForTimeout(500)
+assert.ok(await p.evaluate(() => painted.length > 5 && painted.every((alpha) => alpha === 255)), 'the picture is gone while the window changes size')
+for (const sq of ['a1', 'h1']) { const [x] = await at(sq); assert.ok(x > 40 && x < 660, `${sq} lies at ${x} in a window 700 wide`) }
+await p.setViewportSize({ width: 1200, height: 800 })
+step('a window made narrower little by little keeps its picture and the whole board')
 
 // an iPhone with the network on the graphics card, and the live board asked for: go is played on it, in a page that never makes the whole
 // scene, which had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
