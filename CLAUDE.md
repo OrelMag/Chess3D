@@ -172,7 +172,7 @@ While the player looks back, `viewed` in `main.ts` is the half-move on the board
 - A matt board has no clearcoat, so three compiles its shader without one: board shader code that reads `material.clearcoat*` stays inside `#ifdef USE_CLEARCOAT`. The stage skips drawing the mirror while `board.mirror.on` is 0.
 - Never cut many pieces from a `willReadFrequently` canvas into one on the card: WebKit copies the whole source for each. Paint both in the page's memory (`inPage` in `board.ts`).
 - In a dialog's form the first submit button is what Enter presses on any choice: Cancel is `type=button`, closed by script.
-- A shader first needed in a frame holds the page still while it compiles, for seconds on Windows. What is new on the table goes through `Stage.prepare` first, as `dressGo` does.
+- A shader first needed in a frame holds the page still while it compiles, for seconds on Windows. What is new on the table goes through `Stage.prepare` first, as `dressGo` does; what is there from the start through `warm`, but not on an iPhone or iPad.
 - Settings also open from the main menu, before there is a `table`: what a choice does there must bear `table` being undefined, and `open` applies what was chosen. The part `menusettings` of `tools/e2e.mjs` presses every one.
 - `.shots/` is git-ignored scratch space.
 - The site is isolated from other origins by its service worker (from the second visit): a script, image or worker from another origin is refused unless it sends CORS or CORP headers. A worker started from a worker is not served by the service worker in WebKit, so it gets no headers there and is refused: the go network falls back to one core for that reason.

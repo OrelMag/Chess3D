@@ -13,6 +13,7 @@ import { Goban, type GoStand } from './goban'
 import type { Planks } from './ground'
 import { occluders } from './occlusion'
 import type { GoSize } from '../go'
+import { appleMobile } from '../engine/graphics'
 import { centre, DESIGNS, squareAt, thickness, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
 import { Rim } from './rim'
@@ -149,14 +150,21 @@ export class Table {
       step(enter(BACKDROPS[backdrop].room)),
       step(unbox(design)),
     ])
+    // the page answers in between: the main menu may stand in front of all this
+    const breath = () => new Promise((done) => setTimeout(done))
     stage.setRoom(ROOMS[BACKDROPS[backdrop].room], room)
+    await breath()
     const board = new Board({ dark, light }, planks, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), look)
     stage.setBoard(board)
+    await breath()
     const pieces = new Pieces(DESIGNS[design], model, ...timbers)
     stage.scene.add(pieces.group)
     const clock = new Clock(dark, board.plain)
     stage.scene.add(clock.group)
-    return new Table(canvas, stage, board, pieces, hand, clock, light)
+    const table = new Table(canvas, stage, board, pieces, hand, clock, light)
+    // not on an iPhone or iPad, where it would take memory for shaders that may never be needed
+    if (!appleMobile()) await stage.warm()
+    return table
   }
 
   // ---- go --------------------------------------------------------------------

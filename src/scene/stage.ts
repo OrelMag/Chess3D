@@ -882,10 +882,42 @@ export class Stage extends View {
     r.setRenderTarget(this.simple ? null : this.frame)
     const compiled = r.compileAsync(what, this.camera, this.scene)
     r.setRenderTarget(before)
+    await this.until(compiled)
+  }
+  /** Draws nothing new until the shaders are there. */
+  private async until(compiled: Promise<unknown>) {
     // a context lost meanwhile never says that it is done
     const mine = (this.awaited = Promise.race([compiled, new Promise((done) => setTimeout(done, 20_000))]))
     await mine
     if (this.awaited === mine) this.awaited = null
+  }
+  /**
+   * The same for the first picture: the shaders of all that stands in the scene, as it is seen and as the lacquer
+   * mirrors it, and those the pictures are averaged with. Left to the first frames they held the page, and the main menu
+   * in front of it, for seconds on a first visit; so asked for, the browser compiles them all at once in the background.
+   */
+  async warm() {
+    if (this.simple) return
+    const { renderer: r, board, scene, camera } = this
+    const before = r.getRenderTarget()
+    if (board?.mirror.on.value) {
+      r.setRenderTarget(this.mirror)
+      r.clippingPlanes = [ABOVE]
+      for (const o of scene.children) if (o !== board.mesh && o !== board.table) r.compile(o, camera, scene)
+      r.clippingPlanes = []
+    }
+    r.setRenderTarget(this.frame)
+    r.compile(scene, camera)
+    const sheet = new Mesh<PlaneGeometry, ShaderMaterial[]>(this.quad.geometry, [this.blend, this.fade, this.measure, this.carry, this.retouch])
+    r.compile(sheet, this.quadCamera)
+    r.setRenderTarget(null)
+    r.compile(new Mesh(this.quad.geometry, this.develop), this.quadCamera)
+    r.setRenderTarget(before)
+    const programs = r.info.programs as unknown as { isReady(): boolean }[]
+    const ready = async () => {
+      while (!programs.every((p) => p.isReady())) await new Promise((done) => setTimeout(done, 10))
+    }
+    await this.until(ready())
   }
 
   /** One display frame. `busy` says the pieces are moving. */
