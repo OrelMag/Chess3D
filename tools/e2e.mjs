@@ -691,6 +691,18 @@ assert.ok(await p.evaluate(() => painted.length > 5 && painted.every((alpha) => 
 for (const sq of ['a1', 'h1']) { const [x] = await at(sq); assert.ok(x > 40 && x < 660, `${sq} lies at ${x} in a window 700 wide`) }
 await p.setViewportSize({ width: 1200, height: 800 })
 step('a window made narrower little by little keeps its picture and the whole board')
+// pictures painted on the card are gone when its driver starts again, as after sleep: all that the scene wears, chess and go in 3D
+// and 2D by now, is painted in the page's memory
+assert.deepEqual(await p.evaluate(() => {
+  const on = new Set()
+  staunton.table.stage.scene.traverse((o) => { for (const m of [o.material ?? []].flat()) for (const [name, t] of Object.entries(m)) {
+    const c = t?.isTexture && t.image
+    // one of this size was never painted on
+    if (c instanceof HTMLCanvasElement && !(c.width === 300 && c.height === 150) && !c.getContext('2d').getContextAttributes().willReadFrequently) on.add(`${name} ${c.width}x${c.height}`)
+  } })
+  return [...on]
+}), [], 'pictures painted on the card')
+step('every picture painted for the scene outlives the card')
 
 // an iPhone with the network on the graphics card, and the live board asked for: go is played on it, in a page that never makes the whole
 // scene, which had the browser end the page (docs/iphone-gpu.md); chess brings the scene back

@@ -36,11 +36,19 @@ const randoms = (seed: number) => () => {
   seed = (seed * 16807) % 2147483647
   return seed / 2147483647
 }
+/**
+ * To paint a picture that the scene wears, in the page's own memory. The card's is wiped by a driver that starts again, as it
+ * may after sleep or an update, and a picture painted there is then empty when it is sent to the card anew: the go
+ * board stood black, and the flat chessmen were gone, until the page was loaded again. Painted there, too, WebKit sent its graphics
+ * process a fresh copy of the whole 16 MB veneer for each of the 68 pieces cut from it: 1.1 GB, held for some 20 s after the
+ * page loaded (tools/webkit), when an iPhone has least to spare. The picture is uploaded once either way.
+ */
+export const inPage = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!
 const sheet = (w: number, h: number) => {
   const c = document.createElement('canvas')
   c.width = w
   c.height = h
-  return { c, g: c.getContext('2d', { willReadFrequently: true })! }
+  return { c, g: inPage(c) }
 }
 
 /**

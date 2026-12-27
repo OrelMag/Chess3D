@@ -4,6 +4,7 @@
  */
 import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
 import { sharpen } from './fine'
+import { inPage } from './slab'
 
 /** pixels to a unit */
 const FINE = 200
@@ -39,7 +40,7 @@ export class Rim {
       if (!here.length) continue
       const c = document.createElement('canvas')
       ;[c.width, c.height] = [Math.round(w * FINE), Math.round(h * FINE)]
-      const g = c.getContext('2d')!
+      const g = inPage(c)
       g.fillStyle = colour
       g.font = `600 ${high * FINE}px "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif`
       g.textAlign = 'center'

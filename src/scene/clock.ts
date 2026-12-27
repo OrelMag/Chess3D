@@ -39,6 +39,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Color } from 'chess.js'
 import { sharpen } from './fine'
 import { BOARD, MM, thickness } from './layout'
+import { inPage } from './slab'
 
 /** case: 180 mm long, 105 mm tall, 75 mm deep at the foot, the front leaning back 15 degrees */
 const LONG = 180 * MM
@@ -100,7 +101,7 @@ function dialFace(): Texture {
   const size = 1024
   const c = document.createElement('canvas')
   c.width = c.height = size
-  const g = c.getContext('2d')!
+  const g = inPage(c)
   const r = size / 2
   const enamel = g.createRadialGradient(r, r * 0.85, r * 0.1, r, r, r)
   enamel.addColorStop(0, '#f8f2e4')

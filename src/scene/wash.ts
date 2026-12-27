@@ -1,4 +1,5 @@
 /** Whose the board is likely to be, as a soft tint over it: dark where Black's, pale where White's, clear where open. */
+import { inPage } from './slab'
 
 /** pixels to a space between two lines */
 const CELL = 12
@@ -22,7 +23,7 @@ export function tintAt(leaning: ArrayLike<number>, n: number, x: number, y: numb
 export function wash(leaning: ArrayLike<number>, n: number, light = false): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = c.height = n * CELL
-  const g = c.getContext('2d')!
+  const g = inPage(c)
   const picture = g.createImageData(c.width, c.height)
   for (let py = 0, k = 0; py < c.height; py++)
     for (let px = 0; px < c.width; px++, k += 4) {

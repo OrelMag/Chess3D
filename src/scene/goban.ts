@@ -38,7 +38,7 @@ import type { Lettering } from './rim'
 import { wash } from './wash'
 import { occlusionGLSL, occluders } from './occlusion'
 import { LETTERS, starPoints, type GoSize } from '../go'
-import { dye, GO_WOODS, slab, type GoWood } from './slab'
+import { dye, GO_WOODS, inPage, slab, type GoWood } from './slab'
 import { ACROSS, ALONG, Arrangement, BUILD, gobanSize, MARGIN, other, type GoStand } from './arrangement'
 import { BOWL_H, BOWL_MOST, BOWL_OUTLINE, bowlScale, inBowl, inLid, lidOutline, lidScale, STONE, TAKEN_SHOWN } from './pile'
 
@@ -214,7 +214,7 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, label
   const c = document.createElement('canvas')
   c.width = Math.round(w * px)
   c.height = Math.round(d * px)
-  const g = c.getContext('2d')!
+  const g = inPage(c)
   g.drawImage(wood, 0, 0, c.width, c.height)
   const x = (i: number) => (MARGIN + i * ACROSS) * px
   const y = (j: number) => c.height - (MARGIN + j * ALONG) * px
@@ -292,7 +292,7 @@ function numberAtlas(): CanvasTexture {
   const cell = 64
   const c = document.createElement('canvas')
   c.width = c.height = ATLAS * cell
-  const g = c.getContext('2d')!
+  const g = inPage(c)
   g.fillStyle = '#fff'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
