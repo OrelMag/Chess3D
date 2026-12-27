@@ -3,6 +3,7 @@
  * They are the figures of the guide (`public/pieces`), painted once into pictures for the board.
  */
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three'
+import { inPage } from './slab'
 
 /** the side of a figure's picture, in pixels: sharp when a square fills much of the screen */
 const SIZE = 512
@@ -24,7 +25,7 @@ async function paint(set: FigureSet, name: string): Promise<Texture> {
     await image.decode()
     const c = document.createElement('canvas')
     c.width = c.height = SIZE
-    c.getContext('2d')!.drawImage(image, 0, 0, SIZE, SIZE)
+    inPage(c).drawImage(image, 0, 0, SIZE, SIZE)
     const t = new CanvasTexture(c)
     t.colorSpace = SRGBColorSpace
     t.anisotropy = 4

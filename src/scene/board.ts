@@ -16,7 +16,7 @@ import { Ground, PLACE_VERTEX, type Planks } from './ground'
 import { BOARD, BOARD_H, FRAME, thickness } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
 import type { Lettering } from './rim'
-import { stain } from './slab'
+import { inPage, stain } from './slab'
 
 export interface Veneers {
   name: string
@@ -97,13 +97,6 @@ const randoms = (seed: number) => () => {
   seed = (seed * 16807) % 2147483647
   return seed / 2147483647
 }
-
-/**
- * A canvas painted in the page's own memory. Painted on the card, WebKit sent its graphics process a fresh copy of the
- * whole 16 MB veneer for each of the 68 pieces cut from it: 1.1 GB, held for some 20 s after the page loaded
- * (tools/webkit), when an iPhone has least to spare. The picture is uploaded once either way.
- */
-const inPage = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!
 
 /** Re-dyes a veneer to a target colour and deepens its figure by `contrast`. */
 function dye(leaf: Picture, colour: number[], contrast: number): HTMLCanvasElement {

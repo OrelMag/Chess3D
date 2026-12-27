@@ -141,24 +141,33 @@ export class Table {
 
   static async open(canvas: HTMLCanvasElement, hand: Hand, design: DesignName, timbers: [TimberName, TimberName], look: BoardLook, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
     let done = 0
-    const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 5), v))
-    const [dark, light, planks, room, model] = await Promise.all([
+    const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 4), v))
+    // What was chosen may be out of reach, as offline when it was never downloaded. The set and the room every visitor has
+    // then stand in, or a choice in Settings would keep every game away until there is a connection
+    const furnished = async (name: BackdropName) => {
+      const { colour, room } = BACKDROPS[name]
+      const [planks, light] = await Promise.all([colour ? null : plankTable(), enter(room)])
+      return { name, planks, light }
+    }
+    const boxed = async (name: DesignName) => ({ name, model: await unbox(name) })
+    const orElse = <K, T>(make: (name: K) => Promise<T>, name: K, usual: K) => make(name).catch((e) => (name === usual ? Promise.reject(e) : (console.warn(e), make(usual))))
+    const [dark, light, room, set] = await Promise.all([
       step(picture('walnut_veneer_02_color.webp', true)),
       step(picture('white_maple_veneer_color.webp', true)),
-      step(BACKDROPS[backdrop].colour ? Promise.resolve(null) : plankTable()),
-      step(enter(BACKDROPS[backdrop].room)),
-      step(unbox(design)),
+      step(orElse(furnished, backdrop, 'blue')),
+      step(orElse(boxed, design, 'staunton')),
     ])
     // only once all of it is there: a stage left behind by a download that failed would draw over the next one's
     const stage = new Stage(canvas)
     // the page answers in between: the main menu may stand in front of all this
     const breath = () => new Promise((done) => setTimeout(done))
-    stage.setRoom(ROOMS[BACKDROPS[backdrop].room], room)
+    stage.setRoom(ROOMS[BACKDROPS[room.name].room], room.light)
     await breath()
-    const board = new Board({ dark, light }, planks, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), look)
+    const board = new Board({ dark, light }, room.planks, stage.modest ? 2048 : 4096, stage.renderer.capabilities.getMaxAnisotropy(), look)
     stage.setBoard(board)
+    if (room.name !== backdrop) stage.setBackdrop(BACKDROPS[room.name])
     await breath()
-    const pieces = new Pieces(DESIGNS[design], model, ...timbers)
+    const pieces = new Pieces(DESIGNS[set.name], set.model, ...timbers)
     stage.scene.add(pieces.group)
     const clock = new Clock(dark, board.plain)
     stage.scene.add(clock.group)

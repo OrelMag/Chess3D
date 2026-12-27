@@ -216,11 +216,15 @@ const write = (key: string, value: unknown) => {
   }
 }
 const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, effort: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0 }
-// what was kept is taken only where it is of the right kind: a damaged preference once kept the page from opening
-for (const [k, v] of Object.entries(read<object>('staunton.prefs') ?? {})) {
-  const usual = (prefs as unknown as Record<string, unknown>)[k]
-  if (usual === undefined || (typeof v === typeof usual && v !== null && Array.isArray(v) === Array.isArray(usual))) Object.assign(prefs, { [k]: v })
-}
+/** What was kept, only where it is of the right kind: a damaged preference once kept the page from opening. */
+const wholesome = (kept: object | null) =>
+  Object.fromEntries(
+    Object.entries(kept ?? {}).filter(([k, v]) => {
+      const usual = (prefs as unknown as Record<string, unknown>)[k]
+      return usual === undefined || (typeof v === typeof usual && v !== null && Array.isArray(v) === Array.isArray(usual))
+    }),
+  )
+Object.assign(prefs, wholesome(read<object>('staunton.prefs')))
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -1399,6 +1403,8 @@ function enterGo(g: Go, animate = true) {
   present()
   // the chess game under the go board can be found in the library too
   if (!go && started && !game.result) {
+    // nobody sits at it: its clock would run out under the go board, and the game be kept as lost on time
+    game.pause()
     shelveChess(true)
     keep()
   }
@@ -4743,6 +4749,7 @@ button('next-fault').onclick = () => {
   look((all.find((f) => f.ply > shown()) ?? all[0]).ply)
 }
 addEventListener('keydown', (e) => {
+  if (!table || $('app').inert) return
   // a point can be typed at once, as a move at chess
   if (go && /^[a-hj-t]$/i.test(e.key) && !posing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]') && !(e.target as HTMLElement).closest?.('input, select, textarea')) {
     const typed = $<HTMLInputElement>('go-typed-move')
@@ -5175,14 +5182,17 @@ document.querySelectorAll<HTMLInputElement>('input[name="go-wear"]').forEach((i)
     if (go) dressGo()
   }
 })
+function setDesign(name: DesignName): Promise<void> | undefined {
+  return table?.setDesign(name).catch((e) => {
+    console.warn(e)
+    if (name === design()) say('These pieces could not be downloaded. Check the connection, then choose them again.')
+  })
+}
 offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d.name]), design(), (value) => {
   prefs.design = value
   savePrefs()
   setOnly()
-  table?.setDesign(design()).catch((e) => {
-    console.warn(e)
-    if (value === prefs.design) say('These pieces could not be downloaded. Check the connection, then choose them again.')
-  })
+  void setDesign(design())
 })
 offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.name, `conic-gradient(rgb(${b.dark[0]}) 25%, rgb(${b.light[0]}) 0 50%, rgb(${b.dark[0]}) 0 75%, rgb(${b.light[0]}) 0)`]), veneers(), (value) => {
   prefs.board = value
@@ -6237,6 +6247,15 @@ for (const [id, kind, type] of [['library-pgn', 'chess', 'application/x-chess-pg
   button(id).onclick = () => saveFile(`grand-strategy-${kind}-games.${kind === 'chess' ? 'pgn' : 'sgf'}`, exported(library, kind), type)
 // ---- a backup of everything -------------------------------------------------------
 const learning = () => Object.fromEntries([...LISTS, ...STEPS].map((k) => [k, prefs[k]])) as Learning
+// Another tab of the site has kept its preferences: what was learnt or solved there is known here too from now on, or this
+// tab would write it away with its own. How the board looks stays each tab's own affair
+addEventListener('storage', (e) => {
+  if (e.key !== 'staunton.prefs' || !e.newValue) return
+  const theirs = { ...learning(), ...(wholesome(read<object>('staunton.prefs')) as Partial<Learning>) }
+  // the lists of both; the lesson to go on with is the one last begun, which may be an earlier one
+  const { seen, learnt, goSolved } = mergeLearning(learning(), theirs)
+  Object.assign(prefs, Object.fromEntries(STEPS.map((k) => [k, theirs[k]])), { seen, learnt, goSolved })
+})
 button('library-backup').onclick = async () => {
   try {
     // the game on the table is kept with the name of its opening
@@ -6399,6 +6418,8 @@ async function open(target: Go | null, then?: () => void) {
     loading.classList.add('gone')
     return void import('./sitetest').then((t) => t.siteTest({ table: null, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   }
+  // behind the curtain there is no board yet for the buttons and keys of the menu
+  $('app').inert = true
   let kind: Page = portraying ? 'full' : pageFor(target)
   // photographs still to be taken want the scene first: this page takes them and hands over once. Only where the player
   // has just chosen, never in a page the site itself has loaded, so that no two pages can go on handing over
@@ -6422,8 +6443,10 @@ async function open(target: Go | null, then?: () => void) {
   if (early) {
     table.setTimbers(...timbers())
     table.setBoard(boardLook())
-    await Promise.all([table.setDesign(design()), table.setBackdrop(backdrop())]).catch((e) => console.warn(e))
+    await Promise.all([setDesign(design()), table.setBackdrop(backdrop())]).catch((e) => console.warn(e))
   }
+  // others may stand in for what could not be downloaded: asked for once more, and said so
+  else void setDesign(design())
   setBackdrop(backdrop())
   if (surface() !== 'background') setSurface(surface())
   table.onframe = placeBadge
@@ -6439,8 +6462,10 @@ async function open(target: Go | null, then?: () => void) {
   table.stage.setShadows(prefs.shadows)
   looks.condition()
   looks.knights(false)
-  // no time runs while the main menu is up
+  // no time runs while the main menu is up, nor in a chess game that waits under a go board
   game.resume()
+  // from now, not from when the page began: the time it took to load is nobody's
+  if (go) game.pause()
   setOut()
   side = seat()
   // a game of go sets its own view
@@ -6454,7 +6479,10 @@ async function open(target: Go | null, then?: () => void) {
   addEventListener('hashchange', () => {
     if (/^#site-test/.test(location.hash)) reloadFor('the address changed to the test')
   })
-  if (!photographs) loading.classList.add('gone')
+  if (!photographs) {
+    loading.classList.add('gone')
+    $('app').inert = false
+  }
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
   if (import.meta.env.PROD && !/^#site-test.*&nosw\b/.test(testFlags)) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))

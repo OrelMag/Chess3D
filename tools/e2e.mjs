@@ -676,6 +676,36 @@ assert.ok(await p.evaluate(() => Math.hypot(...staunton.table.stage.controls.tar
 await click('e2', 0.4); await click('e4')
 assert.equal(await plies(), 1)
 step('go: chess after a problem, seen whole')
+// a window drawn narrower by its edge, a little at a time: never without its picture, and every square in it in the end
+await p.evaluate(() => {
+  const scene = document.querySelector('#scene'), g = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d')
+  window.painted = []
+  // told of a new size after the stage is, and before the browser paints
+  const seen = new ResizeObserver(() => { g.clearRect(0, 0, 8, 8); g.drawImage(scene, 0, 0, 8, 8); painted.push(g.getImageData(4, 4, 1, 1).data[3]) })
+  seen.observe(scene)
+})
+await p.waitForTimeout(300); await p.evaluate(() => (painted = []))
+for (let width = 1200; width >= 700; width -= 20) { await p.setViewportSize({ width, height: 800 }); await p.waitForTimeout(20) }
+await p.waitForTimeout(500)
+assert.ok(await p.evaluate(() => painted.length > 5 && painted.every((alpha) => alpha === 255)), 'the picture is gone while the window changes size')
+for (const sq of ['a1', 'h1']) { const [x] = await at(sq); assert.ok(x > 40 && x < 660, `${sq} lies at ${x} in a window 700 wide`) }
+// on a laptop's screen, with More open in the menu, the list of moves is still there
+await p.setViewportSize({ width: 1280, height: 650 }); await p.waitForTimeout(300)
+assert.ok(await p.evaluate(() => document.querySelector('#more').open && document.querySelector('#moves').clientHeight > 80), 'no list of moves is left in the menu')
+await p.setViewportSize({ width: 1200, height: 800 })
+step('a window made narrower little by little keeps its picture and every square of the board')
+// pictures painted on the card are gone when its driver starts again, as after sleep: all that the scene wears, chess and go in 3D
+// and 2D by now, is painted in the page's memory
+assert.deepEqual(await p.evaluate(() => {
+  const on = new Set()
+  staunton.table.stage.scene.traverse((o) => { for (const m of [o.material ?? []].flat()) for (const [name, t] of Object.entries(m)) {
+    const c = t?.isTexture && t.image
+    // one of this size was never painted on
+    if (c instanceof HTMLCanvasElement && !(c.width === 300 && c.height === 150) && !c.getContext('2d').getContextAttributes().willReadFrequently) on.add(`${name} ${c.width}x${c.height}`)
+  } })
+  return [...on]
+}), [], 'pictures painted on the card')
+step('every picture painted for the scene outlives the card')
 
 // an iPhone with the network on the graphics card, and the live board asked for: go is played on it, in a page that never makes the whole
 // scene, which had the browser end the page (docs/iphone-gpu.md); chess brings the scene back
@@ -873,6 +903,12 @@ await p.click('#menu-resume'); await table()
 assert.ok(kept - (await left()) < 4000, `the menu took ${kept - (await left())} ms off the clock`)
 assert.equal(await plies(), 6)
 step('menu: a timed game goes on with the time it had')
+// keys pressed before there is a board: they once took the menu back a move, the board not with it
+await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('#menu-resume:not([hidden])')
+await p.evaluate(() => { document.querySelector('#menu-resume').click(); for (const key of ['ArrowLeft', 'Home']) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })) })
+await table(); assert.equal(await p.evaluate(() => `${document.querySelector('#app').inert} ${document.querySelector('#app').classList.contains('past')}`), 'false false')
+assert.equal(await p.textContent('#moves .now'), 'Nf6')
+step('menu: keys pressed behind the curtain do nothing')
 // a puzzle that cannot be fetched, and a game of the library, taken from the menu
 await p.reload(); await p.waitForSelector('#menu[open]')
 await p.click('#menu-puzzles'); await p.click('#new-start'); await p.waitForFunction(() => window.staunton?.game().settings.puzzle)
@@ -1132,6 +1168,13 @@ assert.deepEqual((await rows()).sort(), had)
 await p.locator('#library-list .game', { hasText: 'checkmate' }).first().click(); await p.waitForFunction(() => document.querySelector('#moves .blunder'))
 assert.equal(await p.evaluate(() => !!document.querySelector('dialog[open]')), false)
 step('library: everything saved in one file and restored in another browser')
+// a timed game left for one of go waits with its clock stopped, and is not lost on time meanwhile
+await played({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: { minutes: 0.05, increment: 0 } }, 'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4')
+await p.evaluate(() => staunton.enterGo(new staunton.Go({ size: 9, scoring: 'area', komi: 7.5 }))); await p.waitForTimeout(3500)
+await played({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: null }, 'a2a3')
+await p.click('#library-open'); await p.waitForSelector('#library-list .game')
+assert.match((await rows())[0], /^Unfinished/, 'the game left for go was lost on time')
+step('library: a timed game left for go is not lost on time')
 }
 if (plays('openings')) {
 // an opening: its moves from memory, then sound ones against Maia; a slip is taken back, and a reload goes on from there
@@ -1265,6 +1308,16 @@ await p.keyboard.press('ArrowLeft'); assert.equal(await p.evaluate(() => documen
 await next(); await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
 assert.equal(await title(), 'The pawn takes sideways')
 step('lessons: a wrong move is taken back with a hint, and a reload stays at the step')
+// another tab of the site, open since before: what it keeps of its own does not undo what was learnt here
+{
+  const other = await desk.newPage(); watch(other)
+  await other.goto(url); await other.waitForFunction(() => window.staunton?.table)
+  await solve()
+  const kept = () => p.evaluate(() => { const { learnt, chessCourse } = JSON.parse(localStorage.getItem('staunton.prefs')); return `${learnt.length} ${chessCourse}` })
+  await other.evaluate(() => document.querySelector('#sound').click()); assert.equal(await kept(), '2 2', 'another tab forgot the lesson')
+  await other.evaluate(() => document.querySelector('#sound').click()); await other.close(); await p.bringToFront()
+  step('lessons: learnt in one tab, known in the other')
+}
 const seen = [await title()]
 for (;;) {
   await solve()
@@ -1798,6 +1851,13 @@ await p.evaluate(() => { document.querySelector('dialog[open]')?.close(); staunt
 await p.fill('#typed-move', 'e4'); await p.press('#typed-move', 'Enter')
 await p.waitForFunction(() => staunton.game().ply >= 2, null, { timeout: 60000 })
 step('offline: the site opens again and Stockfish answers')
+// a room and a set chosen now cannot be fetched, and must not keep the game away from the next page either
+await p.evaluate(() => { for (const i of ['backdrop"][value="evening', 'design"][value="lewis']) document.querySelector(`input[name="${i}"]`).click() })
+await p.waitForFunction(() => /could not be downloaded/.test(document.querySelector('#advice').textContent))
+await p.reload(); await p.waitForFunction(() => window.staunton?.table && staunton.game().ply >= 2, null, { timeout: 30000 }).catch(() => assert.fail(`no board: ${problems.at(-1)}`))
+await p.waitForFunction(() => /could not be downloaded/.test(document.querySelector('#advice').textContent))
+assert.deepEqual(problems.filter((x) => !/Failed to (load|fetch)|^failed .*\/(textures|models)\//.test(x)), []); problems.length = 0
+step('offline: a room and a set out of reach leave the usual ones on the table')
 }
 assert.deepEqual(problems, [])
 await b.close()
