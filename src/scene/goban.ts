@@ -28,6 +28,7 @@ import {
   type Texture,
   Vector2,
   Vector3,
+  Vector4,
   SplineCurve,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -200,11 +201,14 @@ const randoms = (seed: number) => () => {
   return seed / 2147483647
 }
 
+/** half the width of a line and of an outer one, and the radius of a star point: lacquer lines about a millimetre wide, the outer ones a little heavier */
+const [LINE, OUTER, STAR] = [0.375 * MM, 0.65 * MM, 2.1 * MM]
 /**
  * The top of the board: wood, lines and star points, drawn from above with Black's edge at the bottom, and with
  * `labels` the letters and numbers of the points in the margin, each pair of sides turned to the player who sits there.
+ * The lines are left out where the shader draws them (`LINED`).
  */
-function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, labels: boolean): HTMLCanvasElement {
+function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, labels: boolean, lines: boolean): HTMLCanvasElement {
   const { w, d } = gobanSize(n)
   const c = document.createElement('canvas')
   c.width = Math.round(w * px)
@@ -213,11 +217,10 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, label
   g.drawImage(wood, 0, 0, c.width, c.height)
   const x = (i: number) => (MARGIN + i * ACROSS) * px
   const y = (j: number) => c.height - (MARGIN + j * ALONG) * px
-  // lacquer lines about a millimetre wide, the outer ones a little heavier
   g.strokeStyle = ink
   g.lineCap = 'square'
-  for (let i = 0; i < n; i++) {
-    g.lineWidth = (i === 0 || i === n - 1 ? 1.3 : 0.75) * MM * px
+  for (let i = 0; lines && i < n; i++) {
+    g.lineWidth = 2 * (i === 0 || i === n - 1 ? OUTER : LINE) * px
     g.beginPath()
     g.moveTo(x(i), y(0))
     g.lineTo(x(i), y(n - 1))
@@ -226,9 +229,9 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, label
     g.stroke()
   }
   g.fillStyle = ink
-  for (const [i, j] of starPoints(n)) {
+  for (const [i, j] of lines ? starPoints(n) : []) {
     g.beginPath()
-    g.arc(x(i), y(j), 2.1 * MM * px, 0, Math.PI * 2)
+    g.arc(x(i), y(j), STAR * px, 0, Math.PI * 2)
     g.fill()
   }
   if (labels) {
@@ -256,6 +259,29 @@ function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, label
   }
   return c
 }
+
+/**
+ * The lines and star points drawn by the shader, as sharp from close by as from the seat, where painted ones were blurred
+ * by the size of the board's picture. Each covers as much of a pixel as lies under it, so one thinner than that is paler.
+ */
+const LINED = /* glsl */ `
+#ifdef LINED
+  {
+    vec2 at = vec2(vPlace.x, -vPlace.z), whole = (lines - 1.0) * 0.5 * spacing;
+    vec2 px = max(vec2(length(vec2(dFdx(at.x), dFdy(at.x))), length(vec2(dFdx(at.y), dFdy(at.y)))), 1e-6);
+    vec2 g = at / spacing + (lines - 1.0) * 0.5, i = clamp(floor(g + 0.5), vec2(0.0), lines - 1.0);
+    vec2 off = abs(g - i) * spacing;
+    vec2 wide = mix(vec2(${LINE.toFixed(6)}), vec2(${OUTER.toFixed(6)}), max(step(i, vec2(0.5)), step(lines - 1.5, i)));
+    vec2 over = clamp((min(off + 0.5 * px, wide) - max(off - 0.5 * px, -wide)) / px, 0.0, 1.0);
+    // a line ends where it meets the outer one
+    vec2 inside = clamp((whole + ${OUTER.toFixed(6)} - abs(at)) / px + 0.5, 0.0, 1.0);
+    float inked = max(over.x * inside.y, over.y * inside.x);
+    for (int k = 0; k < 9; k++) inked = max(inked, clamp((${STAR.toFixed(6)} - length((g - stars[k]) * spacing)) / length(px) * 1.4142 + 0.5, 0.0, 1.0));
+    // the lacquer lets a little of the wood through, mixed as the painted lines are, in the colours of a screen
+    vec3 lacquer = pow(mix(pow(diffuseColor.rgb, vec3(1.0 / 2.2)), inkOn.rgb, inkOn.a), vec3(2.2));
+    diffuseColor.rgb = mix(diffuseColor.rgb, lacquer, inked);
+  }
+#endif`
 
 /** cells across the picture of the move numbers; the numbers 1 to 1023 each have one */
 const ATLAS = 32
@@ -387,23 +413,28 @@ export class Goban extends Arrangement {
   protected bowls: Record<'b' | 'w', { bowl: Mesh; lid: Mesh }>
   /** the stones in the bowls and lids, black and white */
   private loose: Record<'b' | 'w', InstancedMesh>
-  constructor(private maple: Texture, private px: number, private anisotropy: number) {
+  private stars = { value: Array.from({ length: 9 }, () => new Vector2()) }
+  private inkOn = { value: new Vector4() }
+  /** `lined`: the lines are the shader's (`LINED`), not painted on the wood */
+  constructor(private maple: Texture, private px: number, private anisotropy: number, private lined = false) {
     super()
     this.sides = new MeshPhysicalMaterial({ roughness: 0.5, sheen: 0.3, sheenRoughness: 0.6 })
     this.ends = new MeshPhysicalMaterial({ roughness: 0.6, sheen: 0.3, sheenRoughness: 0.6 })
     this.wood = this.saw('kaya')
     this.top = new MeshPhysicalMaterial({ roughness: 0.38, specularIntensity: 0.55 })
+    if (lined) this.top.defines = { ...this.top.defines, LINED: '' }
     this.pointsTexture.magFilter = this.pointsTexture.minFilter = NearestFilter
     this.top.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { stoneMap: this.stoneMap, lines: this.lines, spacing: this.spacing, occluderList: occluders.list, occluderCount: occluders.count })
+      Object.assign(s.uniforms, { stoneMap: this.stoneMap, lines: this.lines, spacing: this.spacing, stars: this.stars, inkOn: this.inkOn, occluderList: occluders.list, occluderCount: occluders.count })
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(position, 1.0)).xyz;')
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D stoneMap;\nuniform vec2 lines, spacing;\n' + occlusionGLSL)
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;\nuniform sampler2D stoneMap;\nuniform vec2 lines, spacing, stars[9];\nuniform vec4 inkOn;\n' + occlusionGLSL)
         .replace(
           '#include <map_fragment>',
           /* glsl */ `#include <map_fragment>
+          ${LINED}
           // the point nearest this pixel, counted from Black's left
           vec2 grid = vec2(vPlace.x, -vPlace.z) / spacing + (lines - 1.0) * 0.5;
           vec2 near = floor(grid + 0.5);
@@ -673,9 +704,17 @@ export class Goban extends Arrangement {
   /** Draws the top again: the lines on the wood. */
   private paint() {
     const { w, d } = gobanSize(this.size)
+    const labels = this.labels && !this.rimmed
+    const { ink } = GO_WOODS[this.woodName]
     this.top.map?.dispose()
-    // no larger than any screen can take as one picture
-    const picture = new CanvasTexture(face(this.wood, this.size, Math.min(this.px, 4096 / Math.max(w, d)), GO_WOODS[this.woodName].ink, this.labels && !this.rimmed))
+    // no larger than any screen can take as one picture; a small board of the shader's lines as fine as the wood is
+    const px = Math.min(this.lined ? Math.max(this.px, this.wood.width / Math.max(w, d)) : this.px, 4096 / Math.max(w, d))
+    // with nothing painted on it the wood is the picture, and needs no copy
+    const picture = new CanvasTexture(this.lined && !labels ? this.wood : face(this.wood, this.size, px, ink, labels, !this.lined))
+    const [red, green, blue, alpha] = ink.match(/[\d.]+/g)!.map(Number)
+    this.inkOn.value.set(red / 255, green / 255, blue / 255, alpha)
+    // the points a board has fewer of lie far outside it
+    this.stars.value.forEach((v, i) => v.fromArray(starPoints(this.size)[i] ?? [-99, -99]))
     picture.colorSpace = SRGBColorSpace
     picture.anisotropy = 16
     picture.flipY = false

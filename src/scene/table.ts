@@ -18,6 +18,7 @@ import { Rim } from './rim'
 import { ROOMS, type RoomName } from './rooms'
 import { Stage } from './stage'
 import type { TimberName } from './wood'
+import { appleMobile } from '../engine/graphics'
 
 export interface Hand {
   /** legal moves from a square, empty when the player may not move it */
@@ -161,7 +162,7 @@ export class Table {
   get goban(): Goban {
     if (!this.made) {
       const { stage } = this
-      this.made = new Goban(this.maple, stage.modest ? 300 : 520, stage.renderer.capabilities.getMaxAnisotropy())
+      this.made = new Goban(this.maple, stage.modest ? 300 : 520, stage.renderer.capabilities.getMaxAnisotropy(), appleMobile())
       this.made.group.visible = false
       stage.scene.add(this.made.group)
     }
