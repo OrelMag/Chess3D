@@ -159,6 +159,8 @@ export class FlatTable extends GoOnly {
   /** when the photographs came back into view, while they fade in */
   private came = -Infinity
   private wasShown = false
+  /** the last picture painted had them half there: another must follow, however long the first of them took to paint */
+  private fading = false
   /** The photographs to draw from, or null where there are none. */
   dress(pictures: Pictures | null, near: 'w' | 'b') {
     this.near = near
@@ -209,8 +211,7 @@ export class FlatTable extends GoOnly {
       const now = performance.now()
       stage.step(now)
       const busy = goban.update(now)
-      const fading = now - this.came < RETURN + 40
-      if (busy || stage.stale || fading) this.paint(now)
+      if (busy || stage.stale || this.fading) this.paint(now)
       this.onframe(busy)
     }
     requestAnimationFrame(loop)
@@ -305,6 +306,7 @@ export class FlatTable extends GoOnly {
     if (pictures && !this.wasShown) this.came = now
     this.wasShown = !!pictures
     const alpha = Math.min(1, Math.max(0, (now - this.came) / RETURN))
+    this.fading = !!pictures && alpha < 1
     if (!pictures || alpha < 1) {
       const plane = (p: number, high: boolean): Plane => {
         const [x, z] = this.goban.centre(p)
