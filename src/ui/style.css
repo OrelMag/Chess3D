@@ -814,6 +814,12 @@ a {
   padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   background: linear-gradient(rgb(23 16 12 / 0.55), rgb(23 16 12 / 0.93) 60%), url('/preview.jpg') center / cover #17100c;
 }
+/* the same view at the size of a computer's screen, where the small picture was stretched and blurred */
+@media (pointer: fine) and (min-width: 821px) {
+  #menu {
+    background-image: linear-gradient(rgb(23 16 12 / 0.55), rgb(23 16 12 / 0.93) 60%), url('/front.webp');
+  }
+}
 #menu[open] {
   display: grid;
 }
