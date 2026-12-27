@@ -431,6 +431,8 @@ WebKit wrote no warning in either. Captured is nearly twice as fast. What these 
 
 **Sharp since then:** the first real game held (27 December), but the board looked blurred, as `thrift` still drew one pixel a point beside the network and `hold` left the picture unrefined while it read. Now the scene there has all three (`keepSharp` in `stage.ts`). The pictures the stage keeps take some 150 bytes a pixel by their formats, so about 330 MB more than in the series above, which ran at one pixel a point: some 1200 MB in all is expected, below the warning at 1638. **Not yet measured on the phone.**
 
+**Memory saved, and moved, since then** (by the formats, not measured on the phone): the go board on an iPhone needs no picture beside the wood's own, as its lines are drawn by the shader (`LINED` in `goban.ts`: some 25 MB of the page and 11 MB of the card less at 19×19, unless it bears letters), and the picture of the move numbers is painted only when they are shown (16 and 21 MB). The scene is now begun behind the main menu, and the network started 1.5 s after the go board stands there (`warmUp` in `main.ts`) rather than at the computer's first move: **the two are to be watched in the next log**, as the network's start now falls nearer to the board's first pictures. In the seventeenth series it began 1.4 s after loading and lived.
+
 **To record again:** open Apple Devices on the PC, connect the phone, tap Trust; then `uvx pymobiledevice3 syslog live --label --no-debug > run.log` while the series runs (some 16 MB a minute), and `python tools/iphone/memory.py run.log` for each page's memory and end. Developer Mode is not needed. The log is of the whole phone: keep it out of the repository.
 
 ## What visitors got before the flat board

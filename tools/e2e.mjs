@@ -366,11 +366,12 @@ const pinched = await seen()
 assert.ok(pinched.far < first.far * 0.7, `a pinch begun on a man took the view from ${first.far} to ${pinched.far}`)
 assert.deepEqual([await plies(), pinched.held], [0, null])
 await p.evaluate(() => document.querySelector('#top').click()); await p.waitForTimeout(1200)
-const drag = async (from, to) => { await fingers('touchStart', from); for (let i = 1; i <= 8; i++) await fingers('touchMove', from.map((v, k) => v + ((to[k] - v) * i) / 8)); await fingers('touchEnd'); await p.waitForTimeout(700) }
+const drag = async (from, to, after = 700) => { await fingers('touchStart', from); for (let i = 1; i <= 8; i++) await fingers('touchMove', from.map((v, k) => v + ((to[k] - v) * i) / 8)); await fingers('touchEnd'); await p.waitForTimeout(after) }
 await drag(await at('e5'), await at('d4'))
 assert.ok((await seen()).z !== 0 && (await plies()) === 0, 'one finger does not slide the board')
 await atRest(); const rest = await seen()
-await drag(await at('e2'), await at('e4', 0.32))
+// looked at before the board turns to Black, 0.65 s after the move
+await drag(await at('e2'), await at('e4', 0.32), 200)
 assert.equal(await p.evaluate(() => staunton.game().history.at(-1)?.san), 'e4')
 assert.ok(Math.hypot((await seen()).x - rest.x, (await seen()).z - rest.z) < 0.05, 'the board slid under a man being dragged')
 // the men taken lie by the taker, the dearest first, and the side ahead has its lead beside its name
@@ -960,6 +961,18 @@ await menu(); await small(9); await worn(); await p.tap('#panel-toggle'); await 
 await p.click('#menu-chess'); await p.check('input[name=mode][value=online]'); await p.click('#new-start')
 await p.waitForSelector('#new-game[open]', { timeout: 45000 }); assert.equal(await p.isChecked('input[name=mode][value=online]'), true)
 step('menu: on an iPhone, one page for each choice')
+// one with JSPI plays both games in the scene, which is therefore begun behind the menu; and the go network before the first move is answered
+{
+  const able = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
+  const q = await able.newPage(); watch(q)
+  await q.addInitScript(() => { if (location.protocol !== 'about:') localStorage.setItem('staunton.kataGpuChoice', 'on'); const make = HTMLCanvasElement.prototype.getContext; window.scenes = 0; HTMLCanvasElement.prototype.getContext = function (kind, ...r) { if (/webgl/.test(kind)) window.scenes++; return make.call(this, kind, ...r) } })
+  await q.goto(front); await q.waitForSelector('#menu[open]'); await q.waitForFunction(() => window.scenes === 1, null, { timeout: 10000 })
+  await q.tap('#menu-go'); await q.check('input[name=game][value=go]'); await q.check('input[name=go-who][value=computer]'); await q.check('input[name=go-colour][value=b]'); await q.tap('#new-start')
+  await q.waitForFunction(() => window.staunton?.go() && !staunton.go().moves.length && staunton.goPlayer.state === 'ready', null, { timeout: 90000 })
+  assert.equal(await q.evaluate(() => window.scenes), 1, 'the scene was made twice')
+  await able.close()
+}
+step('menu: on an iPhone with JSPI, the scene begun behind it, and the go network before the first move')
 }
 if (plays('menuturn')) {
 // turned once, the other shape is known, and the next page that photographs does both
