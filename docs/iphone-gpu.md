@@ -231,6 +231,28 @@ How to read a death:
 
 In Chrome, posing as an iPhone, a page ended as it ran read back as "last ticked 0.0 s before", and one ended after standing still as "4.9 s before", with the silence growing row by row. The recorder is itself a small worker and a file written ten times a second: should no run die with it, that is a finding too.
 
+**Every page was ended from outside while all of it ran** (Brave, 27 December):
+
+| Kind | Died | When, after the network's first answer | What the record held |
+| --- | --- | --- | --- |
+| the whole scene | 4 of 4 | some 10, 11.5, 12 and 12 s; each 0.9 to 1.8 s after its 100th look, as the scene was drawn again | the page's thread ticking to within 0.1 s of the end, frames at 55 to 63 a second, every question to WebGL answered in under 1 ms, no look waiting |
+| the light 3D board | 1 of 4 | 10.3 s, in the middle of a reading | the same, with a look asked 0.1 s before the end |
+
+- **Nothing hung.** Not the page's thread, not WebGL, not the network, and the recorder's own worker never stood still. No context and no device was lost first. So the graphics process failing to answer is ruled out, and so is a device that hangs: the process is ended, or crashes, from one tenth of a second to the next.
+- **The clock is tighter than it looked:** 10 to 12 s from the network's first answered look, in both kinds. The 14 to 20 s of earlier series counted the network's loading.
+- **The whole scene died each time as it came back,** with a dip in frames in that second (40 where 62 were usual), as in the fourth series. But 100 looks also take some 10 s here, so the turn and the clock fall together and this series cannot tell them apart. The light board's death had no turn near it, and `&slow` runs died at the same age without one.
+- No file could be had in Brave, so the record was kept by the page's thread; as that thread ran to the end, nothing was missed.
+- The recorder beside it did not stop the deaths.
+
+**The twelfth series**, `#site-test&batch` since then, tells the turn from the clock, with the whole scene in every run: a turn after 100 looks as before; after 400, so that none comes in the first 40 s; and after 100 with the worker's collector nudged every 4 looks. The recorder now also notes when the scene was asked to be drawn again, and each run of the page's and the worker's garbage collectors that it sees (`watchCollector`).
+
+| If | Then |
+| --- | --- |
+| the long reading dies mid-reading, some 10 to 12 s after the first look | it is a clock from the network's start, and the turn only happened to fall there |
+| the long reading lives to its turn and dies within seconds of it | it is the scene taking its memory on the card back beside the network's: the cure is a scene that never lets go and takes back, or a lighter one |
+| a collector is seen to run just before each death | what the collector frees is the trigger: look at what is let go then |
+| the nudged runs live and the others die | the worker's collector matters, as one earlier run suggested |
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:

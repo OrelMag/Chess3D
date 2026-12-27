@@ -30,8 +30,15 @@ export const SLOT = {
   glLost: 11,
   gpuLost: 12,
   hidden: 13,
+  /** when the scene was last asked to be drawn again, between readings */
+  turn: 15,
+  /** the garbage collectors of the page and of the network's worker: when each was last seen to run, and how often */
+  pageGc: 16,
+  pageGcs: 17,
+  workerGc: 18,
+  workerGcs: 19,
 } as const
-export const SLOTS = 16
+export const SLOTS = 24
 export const READY = 100
 /** what the page's thread was inside when it last said */
 export const INSIDE = ['', 'a question to WebGL'] as const
@@ -57,6 +64,20 @@ export interface Flight {
   ownGap: number
   /** a row a second: the second after loading, frames, WebGL's answer in ms, looks answered, the page thread's silence in ms */
   rows: number[][]
+}
+
+/**
+ * Notes each run of a garbage collector that is seen: something is thrown away every 300 ms, and the collector says
+ * when it took it. Runs less than 50 ms apart count as one.
+ */
+export function watchCollector(seen: () => void) {
+  let last = 0
+  const registry = new FinalizationRegistry(() => {
+    const now = Date.now()
+    if (now - last > 50) seen()
+    last = now
+  })
+  return setInterval(() => registry.register({}, 0), 300)
 }
 
 /** A flight read back, or nothing where it is not one. */
@@ -87,6 +108,8 @@ export function tell(f: Flight, back?: { ms: number; how: string }): string {
         ? `the network: ${s[SLOT.done]} looks answered, the next asked ${before(SLOT.begunAt)} s before the end and never answered`
         : `the network: ${s[SLOT.done]} looks answered, the last ${s[SLOT.doneAt] ? before(SLOT.doneAt) : '?'} s before the end, none waiting`,
     s[SLOT.asked] ? `WebGL answered ${s[SLOT.asked]} questions, the last in ${s[SLOT.gl]} ms, at most ${s[SLOT.glMost]} ms` : 'WebGL not asked',
+    s[SLOT.turn] ? `the scene asked to be drawn again ${before(SLOT.turn)} s before the end` : '',
+    `the page's collector seen ${s[SLOT.pageGcs] ?? 0} times${s[SLOT.pageGc] ? `, last ${before(SLOT.pageGc)} s before the end` : ''}, the worker's ${s[SLOT.workerGcs] ?? 0} times${s[SLOT.workerGc] ? `, last ${before(SLOT.workerGc)} s before the end` : ''}`,
     s[SLOT.glLost] ? `WebGL lost ${after(SLOT.glLost)} s after loading` : '',
     s[SLOT.gpuLost] ? `the network's device lost ${after(SLOT.gpuLost)} s after loading` : '',
     s[SLOT.hidden] ? `the page hidden ${after(SLOT.hidden)} s after loading` : '',

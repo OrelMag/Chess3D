@@ -13,7 +13,7 @@ import { boardIn, cut, encode, GLOBAL, GRID, META, offBoard, PASS, SPATIAL, wide
 import { unflatten } from './unflatten'
 import { Go } from '../go'
 import { hasGraphics } from './graphics'
-import { READY, SLOT } from '../flight'
+import { READY, SLOT, watchCollector } from '../flight'
 
 export type KataRequest =
   /** `gpu`: the page allows the graphics card on this device; `threads`: several of the processor's cores */
@@ -398,6 +398,10 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
     if (data.box) {
       box = new Int32Array(data.box.buffer)
       boxBase = data.box.base
+      watchCollector(() => {
+        mark(SLOT.workerGc)
+        more(SLOT.workerGcs)
+      })
     }
     let downloaded = false
     try {

@@ -151,7 +151,10 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   const lateSeconds = Number(lateMatch?.[1] ?? 60)
   const settle = /(^#|&)settle\b/.test(flags)
   const slow = /(^#|&)slow\b/.test(flags)
-  const game = /(^#|&)game\b/.test(flags)
+  const gameMatch = /(?:^#|&)game(?:=(\d+))?\b/.exec(flags)
+  const game = !!gameMatch
+  /** looks in a reading, before the scene is drawn again */
+  const perTurn = Number(gameMatch?.[1] ?? 100)
   const cpu = /&cpu\b/.test(flags)
   if (/(^#|&)nonudge\b/.test(flags)) o.goPlayer.nudge = 0
   const nudge = o.goPlayer.nudge > 0
@@ -488,7 +491,8 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
           await turn('going away', () => pack.away())
         }
         // the processor reads some ten times fewer positions, so there a turn is a matter of seconds
-        if (game && (cpu ? performance.now() - turned > 8000 : r.looks % 100 === 0)) {
+        if (game && (cpu ? performance.now() - turned > 8000 : r.looks % perTurn === 0)) {
+          flight.mark(SLOT.turn)
           r.cycles = (r.cycles ?? 0) + 1
           if (cpu) o.table?.goban.show({ size: 19, board: g.board, last: g.last, dead: new Set(), owner: null, taken: g.taken }, performance.now(), true, true)
           o.table?.stage.disturb()

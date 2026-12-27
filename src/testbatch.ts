@@ -8,17 +8,20 @@ import { lastFlight } from './blackbox'
 import { chooseGraphics } from './engine/graphics'
 import { tell } from './flight'
 
-const KEY = 'staunton.siteTestEleventh'
+const KEY = 'staunton.siteTestTwelfth'
 /**
- * The eleventh series: the two kinds that die, in turn, with the recorder beside them (`blackbox.ts`). Nothing is
- * compared: every death leaves a record of what the page's thread, the network's worker and WebGL were doing at the
- * end, which no series before could say. The light 3D board died in 5 runs of 10, the whole scene in most.
+ * The twelfth series. In the eleventh the recorder (`blackbox.ts`) showed every page ended from outside while all of
+ * it ran, 10 to 12 s after the network's first look, and the whole scene each time within 2 s of being drawn again
+ * after its 100 looks, which also took some 10 s. This tells the two apart, and tries the collector: the whole scene
+ * as before; with a reading of 400 looks, so that no turn comes in the first 40 s; and with the worker's collector
+ * nudged every 4 looks, which made deaths rarer once. Dying mid-reading at the same age, the second says it is a
+ * clock from the network's start; living until its turn, that it is the scene coming back.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
-const BASE = '&capture&nonudge&noscene&game'
-const LIVE: Kind = [`${BASE}&real`, 'Light 3D board', 35, 200]
-const WHOLE: Kind = ['&capture&nonudge&game', 'The whole 3D scene', 60, 0]
-const ORDER = [LIVE, WHOLE, LIVE, WHOLE, LIVE, WHOLE, LIVE, WHOLE]
+const WHOLE: Kind = ['&capture&nonudge&game', 'The whole 3D scene, turn after 100 looks', 50, 0]
+const LONG: Kind = ['&capture&nonudge&game=400', 'The whole 3D scene, turn after 400 looks', 75, 0]
+const NUDGED: Kind = ['&capture&game', 'The whole 3D scene, the collector nudged', 50, 0]
+const ORDER = [WHOLE, LONG, NUDGED, LONG, NUDGED, WHOLE, NUDGED, WHOLE, LONG]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */

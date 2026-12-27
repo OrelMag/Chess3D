@@ -8,7 +8,7 @@
  * file. So a page whose thread stands still is told apart from one ended while it ran, and a network that was asked
  * and never answered from one at rest.
  */
-import { FILE, readFlight, SLOT, SLOTS, type Flight } from './flight'
+import { FILE, readFlight, SLOT, SLOTS, watchCollector, type Flight } from './flight'
 
 const KEY = 'staunton.flight'
 /** when this page began, by the clock */
@@ -75,6 +75,10 @@ export async function record(run: number): Promise<Box> {
     slots[SLOT.beat] = since()
     if (!buffer) worker.postMessage({ slots: Array.from(slots) })
   }, 100)
+  const collecting = watchCollector(() => {
+    slots[SLOT.pageGc] = since()
+    slots[SLOT.pageGcs]++
+  })
   let going = true
   const frame = () => {
     if (!going) return
@@ -108,6 +112,7 @@ export async function record(run: number): Promise<Box> {
       going = false
       clearInterval(ticking)
       clearInterval(asking)
+      clearInterval(collecting)
       document.removeEventListener('visibilitychange', hidden)
       // its last writing stays, and says a run that ended well ended
       setTimeout(() => worker.terminate(), 300)
