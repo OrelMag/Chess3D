@@ -27,8 +27,9 @@
  * site's own board drawn lightly, turning half of the time (`scene/light.ts`); `&drawn` is a board without WebGL (`scene/drawn.ts`).
  *
  * `&idle=worker` and `&idle=page` load no network at all: a WebGPU device is asked for, in a worker or on the page's
- * thread, and left idle beside the scene (`idledevice.ts`); `&heavy` gives it buffers and programs as onnxruntime's, and
- * `&busy` keeps those running. `&rest` has the network read one position and then stand by, and `&letgo` then has it
+ * thread, and left idle beside the scene (`idledevice.ts`); `&heavy` gives it buffers and programs as onnxruntime's,
+ * `&busy` keeps those running, and `&litter` has it drop them all, as onnxruntime leaves things for the collector. `&churn=worker`
+ * and `&churn=page` make that thread's collector run at once after the one look of `&rest`. `&rest` has the network read one position and then stand by, and `&letgo` then has it
  * let go of all it holds on the card.
  *
  * It starts only when asked, as Safari loads a page that died at the same address, and keeps its count at every look
@@ -41,7 +42,7 @@ import type { GoPlayer } from './engine/goai'
 import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
 import { lastFlight, record } from './blackbox'
-import { READY, SLOT, tell } from './flight'
+import { churn, READY, SLOT, tell } from './flight'
 import { batch, batchLength, batchMinutes, batchOver, CHESS_SECONDS, chessFirst, chessShown, endBatch, keepBatch, nextRun, onCard, runSeconds, summary, testFlags, turns } from './testbatch'
 import type { Drawn } from './scene/light'
 import { Pack } from './scene/pack'
@@ -448,7 +449,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     }
     try {
       if (idle) {
-        const how = /&busy\b/.test(flags) ? 'busy' : /&heavy\b/.test(flags) ? 'heavy' : ''
+        const how = /&litter\b/.test(flags) ? 'heavy litter' : /&busy\b/.test(flags) ? 'busy' : /&heavy\b/.test(flags) ? 'heavy' : ''
         const said =
           idle === 'page'
             ? await (await import('./idledevice')).idleDevice(how)
@@ -511,6 +512,13 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         drawing?.show(g)
         if (rest) {
           note('the network at rest')
+          // `&churn=worker`, `&churn=page`: that thread's collector made to run thoroughly, at once
+          const churned = /&churn=(worker|page)\b/.exec(flags)?.[1]
+          if (churned) {
+            if (churned === 'worker') o.goPlayer.churn()
+            else await churn()
+            note(`the ${churned}’s collector made to run`)
+          }
           // `&letgo`: the network lets go of all it holds on the card, and onnxruntime ends its device with that
           if (/&letgo\b/.test(flags)) {
             await new Promise((done) => setTimeout(done, 1500))

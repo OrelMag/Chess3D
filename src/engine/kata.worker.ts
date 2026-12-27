@@ -13,7 +13,7 @@ import { boardIn, cut, encode, GLOBAL, GRID, META, offBoard, PASS, SPATIAL, wide
 import { unflatten } from './unflatten'
 import { Go } from '../go'
 import { hasGraphics } from './graphics'
-import { READY, SLOT, watchCollector } from '../flight'
+import { churn, READY, SLOT, watchCollector } from '../flight'
 
 export type KataRequest =
   /** `gpu`: the page allows the graphics card on this device; `threads`: several of the processor's cores */
@@ -27,6 +27,8 @@ export type KataRequest =
   | ({ type: 'think'; id: number } & Inputs)
   /** lets go of the network and all it holds on the graphics card, before the worker is ended */
   | { type: 'release' }
+  /** for the site's test: the worker's collector made to run thoroughly, now */
+  | { type: 'churn' }
 export type KataReply =
   | { type: 'released' }
   /** the browser took the graphics card away, with its reason */
@@ -380,6 +382,7 @@ async function load(
 }
 
 self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
+  if (data.type === 'churn') return void churn()
   if (data.type === 'release') {
     // a worker ended frees its card's memory only when Safari gets round to it, and a new one started meanwhile needs
     // as much again: the network's buffers are freed here first, before the page ends the worker

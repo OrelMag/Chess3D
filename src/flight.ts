@@ -80,6 +80,20 @@ export function watchCollector(seen: () => void) {
   return setInterval(() => registry.register({}, 0), 300)
 }
 
+/**
+ * Has a garbage collector run, thoroughly and at once: a few million small things made and dropped, in rounds, with a
+ * moment between them for the collector to take its turn. Some 2 s. The test asks whether a page that dies some 9 s
+ * after the network was started dies at the first thorough collection after it.
+ */
+export async function churn(rounds = 12) {
+  for (let i = 0; i < rounds; i++) {
+    let junk: { n: number }[][] | null = []
+    for (let j = 0; j < 20; j++) junk.push(Array.from({ length: 20_000 }, (_, n) => ({ n })))
+    junk = null
+    await new Promise((done) => setTimeout(done, 120))
+  }
+}
+
 /** A flight read back, or nothing where it is not one. */
 export function readFlight(text: string | null | undefined): Flight | null {
   try {

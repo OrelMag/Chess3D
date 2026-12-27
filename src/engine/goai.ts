@@ -242,6 +242,11 @@ export class GoPlayer {
     this.worker?.postMessage({ type: 'release' } satisfies KataRequest)
   }
 
+  /** For the site's test: the worker's garbage collector made to run thoroughly, now. */
+  churn() {
+    this.worker?.postMessage({ type: 'churn' } satisfies KataRequest)
+  }
+
   restart() {
     if (!this.loading) return
     if (this.waiting.size) {

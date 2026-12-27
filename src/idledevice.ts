@@ -48,6 +48,32 @@ export async function idleDevice(how = ''): Promise<string> {
       await device.queue.onSubmittedWorkDone()
     }
     await once()
+    if (/litter/.test(how)) {
+      // what onnxruntime leaves for the collector: bind groups made for one use, a buffer read back through a mapping,
+      // and buffers destroyed, all dropped; only the device is kept
+      for (let i = 0; i < 1250; i++) {
+        const r = runs[i % runs.length]
+        device.createBindGroup({ layout: r.pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: data } }] })
+      }
+      for (let i = 0; i < 20; i++) {
+        // COPY_SRC | COPY_DST, then MAP_READ | COPY_DST
+        const from = device.createBuffer({ size: 4096, usage: 0x4 | 0x8 })
+        const to = device.createBuffer({ size: 4096, usage: 0x1 | 0x8 })
+        const encoder = device.createCommandEncoder()
+        encoder.copyBufferToBuffer(from, 0, to, 0, 4096)
+        device.queue.submit([encoder.finish()])
+        await to.mapAsync(1)
+        new Uint8Array(to.getMappedRange()).slice()
+        to.unmap()
+        from.destroy()
+        to.destroy()
+      }
+      for (const b of kept.slice(2) as Loose[]) b.destroy?.()
+      data.destroy()
+      kept.length = 1
+      runs.length = 0
+      return 'a WebGPU device that had 1500 buffers and 150 programs, all dropped for the collector'
+    }
     if (!/busy/.test(how)) return 'a WebGPU device with 1500 buffers (60 MB) and 150 programs, left idle'
     void (async () => {
       for (;;) {

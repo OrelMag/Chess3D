@@ -300,6 +300,31 @@ In Chrome, posing as an iPhone, a page ended as it ran read back as "last ticked
 | letting go does not save it | the harm is done by the time the network has loaded |
 | the processor dies too | the card is not needed, and iPhones as visitors have them are at risk |
 
+**Letting go does not save the page, and as much held without onnxruntime does no harm** (Brave, 27 December):
+
+| Kind | Died | When |
+| --- | --- | --- |
+| the network at rest after one look | 2 of 2 | 16.2 and 14.3 s after loading, 9.4 and 8.0 s after the look |
+| at rest, all it held let go and its device ended 1.5 s after the look | 2 of 2 | 13.8 and 15.4 s after loading, 8.0 and 8.3 s after the look, some 6.5 s after the device was ended |
+| at rest, on the processor | 0 of 2 | lived 45 s |
+| no network, a device with 1500 buffers and 150 programs, idle | 0 of 2 | lived 45 s |
+| no network, such a device kept running | 0 of 2 | lived 45 s |
+
+- **It is not the amount held on the card.** As many buffers, as much memory and 150 programs with shaders of their own, idle or run without pause, lived beside the scene every time.
+- **It is not holding at all.** With every buffer freed and the device itself ended, the page died on time, seconds later. The harm is done by the time the network has loaded and looked once.
+- **It needs onnxruntime on the card.** On the processor, onnxruntime and the network's file beside the same scene lived.
+- **The clock is 8.0 to 9.4 s after the one look,** in all four deaths, and in two of the three of the thirteenth series (8.2 and 9.9 s).
+- **In all four the worker's collector was last seen 9.3 to 10.7 s before the end:** it ran as the network loaded, then not once while the worker stood by, and then the page ended. The recorder sees a collection only after it is over, so a page ended in the middle of one shows just this. The device that lived kept everything it made; onnxruntime drops a great deal for the collector: some 1250 bind groups a look, buffers it has destroyed, mappings, and with `&letgo` all the rest. In the runs that read, the worker's collector was seen until shortly before the end, which fits less well, unless those were light collections and the thorough one comes on a timer.
+
+**The fifteenth series**, `#site-test&batch` since then, puts that to the test, two runs of each, 45 s, the whole scene in each: the network at rest (the control); at rest with the worker's collector made to run thoroughly at once after the look (`&churn=worker`: some 5 million small things made and dropped over 2 s); the same on the page's thread (`&churn=page`); and no onnxruntime, but a device in a worker that makes 1500 buffers, 150 programs and 1250 bind groups, reads 20 buffers back through a mapping, destroys the buffers and drops everything but the device (`&litter`).
+
+| If | Then |
+| --- | --- |
+| the worker's collector made to run brings the death forward, to within seconds of the look | the page dies as the worker's collector takes what onnxruntime dropped on the card: a fault in WebKit, to be got round by keeping those things from the collector, or taking them at a safe time |
+| it runs, the worker's collector is seen after, and the page lives | taking them early is harmless, and may itself be the cure: try it for ten minutes |
+| the death stays at 8 to 9 s whatever is run | no collector is the trigger, and the clock is elsewhere |
+| the device that drops everything dies | it is reproduced without onnxruntime, and can be taken apart kind by kind |
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:

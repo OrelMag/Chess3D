@@ -8,21 +8,21 @@ import { lastFlight } from './blackbox'
 import { chooseGraphics } from './engine/graphics'
 import { tell } from './flight'
 
-const KEY = 'staunton.siteTestFourteenth'
+const KEY = 'staunton.siteTestFifteenth'
 /**
- * The fourteenth series. In the thirteenth a WebGPU device left idle beside the whole scene lived 6 runs of 6, in a
- * worker and on the page, while the network loaded and at rest after one look died 3 of 3, as the reading did: so it is
- * what onnxruntime holds or has done on the card, not the reading. This takes that apart: the network at rest (the
- * control); at rest and then letting go of all it holds; at rest on the processor, where onnxruntime is there and the
- * card is not; and no onnxruntime, but a device given as many buffers and programs as it makes, idle and kept running.
+ * The fifteenth series. In the fourteenth the network at rest died 4 runs of 4, also where it had let go of all it
+ * held and its device was ended 7 s before; on the processor it lived 2 of 2; and a device without onnxruntime, given
+ * as many buffers and programs and all of them kept, lived 4 of 4, idle or running. Each death came 8.0 to 9.4 s after
+ * the one look, and the worker's collector was last seen 9.3 to 10.7 s before it. So the suspect is what onnxruntime
+ * drops on the card for the collector, taken at the first thorough collection after. This makes the collectors run at
+ * once, in the worker and on the page, and has the device without onnxruntime drop all it made.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
 const REST: Kind = ['&capture&nonudge&rest', 'The network at rest after one look', 45, 0]
-const LETGO: Kind = ['&capture&nonudge&rest&letgo', 'The network at rest, all it held let go', 45, 0]
-const CPU: Kind = ['&cpu&rest', 'The network at rest, on the processor', 45, 0]
-const HEAVY: Kind = ['&idle=worker&heavy', 'No network, a device with 1500 buffers and 150 programs, idle', 45, 0]
-const BUSY: Kind = ['&idle=worker&busy', 'No network, such a device kept running', 45, 0]
-const ORDER = [REST, HEAVY, LETGO, BUSY, CPU, HEAVY, LETGO, BUSY, CPU, REST]
+const WORKER: Kind = ['&capture&nonudge&rest&churn=worker', 'The network at rest, the worker’s collector run at once', 45, 0]
+const PAGE: Kind = ['&capture&nonudge&rest&churn=page', 'The network at rest, the page’s collector run at once', 45, 0]
+const LITTER: Kind = ['&idle=worker&litter', 'No network, a device whose buffers and programs were all dropped', 45, 0]
+const ORDER = [REST, WORKER, LITTER, PAGE, WORKER, LITTER, PAGE, REST]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */
