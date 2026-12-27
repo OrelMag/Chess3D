@@ -140,7 +140,6 @@ export class Table {
   }
 
   static async open(canvas: HTMLCanvasElement, hand: Hand, design: DesignName, timbers: [TimberName, TimberName], look: BoardLook, backdrop: BackdropName, progress: (f: number) => void): Promise<Table> {
-    const stage = new Stage(canvas)
     let done = 0
     const step = <T>(p: Promise<T>) => p.then((v) => (progress(++done / 5), v))
     const [dark, light, planks, room, model] = await Promise.all([
@@ -150,6 +149,8 @@ export class Table {
       step(enter(BACKDROPS[backdrop].room)),
       step(unbox(design)),
     ])
+    // only once all of it is there: a stage left behind by a download that failed would draw over the next one's
+    const stage = new Stage(canvas)
     // the page answers in between: the main menu may stand in front of all this
     const breath = () => new Promise((done) => setTimeout(done))
     stage.setRoom(ROOMS[BACKDROPS[backdrop].room], room)

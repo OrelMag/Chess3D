@@ -987,6 +987,14 @@ step('menu: on an iPhone, one page for each choice')
   await q.waitForFunction(() => window.staunton?.go()?.moves.length && staunton.goPlayer.state === 'ready', null, { timeout: 90000 })
   assert.deepEqual(await q.evaluate(() => [staunton.goPlayer.gpu, staunton.goPlayer.captured]), [true, true], 'the network a game was gone over with from the menu plays on uncaptured')
   await able.close()
+  // the scene's download refused once behind the menu: it is made when a game is chosen
+  const unlucky = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
+  const u = await unlucky.newPage(); let refused = 0
+  await u.route(/staunton\.glb/, (r) => (refused ? r.continue() : (refused++, r.abort())))
+  await u.goto(front); await u.waitForSelector('#menu[open]'); await u.waitForTimeout(3000); assert.equal(refused, 1, 'the scene was not begun behind the menu')
+  await u.tap('#menu-chess'); await u.tap('#new-start')
+  await u.waitForFunction(() => window.staunton?.table.pieces.all.length === 32 && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 30000 })
+  await unlucky.close()
 }
 step('menu: on an iPhone with JSPI, the scene begun behind it, and the go network before the first move')
 }

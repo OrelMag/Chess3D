@@ -6407,7 +6407,8 @@ async function open(target: Go | null, then?: () => void) {
   try {
     if (flat) table = FlatTable.open($<HTMLCanvasElement>('scene'), backdrop())
     else if (page === 'live') table = (await LiveTable.open($<HTMLCanvasElement>('scene'), backdrop(), progress)).asTable
-    else table = await (early ?? makeTable(photographs ? SCENE : 1))
+    // behind the menu the connection may have failed for a moment: tried once more now that the board is wanted
+    else table = await (early ? early.catch(() => makeTable()) : makeTable(photographs ? SCENE : 1))
   } catch (e) {
     console.error(e)
     loading.querySelector('span')!.textContent = 'The board could not be shown. This page needs WebGL 2 and a working connection. Reload to try again.'
