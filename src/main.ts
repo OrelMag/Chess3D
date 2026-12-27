@@ -6446,8 +6446,9 @@ async function open(target: Go | null, then?: () => void) {
   looks.condition()
   looks.knights(false)
   // no time runs while the main menu is up, nor in a chess game that waits under a go board
+  game.resume()
+  // from now, not from when the page began: the time it took to load is nobody's
   if (go) game.pause()
-  else game.resume()
   setOut()
   side = seat()
   // a game of go sets its own view
