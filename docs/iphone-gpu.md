@@ -210,6 +210,27 @@ What follows from it:
 
 **The first game on photographs died** in Brave, 6 s after the page that plays had loaded, at 10 positions, straight after they were taken. The next one, with the photographs already kept, held, the user said. So the memory of the page before counts while the process is the same, and a reload keeps the process. Since then the page passes through `public/hop.html`, which the service worker leaves alone: it comes without the isolation headers, and WebKit moves to another process where the isolation changes (`triggerBrowsingContextGroupSwitchForNavigation` in `WebPageProxy.cpp`). The scene is let go before leaving (`handOver` in `main.ts`). Measured once in Safari on a Mac (`hop` in `tools/webkit/lab.mjs`, the server sending the isolation headers itself): the page that took the photographs stood at 890 to 1,130 MB, with a peak of 1,322, and the page that plays came up in another process, with a peak of 111 MB and then 60. The network was not reading there, and the plain reload (`again`) never got a Mac for long enough to compare. On the phone it is not measured.
 
+**The eleventh series** (27 December), `#site-test&batch` since then, compares nothing. The user asked for the live 3D board back, and ten series of counting deaths never named what ends the page. So the two kinds that die run in turn, four times each, with a recorder beside them (`src/blackbox.ts`): the light 3D board from chess for 35 s, and the whole scene at a game's pace for 60 s.
+
+What the recorder keeps, and why so:
+
+- The page's thread ticks into a memory shared with the network's worker and a worker of the recorder's own (`SLOT` in `src/flight.ts`): its last tick, its longest standstill, frames, and how long WebGL took to answer a question (`getError`, once a second, which the page must wait for).
+- The network's worker writes there itself: looks asked and answered and when, the steps of its start, its device lost.
+- The recorder's worker writes all of it ten times a second into a file of the browser's own folder, opened for that worker alone. In WebKit a worker's messages, IndexedDB and fetches all pass through the page's thread, and would stop with it; this file does not. Where memory is not shared (a first visit, before the service worker isolates the site) or no file can be had, the page keeps what it can and the record says so.
+- The page that comes back adds the record to the run's line: how long before the end the page's thread last ticked, whether a look was asked and never answered, WebGL's answers, and a row for each of the last 14 seconds.
+
+How to read a death:
+
+| The record says | Then |
+| --- | --- |
+| The page's thread ticked to the end, WebGL answered in a few ms, a look under way or just answered | The page was ended from outside while all of it ran: memory or another limit of iOS, as supposed so far. Nothing in the page hung |
+| The thread silent for seconds before the end, inside a question to WebGL, or WebGL's answers growing second by second | The graphics process stopped answering WebGL. WebKit gives up on a graphics process that does not answer, and three of its deaths within 30 s end every page. The cure would be on the WebGL side: fewer questions that wait, or drawing only between looks |
+| A look asked many seconds before the end and never answered, the thread ticking | The network's device hung. The cure would be on that side: looks spaced, or the device made anew |
+| The recorder's own standstill of seconds | The whole process was held, not one thread |
+| WebGL or the device lost before the end | The graphics process died first, and the page after it |
+
+In Chrome, posing as an iPhone, a page ended as it ran read back as "last ticked 0.0 s before", and one ended after standing still as "4.9 s before", with the silence growing row by row. The recorder is itself a small worker and a file written ten times a second: should no run die with it, that is a finding too.
+
 ## What visitors got before the flat board
 
 On iPhones and iPads:

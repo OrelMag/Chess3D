@@ -91,6 +91,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `src/engine/download.ts` | Downloads a network once and keeps it in the browser's cache, for both workers |
 | `src/engine/kata.ts` | The go opponent's inputs (KataGo's features: liberties, ko, ladders, area, komi, and a rank as metadata) and its choice of move from the network's answer. No DOM |
 | `src/sitetest.ts` | `#site-test` (and `&lost`): the go network reading on the card beside the site itself, its count kept for after a crash |
+| `src/blackbox.ts`, `blackbox.worker.ts`, `flight.ts` | The recorder of the site's test: the page's thread, the go worker (`box` in `kata.worker.ts`) and WebGL write how far they are into shared memory (`SLOT`), and the recorder's worker writes that to a file ten times a second, which the next page reads (`lastFlight`) and tells (`tell`). It must ask nothing of the page's thread: in WebKit a worker's messages, IndexedDB and fetches pass through it |
 | `src/testbatch.ts` | The series of runs of `#site-test&batch`, one press of Start on the phone. `main.ts` reads its `testFlags` before the scene is made |
 | `src/scene/light.ts` | What that series draws beside the network in place of the site's scene: a triangle in WebGL (`&spin`), a plain light go board (`&light`), and the live board of a game (`&real`) |
 | `gpu-test.html`, `src/gputest.ts` | The go network alone on the graphics card, counting positions and restarts so a crash on an iPhone says how far it got. Linked from nowhere |

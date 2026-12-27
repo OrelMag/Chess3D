@@ -71,6 +71,8 @@ export class GoPlayer {
    * looks, 0 for never
    */
   count = false
+  /** the memory of the test's recorder (`blackbox.ts`), for the worker to write in */
+  box: { buffer: SharedArrayBuffer; base: number } | null = null
   nudge = appleMobile() ? NUDGE : 0
   /**
    * On the card, capture the network's steps once and replay them (`Captured` in `kata.worker.ts`): for the page with the
@@ -218,7 +220,7 @@ export class GoPlayer {
       let card = false
       void Promise.all([useGraphics(), this.calm()]).then(([gpu]) => {
         card = gpu
-        worker.postMessage({ type: 'load', model, bytes: this.network.bytes, cache: this.network.cache, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect, patient: this.patient } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: this.network.bytes, cache: this.network.cache, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect, patient: this.patient, box: this.box ?? undefined } satisfies KataRequest)
       })
     })
   }

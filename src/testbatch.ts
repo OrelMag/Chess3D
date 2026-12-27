@@ -4,19 +4,21 @@
  * that run as a crash and goes on with the next; should Safari give up and show an error instead, opening the link
  * again goes on too. Read by `main.ts` before the scene is made, as some runs do without it. No DOM but the storage.
  */
+import { lastFlight } from './blackbox'
 import { chooseGraphics } from './engine/graphics'
+import { tell } from './flight'
 
-const KEY = 'staunton.siteTestTenth'
+const KEY = 'staunton.siteTestEleventh'
 /**
- * The tenth series: the board drawn by hand, as a game has it now (`flat.ts`), for ten minutes at a time. The one that
- * lived the ninth series was plainer, and lived 35 s a run. The live board in WebGL comes twice before each: if it
- * lives all four times the phone was in a good spell, and the long runs prove less.
+ * The eleventh series: the two kinds that die, in turn, with the recorder beside them (`blackbox.ts`). Nothing is
+ * compared: every death leaves a record of what the page's thread, the network's worker and WebGL were doing at the
+ * end, which no series before could say. The light 3D board died in 5 runs of 10, the whole scene in most.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
 const BASE = '&capture&nonudge&noscene&game'
-const HAND: Kind = [`${BASE}&drawn`, 'Board drawn by hand', 600, 200]
-const LIVE: Kind = [`${BASE}&real`, 'Light 3D board, for comparison', 35, 200]
-const ORDER = [LIVE, LIVE, HAND, LIVE, LIVE, HAND]
+const LIVE: Kind = [`${BASE}&real`, 'Light 3D board', 35, 200]
+const WHOLE: Kind = ['&capture&nonudge&game', 'The whole 3D scene', 60, 0]
+const ORDER = [LIVE, WHOLE, LIVE, WHOLE, LIVE, WHOLE, LIVE, WHOLE]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */
@@ -70,6 +72,13 @@ if (batch?.running) {
     `CRASHED after ${died?.looks ?? '?'} positions, ${age}, ${turns(died)}${died?.scene ? `the scene ${died.scene}, ` : ''}`.replace(/, $/, '') +
       `${died?.looks ? onCard(died.gpu, batch.at) : ''}${died?.events?.length ? ` [${died.events.join('; ')}]` : ''}`,
   )
+  // what the recorder had written at the end, once it is read
+  const line = batch.results.length - 1
+  void lastFlight().then((f) => {
+    if (!f || f.flight.run !== died?.began) return
+    batch.results[line] += `\n   ${tell(f.flight, f.back)}`
+    keepBatch(batch)
+  })
   batch.at++
   batch.running = false
   batch.chess = false

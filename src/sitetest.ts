@@ -35,6 +35,8 @@ import { firstThought, PRO } from './engine/kata'
 import type { GoPlayer } from './engine/goai'
 import type { Counts } from './engine/kata.worker'
 import { Go } from './go'
+import { lastFlight, record } from './blackbox'
+import { SLOT, tell } from './flight'
 import { batch, batchLength, batchMinutes, batchOver, CHESS_SECONDS, chessFirst, chessShown, endBatch, keepBatch, nextRun, onCard, runSeconds, summary, testFlags, turns } from './testbatch'
 import type { Drawn } from './scene/light'
 import { Pack } from './scene/pack'
@@ -185,6 +187,15 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     box.innerHTML = `<p style="margin:0 0 10px">${batchOver ? 'The series is finished.' : `${batchLength} runs of the go network, about ${batchMinutes} minutes. Before you start, turn off the phone’s own lock: Settings › Display & Brightness › Auto-Lock › Never. Keep this page open. If the browser shows an error, open the link again.`}</p>${done}<button style="font:inherit;padding:8px 16px;border:0;border-radius:8px;background:#dcae62;color:#17100c">${batchOver ? 'Copy the result' : 'Start'}</button> <span></span>`
   }
   document.body.append(box)
+  // what the recorder had written when that run was cut short
+  if (last && !last.done && !batch)
+    void lastFlight().then((f) => {
+      if (f?.flight.run !== last.began) return
+      const p = document.createElement('p')
+      p.style.cssText = 'margin:0 0 10px;font-size:14px'
+      p.textContent = tell(f.flight, f.back)
+      box.prepend(p)
+    })
   let run = false
   try {
     run = sessionStorage.getItem(RUN) === '1'
@@ -341,6 +352,9 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
     }
     const r: Run = { lost, bare, late, settle, slow, game, nudge, capture, collect, startedAt: performance.now() / 1000, settledAtStart: o.table?.stage.settled, looks: 0, began: Date.now(), at: Date.now(), gpu: false, done: false, ms: 0 }
     keep(r)
+    // from before the network starts, which the recorder's worker tells of too
+    const flight = await record(r.began)
+    o.goPlayer.box = flight.shared
     // drawing before the network starts, as a board would be
     let drawing: Drawn | null = null
     if (/&(spin|light|real|first|drawn)\b/.test(flags)) {
@@ -349,6 +363,8 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       r.frames = 0
       keep(r)
     }
+    const drawnOn = drawing && !/&drawn\b/.test(flags) ? drawing.canvas : null
+    flight.watch(drawnOn ? (drawnOn.getContext('webgl2') ?? drawnOn.getContext('webgl')) : drawing ? null : (o.table?.stage.renderer.getContext() ?? null))
     if (/&calm\b/.test(flags)) await new Promise((done) => setTimeout(done, 5000))
     // hidden before the network began: not a run yet
     if (batch) {
@@ -361,7 +377,10 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       r.events = [...(r.events ?? []), `${(performance.now() / 1000).toFixed(1)} s ${what}`].slice(-12)
       keep(r)
     }
-    ;(drawing?.canvas ?? o.table?.stage.renderer.domElement)?.addEventListener('webglcontextlost', () => note('WebGL lost'))
+    ;(drawing?.canvas ?? o.table?.stage.renderer.domElement)?.addEventListener('webglcontextlost', () => {
+      flight.mark(SLOT.glLost)
+      note('WebGL lost')
+    })
     o.goPlayer.onlost = (why) => note(`WebGPU lost (${why})`)
     if (/\/hop\.html/.test(document.referrer)) note('in a process of its own')
     const sw = navigator.serviceWorker
@@ -416,6 +435,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         const reading = await o.goPlayer.think(g, PRO)
         r.ms = performance.now() - t
         r.looks++
+        if (!flight.shared) flight.mark(SLOT.done, r.looks)
         // how the looks slow as the phone grows warm, and how far a long run got
         recent += r.ms
         since++
@@ -481,6 +501,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       state.textContent = `Failed after ${r.looks} positions: ${e instanceof Error ? e.message : e}`
     }
     clearInterval(ticking)
+    flight.stop()
     const failed = /^Failed/.test(state.textContent ?? '')
     r.done = true
     keep(r)

@@ -13,15 +13,17 @@ import { boardIn, cut, encode, GLOBAL, GRID, META, offBoard, PASS, SPATIAL, wide
 import { unflatten } from './unflatten'
 import { Go } from '../go'
 import { hasGraphics } from './graphics'
+import { READY, SLOT } from '../flight'
 
 export type KataRequest =
   /** `gpu`: the page allows the graphics card on this device; `threads`: several of the processor's cores */
   /**
    * `count`: keep count of the bind groups not yet collected (`sitetest.ts`); `nudge`: looks between nudges of the
    * garbage collector, 0 for none; `capture`: on the card, capture the network's steps once and replay them;
-   * `collect`: nudge the collector once the network is started, for the copies of its file left behind
+   * `collect`: nudge the collector once the network is started, for the copies of its file left behind;
+   * `box`: the memory of the test's recorder (`blackbox.ts`), where the worker says how far it is
    */
-  | { type: 'load'; model: string; bytes: number; cache: string; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean; patient?: boolean }
+  | { type: 'load'; model: string; bytes: number; cache: string; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean; patient?: boolean; box?: { buffer: SharedArrayBuffer; base: number } }
   | ({ type: 'think'; id: number } & Inputs)
   /** lets go of the network and all it holds on the graphics card, before the worker is ended */
   | { type: 'release' }
@@ -42,6 +44,16 @@ export type KataReply =
   | { type: 'error'; id: number; message: string }
 
 const post = (m: KataReply) => postMessage(m)
+
+/** The test's recorder: written here directly, as a message would wait for the page's thread, which may be what stopped. */
+let box: Int32Array | undefined
+let boxBase = 0
+const mark = (slot: number, value?: number) => {
+  if (box) Atomics.store(box, slot, value ?? Date.now() - boxBase + 1)
+}
+const more = (slot: number) => {
+  if (box) Atomics.add(box, slot, 1)
+}
 let ort: typeof Ort
 let session: Ort.InferenceSession | undefined
 /**
@@ -301,7 +313,10 @@ function watchThreads() {
 }
 
 /** Each step of starting the network can take seconds on a phone: the page is told, so it does not think it stalled. */
-const step = () => post({ type: 'starting' })
+const step = () => {
+  more(SLOT.net)
+  post({ type: 'starting' })
+}
 
 /**
  * Tells the page when the browser takes the card away. onnxruntime gives the device or a promise of it, whatever its
@@ -310,6 +325,7 @@ const step = () => post({ type: 'starting' })
 async function tellLost() {
   try {
     const l = (await (await ort.env.webgpu.device).lost) as { reason?: string; message?: string }
+    mark(SLOT.gpuLost)
     post({ type: 'lost', reason: l.message || l.reason || 'no reason' })
   } catch {
     // the test goes without the note
@@ -379,6 +395,10 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
     patient = !!data.patient
     reference = REFERENCES[data.cache] ?? reference
     if (data.count) count()
+    if (data.box) {
+      box = new Int32Array(data.box.buffer)
+      boxBase = data.box.base
+    }
     let downloaded = false
     try {
       const buffer = await fetchModel(data.cache, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
@@ -387,6 +407,7 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       const { gpu, ms, threads, captured: replayed } = await load(buffer, data.gpu, data.threads, !!data.capture)
       onGpu = gpu
       model = gpu ? { url: data.model, bytes: data.bytes, cache: data.cache } : undefined
+      mark(SLOT.net, READY)
       post({ type: 'ready', gpu, ms, threads, captured: replayed, refused })
       // the network's file, and its copy rewritten for capture, are left behind, 27 MB each, and a worker that makes
       // little garbage of its own keeps them for half a minute
@@ -400,6 +421,8 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
   try {
     if (!session) throw new Error('the Go network is not loaded')
     const began = performance.now()
+    more(SLOT.begun)
+    mark(SLOT.begunAt)
     let r: Awaited<ReturnType<typeof look>>
     try {
       r = await look(session, data)
@@ -423,6 +446,8 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       session = await moving
       r = await look(session, data)
     }
+    more(SLOT.done)
+    mark(SLOT.doneAt)
     post({
       type: 'thought',
       id: data.id,
