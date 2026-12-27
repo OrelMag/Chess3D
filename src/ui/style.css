@@ -1431,6 +1431,9 @@ body:not(.go) .go-only {
 }
 
 /* ---- openings practised ---- */
+/* a share, not as wide as the longest name: the dialog was wider than a small phone for it */
+#lesson-section select,
+#go-lesson-section select,
 #opening-section select,
 #endgame-section select {
   width: 74%;
