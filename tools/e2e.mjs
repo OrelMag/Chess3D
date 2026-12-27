@@ -1179,24 +1179,26 @@ step('library: a timed game left for go is not lost on time')
 {
   const both = await fresh({ viewport: { width: 1200, height: 860 } })
   const kept = (t) => t.evaluate(() => new Promise((done) => { const r = indexedDB.open('staunton'); r.onsuccess = () => { const q = r.result.transaction('games').objectStore('games').getAll(); q.onsuccess = () => { r.result.close(); done(q.result.map((g) => g.saved.moves.join(' ')).sort()) } } }))
-  const place = (t, game = 'game') => t.evaluate((k) => JSON.parse(localStorage.getItem(k)).moves.length, `staunton.${game}`)
+  const place = (t) => t.evaluate(() => JSON.parse(localStorage.getItem('staunton.game')).moves.length)
+  // one tab hears of what another kept a moment later
+  const heard = async (t, game, moves) => { await t.waitForFunction(([k, moves]) => JSON.parse(localStorage.getItem(k))?.moves.join(' ') === moves, [`staunton.${game}`, moves], { polling: 100 }); await t.waitForTimeout(300) }
   const [mine, theirs, longer] = ['e2e4 e7e5 g1f3 b8c6 f1b5 a7a6', 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6', 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7']
   const play = (t, moves, fresh) => t.evaluate(([moves, fresh]) => { if (fresh) staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: null }); for (const m of moves.split(' ')) staunton.perform(m) }, [moves, fresh])
   const tab = async () => { const t = await both.newPage(); watch(t); await t.goto(url); await t.waitForFunction(() => window.staunton?.table); return t }
   const one = await tab()
   await play(one, mine, true); await one.waitForTimeout(300)
   const two = await tab()
-  await play(two, theirs, true); await play(two, 'c1g5 f8e7'); await two.waitForTimeout(500); await two.close()
+  await play(two, theirs, true); await play(two, 'c1g5 f8e7'); await heard(one, 'game', longer); await two.close()
   await one.bringToFront(); await play(one, 'b5a4'); await one.waitForTimeout(800)
   assert.ok((await kept(one)).includes(longer), `the game of the other tab is gone: ${JSON.stringify(await kept(one))}`)
   // the same game in both, played on in one: the other does not put it back as it goes
   const three = await tab(); assert.equal(await three.evaluate(() => staunton.game().ply), 7)
-  await play(three, 'g8f6 e1g1'); await one.reload(); await one.waitForFunction(() => window.staunton?.table)
+  await play(three, 'g8f6 e1g1'); await heard(one, 'game', `${mine} b5a4 g8f6 e1g1`); await one.reload(); await one.waitForFunction(() => window.staunton?.table)
   assert.equal(await place(three), 9, 'a tab left behind put the game back')
   assert.equal(await one.evaluate(() => staunton.game().ply), 9)
   // and at go
   const go = (t, moves, fresh) => t.evaluate(([moves, fresh]) => { const g = fresh ? new staunton.Go({ size: 9, scoring: 'area', komi: 7.5 }) : staunton.go(); for (const m of moves.split(' ')) g.play(m); staunton.enterGo(g) }, [moves, fresh])
-  await go(one, 'E5 C3 G7 C7 D6 G3', true); await go(three, 'E4 C3 G7 C7 D6 G3', true); await go(three, 'F4'); await three.waitForTimeout(500); await three.close()
+  await go(one, 'E5 C3 G7 C7 D6 G3', true); await heard(three, 'go', 'E5 C3 G7 C7 D6 G3'); await go(three, 'E4 C3 G7 C7 D6 G3', true); await go(three, 'F4'); await heard(one, 'go', 'E4 C3 G7 C7 D6 G3 F4'); await three.close()
   await one.bringToFront(); await go(one, 'E3'); await one.waitForTimeout(800)
   const left = await kept(one)
   assert.ok(left.includes('E4 C3 G7 C7 D6 G3 F4'), `the game of go of the other tab is gone: ${JSON.stringify(left)}`)
@@ -1343,6 +1345,8 @@ step('lessons: a wrong move is taken back with a hint, and a reload stays at the
   await other.goto(url); await other.waitForFunction(() => window.staunton?.table)
   await solve()
   const kept = () => p.evaluate(() => { const { learnt, chessCourse } = JSON.parse(localStorage.getItem('staunton.prefs')); return `${learnt.length} ${chessCourse}` })
+  // one tab hears of what another kept a moment later, on a slow machine after more than a click
+  await other.waitForFunction(() => JSON.parse(localStorage.getItem('staunton.prefs')).learnt.length === 2, null, { polling: 100 }); await other.waitForTimeout(300)
   await other.evaluate(() => document.querySelector('#sound').click()); assert.equal(await kept(), '2 2', 'another tab forgot the lesson')
   await other.evaluate(() => document.querySelector('#sound').click()); await other.close(); await p.bringToFront()
   step('lessons: learnt in one tab, known in the other')
