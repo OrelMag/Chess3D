@@ -50,7 +50,7 @@ import {
 } from 'three'
 import type { Backdrop } from './backdrop'
 import type { Board } from './board'
-import { FINER, finer } from './fine'
+import { AT_REST, finer } from './fine'
 import type { Ground } from './ground'
 import type { Room } from './rooms'
 import { View } from './view'
@@ -731,7 +731,7 @@ export class Stage extends View {
       this.pass(this.measure, this.past)
     }
     this.camera.updateMatrixWorld()
-    finer.value = still ? FINER : 0
+    finer.value = still ? AT_REST : 0
     this.reflect()
     r.setRenderTarget(this.frame)
     r.render(this.scene, this.camera)

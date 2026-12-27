@@ -8,7 +8,7 @@ import { ShaderChunk, type IUniform, type WebGLProgramParametersWithUniforms } f
 
 /** how much finer a picture is read, in halvings of its size (negative is finer): 0 for a moving frame. Set by the stage */
 export const finer: IUniform<number> = { value: 0 }
-export const FINER = -1.5
+export const AT_REST = -1.5
 
 const plain = ShaderChunk.map_fragment
 const sharp = plain.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv, finer )')
