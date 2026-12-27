@@ -216,11 +216,15 @@ const write = (key: string, value: unknown) => {
   }
 }
 const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, effort: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0 }
-// what was kept is taken only where it is of the right kind: a damaged preference once kept the page from opening
-for (const [k, v] of Object.entries(read<object>('staunton.prefs') ?? {})) {
-  const usual = (prefs as unknown as Record<string, unknown>)[k]
-  if (usual === undefined || (typeof v === typeof usual && v !== null && Array.isArray(v) === Array.isArray(usual))) Object.assign(prefs, { [k]: v })
-}
+/** What was kept, only where it is of the right kind: a damaged preference once kept the page from opening. */
+const wholesome = (kept: object | null) =>
+  Object.fromEntries(
+    Object.entries(kept ?? {}).filter(([k, v]) => {
+      const usual = (prefs as unknown as Record<string, unknown>)[k]
+      return usual === undefined || (typeof v === typeof usual && v !== null && Array.isArray(v) === Array.isArray(usual))
+    }),
+  )
+Object.assign(prefs, wholesome(read<object>('staunton.prefs')))
 // before two people could play, only this was remembered
 if ((prefs as { watch?: boolean }).watch && !read<Preferences>('staunton.prefs')?.mode) prefs.mode = 'watch'
 const savePrefs = () => {
@@ -6225,6 +6229,15 @@ for (const [id, kind, type] of [['library-pgn', 'chess', 'application/x-chess-pg
   button(id).onclick = () => saveFile(`grand-strategy-${kind}-games.${kind === 'chess' ? 'pgn' : 'sgf'}`, exported(library, kind), type)
 // ---- a backup of everything -------------------------------------------------------
 const learning = () => Object.fromEntries([...LISTS, ...STEPS].map((k) => [k, prefs[k]])) as Learning
+// Another tab of the site has kept its preferences: what was learnt or solved there is known here too from now on, or this
+// tab would write it away with its own. How the board looks stays each tab's own affair
+addEventListener('storage', (e) => {
+  if (e.key !== 'staunton.prefs' || !e.newValue) return
+  const theirs = { ...learning(), ...(wholesome(read<object>('staunton.prefs')) as Partial<Learning>) }
+  // the lists of both; the lesson to go on with is the one last begun, which may be an earlier one
+  const { seen, learnt, goSolved } = mergeLearning(learning(), theirs)
+  Object.assign(prefs, Object.fromEntries(STEPS.map((k) => [k, theirs[k]])), { seen, learnt, goSolved })
+})
 button('library-backup').onclick = async () => {
   try {
     // the game on the table is kept with the name of its opening

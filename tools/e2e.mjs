@@ -1259,6 +1259,16 @@ await p.keyboard.press('ArrowLeft'); assert.equal(await p.evaluate(() => documen
 await next(); await p.reload(); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
 assert.equal(await title(), 'The pawn takes sideways')
 step('lessons: a wrong move is taken back with a hint, and a reload stays at the step')
+// another tab of the site, open since before: what it keeps of its own does not undo what was learnt here
+{
+  const other = await desk.newPage(); watch(other)
+  await other.goto(url); await other.waitForFunction(() => window.staunton?.table)
+  await solve()
+  const kept = () => p.evaluate(() => { const { learnt, chessCourse } = JSON.parse(localStorage.getItem('staunton.prefs')); return `${learnt.length} ${chessCourse}` })
+  await other.evaluate(() => document.querySelector('#sound').click()); assert.equal(await kept(), '2 2', 'another tab forgot the lesson')
+  await other.evaluate(() => document.querySelector('#sound').click()); await other.close(); await p.bringToFront()
+  step('lessons: learnt in one tab, known in the other')
+}
 const seen = [await title()]
 for (;;) {
   await solve()
