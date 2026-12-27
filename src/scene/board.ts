@@ -15,6 +15,7 @@ import { Ground, PLACE_VERTEX } from './ground'
 import { BOARD, BOARD_H, FRAME, thickness } from './layout'
 import { occluders, occlusionGLSL } from './occlusion'
 import type { Lettering } from './rim'
+import { stain } from './slab'
 
 export interface Veneers {
   name: string
@@ -104,24 +105,14 @@ const randoms = (seed: number) => () => {
 const inPage = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!
 
 /** Re-dyes a veneer to a target colour and deepens its figure by `contrast`. */
-function dye(leaf: Picture, [R, G, B]: number[], contrast: number): HTMLCanvasElement {
+function dye(leaf: Picture, colour: number[], contrast: number): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = leaf.width
   c.height = leaf.height
   const g = c.getContext('2d', { willReadFrequently: true })!
   g.drawImage(leaf, 0, 0)
   const picture = g.getImageData(0, 0, c.width, c.height)
-  const d = picture.data
-  let mean = 0
-  for (let i = 0; i < d.length; i += 4) mean += d[i] + d[i + 1] + d[i + 2]
-  mean /= (d.length / 4) * 3
-  for (let i = 0; i < d.length; i += 4) {
-    const v = Math.max(0.12, 1 + contrast * ((d[i] + d[i + 1] + d[i + 2]) / 3 / mean - 1))
-    // the dark of the grain is also the redder part
-    d[i] = R * v ** 0.85
-    d[i + 1] = G * v
-    d[i + 2] = B * v ** 1.15
-  }
+  stain(picture.data, colour, contrast, 0.12, [0.85, 1.15])
   g.putImageData(picture, 0, 0)
   return c
 }

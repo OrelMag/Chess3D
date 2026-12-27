@@ -43,6 +43,29 @@ const sheet = (w: number, h: number) => {
   return { c, g: c.getContext('2d', { willReadFrequently: true })! }
 }
 
+/**
+ * Re-dyes the pixels of a veneer to a target colour and deepens its figure by `contrast`, no darker than `least`; `lean`
+ * is how much less red and more blue follow it. A pixel's new colour hangs on the sum of its old one alone, so the few
+ * hundred there can be are worked out once, not for each of four million pixels.
+ */
+export function stain(d: Uint8ClampedArray, [R, G, B]: number[], contrast: number, least: number, lean: [number, number]) {
+  let mean = 0
+  for (let i = 0; i < d.length; i += 4) mean += d[i] + d[i + 1] + d[i + 2]
+  mean /= (d.length / 4) * 3
+  const shades = new Uint8ClampedArray(766 * 3)
+  for (let sum = 0; sum < 766; sum++) {
+    const v = Math.max(least, 1 + contrast * (sum / 3 / mean - 1))
+    // the dark of the grain is also the redder part
+    shades.set([R * v ** lean[0], G * v, B * v ** lean[1]], sum * 3)
+  }
+  for (let i = 0; i < d.length; i += 4) {
+    const at = (d[i] + d[i + 1] + d[i + 2]) * 3
+    d[i] = shades[at]
+    d[i + 1] = shades[at + 1]
+    d[i + 2] = shades[at + 2]
+  }
+}
+
 /** The maple veneer dyed, its figure deepened, with its fibres running down the picture, or across it. */
 export function dye(maple: Picture, w: number, h: number, wood: Pick<Wood, 'colour' | 'contrast'>, across = false): HTMLCanvasElement {
   const { c, g } = sheet(w, h)
@@ -55,17 +78,7 @@ export function dye(maple: Picture, w: number, h: number, wood: Pick<Wood, 'colo
     g.restore()
   }
   const picture = g.getImageData(0, 0, w, h)
-  const d = picture.data
-  let mean = 0
-  for (let i = 0; i < d.length; i += 4) mean += d[i] + d[i + 1] + d[i + 2]
-  mean /= (d.length / 4) * 3
-  const [R, G, B] = wood.colour
-  for (let i = 0; i < d.length; i += 4) {
-    const v = Math.max(0.5, 1 + wood.contrast * ((d[i] + d[i + 1] + d[i + 2]) / 3 / mean - 1))
-    d[i] = R * v ** 0.8
-    d[i + 1] = G * v
-    d[i + 2] = B * v ** 1.25
-  }
+  stain(picture.data, wood.colour, wood.contrast, 0.5, [0.8, 1.25])
   g.putImageData(picture, 0, 0)
   return c
 }

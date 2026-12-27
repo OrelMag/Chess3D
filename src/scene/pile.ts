@@ -109,7 +109,18 @@ export class Pile {
     for (let j = 0; j < this.size; j++)
       for (let i = 0; i < this.size; i++) this.field[j * this.size + i] = floor(Math.hypot(i - Pile.HALF, j - Pile.HALF) * Pile.CELL)
     this.rnd = randoms(seed)
+    const r = stone.d / 2
+    for (let v = -r; v <= r; v += Pile.CELL)
+      for (let u = -r; u <= r; u += Pile.CELL) if (u * u + v * v <= r * r) this.under.push(u, v)
+    for (let v = -r; v <= r; v += Pile.CELL)
+      for (let u = -r; u <= r; u += Pile.CELL) {
+        const rho = Math.hypot(u, v)
+        if (rho <= r) this.rim.push(u, v, this.face(rho))
+      }
   }
+  /** the cells beneath a stone, by how far they lie from its axis, and with the height of its face there: found once, as a heap tries thousands of places */
+  private under: number[] = []
+  private rim: number[] = []
   /** the height of a stone's lower face above its lowest point, `rho` mm from its axis, and of its upper face below its top */
   private face(rho: number) {
     const { d, h } = this.stone
@@ -121,8 +132,7 @@ export class Pile {
   }
   /** Where a stone falling at (x, z) comes to rest: the height of its lowest point and its lean. */
   private rest(x: number, z: number) {
-    const r = this.stone.d / 2
-    const { size, field } = this
+    const { size, field, under, rim } = this
     const at = (u: number, v: number) => field[Math.round(v + Pile.HALF) * size + Math.round(u + Pile.HALF)]
     // the lean of what lies under it: a plane through the surface beneath the whole stone, kept to what a stone lies at
     let su = 0
@@ -130,33 +140,22 @@ export class Pile {
     let uu = 0
     let vv = 0
     let mean = 0
-    let n = 0
-    for (let v = -r; v <= r; v += Pile.CELL)
-      for (let u = -r; u <= r; u += Pile.CELL)
-        if (u * u + v * v <= r * r) {
-          mean += at(x + u, z + v)
-          n++
-        }
-    mean /= n
-    for (let v = -r; v <= r; v += Pile.CELL)
-      for (let u = -r; u <= r; u += Pile.CELL)
-        if (u * u + v * v <= r * r) {
-          const f = at(x + u, z + v) - mean
-          su += f * u
-          sv += f * v
-          uu += u * u
-          vv += v * v
-        }
+    for (let i = 0; i < under.length; i += 2) mean += at(x + under[i], z + under[i + 1])
+    mean /= under.length / 2
+    for (let i = 0; i < under.length; i += 2) {
+      const u = under[i]
+      const v = under[i + 1]
+      const f = at(x + u, z + v) - mean
+      su += f * u
+      sv += f * v
+      uu += u * u
+      vv += v * v
+    }
     const limit = 0.4
     const sx = Math.max(-limit, Math.min(limit, su / uu))
     const sz = Math.max(-limit, Math.min(limit, sv / vv))
     let y = -Infinity
-    for (let v = -r; v <= r; v += Pile.CELL)
-      for (let u = -r; u <= r; u += Pile.CELL) {
-        const rho = Math.hypot(u, v)
-        if (rho > r) continue
-        y = Math.max(y, at(x + u, z + v) - this.face(rho) - sx * u - sz * v)
-      }
+    for (let i = 0; i < rim.length; i += 3) y = Math.max(y, at(x + rim[i], z + rim[i + 1]) - rim[i + 2] - sx * rim[i] - sz * rim[i + 1])
     return { y, sx, sz }
   }
   /** Lets the next stone fall: it lands at the lowest of a few places, then slides down into the hollow beside it. */
