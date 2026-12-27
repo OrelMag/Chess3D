@@ -170,10 +170,16 @@ body {
   margin: 0;
   padding: 0;
   height: 232px;
+  /* it gives way to the buttons on a low screen, which once left nothing of it: a line stays */
+  min-height: 24px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
   font-variant-numeric: tabular-nums lining-nums;
+}
+/* with More open the panel scrolls on such a screen anyway */
+#panel:has(#more[open]) :is(#moves, #go-moves) {
+  min-height: 84px;
 }
 #moves li,
 #go-moves li {

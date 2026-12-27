@@ -689,6 +689,9 @@ for (let width = 1200; width >= 700; width -= 20) { await p.setViewportSize({ wi
 await p.waitForTimeout(500)
 assert.ok(await p.evaluate(() => painted.length > 5 && painted.every((alpha) => alpha === 255)), 'the picture is gone while the window changes size')
 for (const sq of ['a1', 'h1']) { const [x] = await at(sq); assert.ok(x > 40 && x < 660, `${sq} lies at ${x} in a window 700 wide`) }
+// on a laptop's screen, with More open in the menu, the list of moves is still there
+await p.setViewportSize({ width: 1280, height: 650 }); await p.waitForTimeout(300)
+assert.ok(await p.evaluate(() => document.querySelector('#more').open && document.querySelector('#moves').clientHeight > 80), 'no list of moves is left in the menu')
 await p.setViewportSize({ width: 1200, height: 800 })
 step('a window made narrower little by little keeps its picture and the whole board')
 // pictures painted on the card are gone when its driver starts again, as after sleep: all that the scene wears, chess and go in 3D
