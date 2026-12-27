@@ -6465,7 +6465,8 @@ function closeMenu() {
 }
 /**
  * The main menu. A page begins with it, and has then made neither a board nor an opponent: on an iPhone chess and go
- * need pages of different kinds, and a page that waits for the choice need not be loaded again for it.
+ * may need pages of different kinds, and a page that waits for the choice need not be loaded again for it. Where they do
+ * not, the scene is begun behind the menu.
  */
 function openMenu() {
   const there = go ? goEntry(go, null, null) : started ? chessEntry(game, null, null) : null
@@ -6507,8 +6508,11 @@ if (onward !== null || portraying || invited || siteTesting || (/^#(.*&)?debug$/
 else {
   game.pause()
   openMenu()
-  // on an iPhone or iPad the choice decides whether there is to be a scene; elsewhere there always is
-  if (!appleMobile()) (early = makeTable()).catch(() => undefined)
+  // on an iPhone or iPad the choice decides whether there is to be a scene, unless go too is played in it; elsewhere there always is
+  const raise = () => (early = makeTable()).catch(() => undefined)
+  if (!appleMobile()) raise()
+  // once the menu is on the screen, which the making of it would hold up on a phone
+  else if (besideScene()) requestAnimationFrame(() => setTimeout(() => opening || table || raise(), 50))
   // an invitation opened in this tab only changes the address's end, and is answered by a page of its own
   addEventListener('hashchange', () => !table && !opening && invitation() && reloadFor('an invitation was opened'))
   // as is the test's link
