@@ -744,6 +744,27 @@ input:checked + span .sample {
 .actions .primary {
   padding-inline: 20px;
 }
+/* a dialog longer than the window still shows what starts the game or closes it: nothing told that it was further down */
+@media (min-width: 821px) and (min-height: 561px) {
+  dialog form > .actions {
+    position: sticky;
+    bottom: -24px;
+    z-index: 1;
+    margin: 0 -24px -24px;
+    padding: 0 24px 24px;
+    background: #1f1510;
+  }
+  dialog form > .actions::before {
+    content: '';
+    position: absolute;
+    inset: -18px 0 100%;
+    background: linear-gradient(transparent, #1f1510);
+    pointer-events: none;
+  }
+  dialog:has(form > .actions) {
+    scroll-padding-bottom: 84px;
+  }
+}
 details {
   color: var(--soft);
 }
@@ -1283,6 +1304,9 @@ body:not(.go) .go-only {
   display: none;
 }
 /* turning the board is for two people at one screen */
+#go-turning-choice {
+  margin-top: 10px;
+}
 #go-section.computer #go-turning-choice {
   display: none;
 }
