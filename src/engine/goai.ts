@@ -83,6 +83,8 @@ export class GoPlayer {
   captured = false
   /** for the site's test: nudge the worker's collector once the network is started (`collect` in `kata.worker.ts`) */
   collect = false
+  /** for the site's test: onnxruntime's smaller build for the card (`jspi` in `kata.worker.ts`) */
+  jspi = false
   /** for the lab: a slow card is used all the same; and why the card was refused */
   patient = false
   refused?: string
@@ -220,7 +222,7 @@ export class GoPlayer {
       let card = false
       void Promise.all([useGraphics(), this.calm()]).then(([gpu]) => {
         card = gpu
-        worker.postMessage({ type: 'load', model, bytes: this.network.bytes, cache: this.network.cache, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect, patient: this.patient, box: this.box ?? undefined } satisfies KataRequest)
+        worker.postMessage({ type: 'load', model, bytes: this.network.bytes, cache: this.network.cache, fresh, gpu, threads, count: this.count, nudge: this.nudge, capture: this.capture, collect: this.collect, jspi: this.jspi, patient: this.patient, box: this.box ?? undefined } satisfies KataRequest)
       })
     })
   }

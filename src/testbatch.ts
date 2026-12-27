@@ -8,21 +8,20 @@ import { lastFlight } from './blackbox'
 import { chooseGraphics } from './engine/graphics'
 import { tell } from './flight'
 
-const KEY = 'staunton.siteTestFifteenth'
+const KEY = 'staunton.siteTestSixteenth'
 /**
- * The fifteenth series. In the fourteenth the network at rest died 4 runs of 4, also where it had let go of all it
- * held and its device was ended 7 s before; on the processor it lived 2 of 2; and a device without onnxruntime, given
- * as many buffers and programs and all of them kept, lived 4 of 4, idle or running. Each death came 8.0 to 9.4 s after
- * the one look, and the worker's collector was last seen 9.3 to 10.7 s before it. So the suspect is what onnxruntime
- * drops on the card for the collector, taken at the first thorough collection after. This makes the collectors run at
- * once, in the worker and on the page, and has the device without onnxruntime drop all it made.
+ * The sixteenth series, run with the phone's system log recorded over a cable (`docs/iphone-gpu.md`). The log named the
+ * cause: iOS ends the page as it passes 2048 MB. The scene takes some 670 MB, and with onnxruntime's build for the card
+ * the page takes 1270 to 1520 and rises past the limit, though the network is at rest. The suspect is WebKit compiling
+ * that build's 29 MB of WebAssembly anew, optimised. This sets the 18 MB build without the rewriting beside it, at rest
+ * and reading, and the usual build without the scene, for how high it goes by itself.
  */
 type Kind = [flags: string, name: string, seconds: number, hop: number]
-const REST: Kind = ['&capture&nonudge&rest', 'The network at rest after one look', 45, 0]
-const WORKER: Kind = ['&capture&nonudge&rest&churn=worker', 'The network at rest, the worker’s collector run at once', 45, 0]
-const PAGE: Kind = ['&capture&nonudge&rest&churn=page', 'The network at rest, the page’s collector run at once', 45, 0]
-const LITTER: Kind = ['&idle=worker&litter', 'No network, a device whose buffers and programs were all dropped', 45, 0]
-const ORDER = [REST, WORKER, LITTER, PAGE, WORKER, LITTER, PAGE, REST]
+const REST: Kind = ['&capture&nonudge&rest', 'The usual build, at rest after one look', 45, 0]
+const JSPI: Kind = ['&capture&nonudge&rest&jspi', 'The JSPI build, at rest after one look', 45, 0]
+const READS: Kind = ['&capture&nonudge&jspi', 'The JSPI build, reading', 45, 0]
+const ALONE: Kind = ['&capture&nonudge&rest&noscene', 'The usual build at rest, no scene', 45, 0]
+const ORDER = [JSPI, REST, READS, ALONE, JSPI, READS]
 /** how long the chess scene stands, in seconds */
 export const CHESS_SECONDS = 6
 /** the turns a run took, for its line in the result */

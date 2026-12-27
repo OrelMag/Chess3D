@@ -63,7 +63,7 @@ function smallMemory(): Plugin {
     name: 'small-memory',
     apply: 'build',
     transform(code, id) {
-      if (!/onnxruntime-web[\\/]dist[\\/]ort\.(wasm|webgpu)\.bundle/.test(id)) return
+      if (!/onnxruntime-web[\\/]dist[\\/]ort\.(wasm|webgpu|jspi)\.bundle/.test(id)) return
       if (!code.includes(ORT_MEMORY)) throw new Error(`onnxruntime no longer asks for its memory as ${ORT_MEMORY}`)
       return { code: code.replaceAll(ORT_MEMORY, 'maximum:4096,shared:!0'), map: null }
     },

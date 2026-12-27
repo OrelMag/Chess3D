@@ -22,6 +22,9 @@
  * network's steps on the card captured at the first look and replayed after (`Captured` in `kata.worker.ts`), so that
  * no bind groups are made after it.
  *
+ * `&jspi` takes onnxruntime's build for browsers whose WebAssembly can wait by itself (JSPI): 18 MB in place of 29, as
+ * its code is not rewritten to be suspended. Without JSPI in the browser the run ends at once and says so.
+ *
  * `&cpu` keeps the network on the processor, as an iPhone has it unless the player chooses the card. With `&noscene`,
  * `&spin` draws a triangle in WebGL beside the network and `&light` a light go board, at every frame, and `&real` the
  * site's own board drawn lightly, turning half of the time (`scene/light.ts`); `&drawn` is a board without WebGL (`scene/drawn.ts`).
@@ -168,6 +171,8 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
   o.goPlayer.capture = capture
   const collect = /(^#|&)collect\b/.test(flags)
   o.goPlayer.collect = collect
+  const jspi = /(^#|&)jspi\b/.test(flags)
+  o.goPlayer.jspi = jspi
   o.goPlayer.count = /(^#|&)count\b/.test(flags)
   // a dialog of its own, shown over the site's, which are closed: the page opens New game at first, over everything
   const box = document.createElement('dialog')
@@ -448,6 +453,11 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
       }
     }
     try {
+      if (jspi) {
+        // onnxruntime would only fail to start, and the run go on on the processor
+        if (!('Suspending' in WebAssembly)) throw new Error('this browser has no JSPI')
+        note('onnxruntime’s JSPI build')
+      }
       if (idle) {
         const how = /&litter\b/.test(flags) ? 'heavy litter' : /&busy\b/.test(flags) ? 'busy' : /&heavy\b/.test(flags) ? 'heavy' : ''
         const said =
@@ -483,6 +493,7 @@ export function siteTest(o: { table: Table | null; goPlayer: GoPlayer; stones: S
         }
         r.at = Date.now()
         r.gpu = o.goPlayer.gpu
+        if (o.goPlayer.refused && !r.refused) note(`the card refused: ${o.goPlayer.refused}`)
         r.refused = o.goPlayer.refused
         if (o.table?.stage.firstStowed !== undefined) r.firstStowed = o.table.stage.firstStowed / 1000
         r.captured = o.goPlayer.captured

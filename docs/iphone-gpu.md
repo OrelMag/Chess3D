@@ -390,6 +390,15 @@ What WebKit wrote of the page's memory, in MB. It notes a warning when the page 
 2. **The network with no scene, as the control for the figures:** how high does it go alone, and does the rise come at the same time?
 3. **A smaller scene.** Its 670 MB can be cut (see the canvases and `&stow&empty` above), but the peaks differ from run to run, so this alone only buys distance.
 
+**The sixteenth series**, `#site-test&batch` since then, to be run with the log recorded: 6 runs of 45 s. The JSPI build (`&jspi`) at rest after one look and reading, two of each, the usual build at rest (the control), and the usual build at rest without the scene. A browser without JSPI says so at once. In Chrome on a PC the JSPI build runs on the card and answers the known position rightly.
+
+| If | Then |
+| --- | --- |
+| the JSPI build stays well under 1638 MB and lives | the asyncify build's compilation is the cause, and the JSPI one the cure: try it for ten minutes, then the live 3D board |
+| it dies, but later or from lower peaks | the size of the code matters: the JSPI build and a smaller scene together |
+| it rises as the usual build does | the memory is not the rewritten code's: look at what else onnxruntime makes as it starts |
+| the usual build without the scene passes 1378 MB (2048 less the scene's 670) | the rise is onnxruntime's own, whatever stands beside it |
+
 **To record again:** open Apple Devices on the PC, connect the phone, tap Trust; then `uvx pymobiledevice3 syslog live --label --no-debug > run.log` while the series runs (some 16 MB a minute), and `python tools/iphone/memory.py run.log` for each page's memory and end. Developer Mode is not needed. The log is of the whole phone: keep it out of the repository.
 
 ## What visitors got before the flat board

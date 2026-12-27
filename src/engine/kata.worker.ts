@@ -21,9 +21,11 @@ export type KataRequest =
    * `count`: keep count of the bind groups not yet collected (`sitetest.ts`); `nudge`: looks between nudges of the
    * garbage collector, 0 for none; `capture`: on the card, capture the network's steps once and replay them;
    * `collect`: nudge the collector once the network is started, for the copies of its file left behind;
+   * `jspi`: on the card, onnxruntime's build that WebAssembly itself suspends (JSPI), smaller than the usual one, whose
+   * code is rewritten for it (asyncify);
    * `box`: the memory of the test's recorder (`blackbox.ts`), where the worker says how far it is
    */
-  | { type: 'load'; model: string; bytes: number; cache: string; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean; patient?: boolean; box?: { buffer: SharedArrayBuffer; base: number } }
+  | { type: 'load'; model: string; bytes: number; cache: string; fresh: boolean; gpu: boolean; threads: boolean; count?: boolean; nudge?: number; capture?: boolean; collect?: boolean; jspi?: boolean; patient?: boolean; box?: { buffer: SharedArrayBuffer; base: number } }
   | ({ type: 'think'; id: number } & Inputs)
   /** lets go of the network and all it holds on the graphics card, before the worker is ended */
   | { type: 'release' }
@@ -339,9 +341,10 @@ async function load(
   allowed: boolean,
   threads: boolean,
   capture: boolean,
+  jspi: boolean,
 ): Promise<{ gpu: boolean; ms: number; threads: number; captured: boolean }> {
   if (allowed && (await hasGraphics())) {
-    ort = await import('onnxruntime-web/webgpu')
+    ort = await (jspi ? import('onnxruntime-web/jspi') : import('onnxruntime-web/webgpu'))
     // the card needs no threads, and on a phone every one takes memory the card wants; should the card fail, one core
     ort.env.wasm.numThreads = 1
     // captured if asked, and should that fail, not
@@ -411,7 +414,7 @@ self.onmessage = async ({ data }: MessageEvent<KataRequest>) => {
       const buffer = await fetchModel(data.cache, data.model, data.bytes, data.fresh, (fraction) => post({ type: 'progress', fraction }))
       downloaded = true
       step()
-      const { gpu, ms, threads, captured: replayed } = await load(buffer, data.gpu, data.threads, !!data.capture)
+      const { gpu, ms, threads, captured: replayed } = await load(buffer, data.gpu, data.threads, !!data.capture, !!data.jspi)
       onGpu = gpu
       model = gpu ? { url: data.model, bytes: data.bytes, cache: data.cache } : undefined
       mark(SLOT.net, READY)
