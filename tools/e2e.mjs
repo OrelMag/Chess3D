@@ -876,6 +876,8 @@ step('menu: a timed game goes on with the time it had')
 // a puzzle that cannot be fetched, and a game of the library, taken from the menu
 await p.reload(); await p.waitForSelector('#menu[open]')
 await p.click('#menu-puzzles'); await p.click('#new-start'); await p.waitForFunction(() => window.staunton?.game().settings.puzzle)
+// a slow machine was still writing the game down when the page was loaded again
+await p.waitForFunction(() => new Promise((done) => { const r = indexedDB.open('staunton'); r.onsuccess = () => { const q = r.result.transaction('games').objectStore('games').getAll(); q.onsuccess = () => { r.result.close(); done(q.result.some((g) => g.moves === 6)) } } }), null, { polling: 200 })
 await p.reload(); await p.waitForSelector('#menu[open]')
 await p.click('#menu-library'); await p.waitForSelector('#library[open]'); await p.keyboard.press('Escape')
 assert.equal(await p.isVisible('#menu[open]'), true)
@@ -1337,6 +1339,13 @@ for (let i = 1; i < 12; i++) {
     await stone('C5'); await moves(2); await stone('G7'); await p.waitForTimeout(300); await moves(2)
     assert.match(await p.textContent('#course-hint'), /two liberties/)
     await p.screenshot({ path: '.shots/e-ladder.png' })
+    // with More open the menu once lay over the card's buttons; in a lower window than this one's, as letters are wider on a Mac
+    for (const height of [800, 640]) {
+      await p.setViewportSize({ width: 1400, height }); await p.waitForTimeout(200)
+      const [card, menu, more] = await p.evaluate(() => [document.querySelector('#course').getBoundingClientRect().bottom, document.querySelector('#panel').getBoundingClientRect().top, document.querySelector('#more').open])
+      assert.ok(more && card <= menu, `at ${height} the menu begins at ${menu}, over the card that ends at ${card}`)
+    }
+    await p.screenshot({ path: '.shots/e-ladder-low.png' }); await p.setViewportSize({ width: 1400, height: 800 })
   }
   await solve()
   if ((await title()) === 'The snapback') assert.deepEqual(await numbers(), ['1,3', '2*'])

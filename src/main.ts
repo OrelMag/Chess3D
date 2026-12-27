@@ -2840,6 +2840,8 @@ function courseDone() {
   savePrefs()
   showCourse()
 }
+// the menu under a lesson's card takes the room that the card leaves it
+new ResizeObserver(() => document.body.style.setProperty('--card', `${$('course').offsetHeight}px`)).observe($('course'))
 /** The card over the board: what the lesson says, and the way on. */
 function showCourse() {
   const c = course()

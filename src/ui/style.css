@@ -1800,6 +1800,12 @@ button.link {
   bottom: 16px;
   translate: none;
 }
+/* the two share the column: with More open and much to read, the menu lay over the card's buttons; now it scrolls instead */
+@media (min-width: 821px) and (min-height: 561px) {
+  .course #panel {
+    max-height: calc(100% - var(--card, 0px) - 40px);
+  }
+}
 #course[hidden] {
   display: none;
 }
