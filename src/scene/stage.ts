@@ -109,6 +109,11 @@ function worn(o: Object3D): Texture[] {
 }
 /** the most pixels a phone's picture of the chess board takes, unless 1.75 a point is more */
 const PHONE_PIXELS = 2.3e6
+/** a computer's picture gets more than 2 pixels a point, where its screen has them, up to a whole 4K screen */
+const LARGE_PIXELS = 9.3e6
+/** a frame that took longer than this, in milliseconds, was slow; so many of them, and fewer pixels are tried */
+const SLOW = 30
+const SLOW_FRAMES = 24
 /** the most of a stage kept sharp: all of the largest iPhone's, some 500 MB in the pictures the stage keeps; an iPad gets fewer a point */
 const SHARP_PIXELS = 3.4e6
 
@@ -257,9 +262,20 @@ export class Stage extends View {
   private samples = 0
   /** still samples drawn in a display frame: see `BURST` */
   private burst = 1
-  /** pixels a point of the screen that the card keeps up with: see `ratio` */
-  private scale: number
+  /** the share of the screen's pixels a point that is drawn: less while the card cannot keep up, see `pace` */
+  private share = 1
   private slow = 0
+  /** what a moving frame took of late, in milliseconds */
+  private took = 0
+  /** a trial of fewer pixels: what a frame took before, and the frames drawn since */
+  private trial: { before: number; frames: number } | null = null
+  /** what a frame took when fewer pixels made it no quicker: they are not tried again unless it gets much worse */
+  private vain = 0
+  /** the share that the card last needed, and how long the picture must then lie still before it gets every pixel back */
+  private needed = 1
+  private calm = 1000
+  /** the canvas in pixels of the screen, as the browser counts them: between two whole numbers only it knows which */
+  private screen: { w: number; h: number } | null = null
   private last = 0
   private shadowsStale = true
   readonly modest: boolean
@@ -278,7 +294,6 @@ export class Stage extends View {
     this.renderer = new WebGLRenderer({ canvas, antialias: simple, powerPreference: 'high-performance', stencil: false })
     const r = this.renderer
     this.modest = matchMedia('(pointer: coarse)').matches || r.capabilities.maxTextureSize < 8192
-    this.scale = devicePixelRatio
     installShadows(this.modest)
     r.toneMapping = ACESFilmicToneMapping
     r.outputColorSpace = SRGBColorSpace
@@ -305,7 +320,16 @@ export class Stage extends View {
     this.light.shadow.normalBias = simple ? 0.024 : 0.012
     this.scene.add(this.light, this.light.target)
 
-    new ResizeObserver(() => this.resize()).observe(canvas)
+    const seen = new ResizeObserver(([{ devicePixelContentBoxSize: size }]) => {
+      this.screen = size?.length ? { w: size[0].inlineSize, h: size[0].blockSize } : null
+      this.resize()
+    })
+    try {
+      seen.observe(canvas, { box: 'device-pixel-content-box' })
+    } catch {
+      // Safari before 26 knows only the size in points
+      seen.observe(canvas)
+    }
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
     // sleep or a driver update can wipe the graphics memory: what was drawn into it must be drawn again
     canvas.addEventListener('webglcontextrestored', () => {
@@ -526,7 +550,8 @@ export class Stage extends View {
     const { clientWidth: w, clientHeight: h } = this.renderer.domElement
     if (this.sharp) return Math.min(devicePixelRatio, 3, Math.sqrt(SHARP_PIXELS / Math.max(1, w * h)))
     const phone = this.field || this.simple ? 1.75 : Math.min(2.5, Math.max(1.75, Math.sqrt(PHONE_PIXELS / Math.max(1, w * h))))
-    return Math.min(this.scale, this.cap, this.modest ? phone : 2)
+    const most = Math.min(devicePixelRatio, this.cap, this.modest ? phone : Math.max(2, Math.sqrt(LARGE_PIXELS / Math.max(1, w * h))))
+    return Math.min(most, Math.max(0.8, most * this.share))
   }
 
   resize() {
@@ -535,8 +560,13 @@ export class Stage extends View {
     const { w, h } = this.film ?? { w: canvas.clientWidth, h: canvas.clientHeight }
     if (!w || !h) return
     const before = this.camera.aspect
-    this.renderer.setPixelRatio(this.film ? 1 : this.ratio)
-    this.renderer.setSize(w, h, false)
+    const ratio = this.film ? 1 : this.ratio
+    this.renderer.setPixelRatio(ratio)
+    // at 125 or 150 % the canvas often ends between two pixels, and a picture one pixel short is stretched and so blurred
+    const { screen } = this
+    const exact = !this.film && ratio === devicePixelRatio && screen && Math.abs(screen.w - w * ratio) < 2 && Math.abs(screen.h - h * ratio) < 2
+    if (exact) this.renderer.setSize((screen.w + 0.5) / ratio, (screen.h + 0.5) / ratio, false)
+    else this.renderer.setSize(w, h, false)
     if (!this.simple) this.sizePictures()
     this.camera.aspect = w / h
     this.aim(0, 0)
@@ -872,7 +902,7 @@ export class Stage extends View {
     }
     // go came to the table or left it; done here, just before a frame is drawn, since resizing clears the page's picture
     if (this.ratio !== this.renderer.getPixelRatio()) this.resize()
-    if (this.samples > SAMPLES) return
+    if (this.samples > SAMPLES && !this.rested(now)) return
     // a frame drawn during a hold, as when the board is turned, needs what was let go
     this.unstow()
     const interval = now - this.last
@@ -886,15 +916,48 @@ export class Stage extends View {
       }
       for (let i = this.burst; i > 0 && this.samples <= SAMPLES; i--) this.shoot(now, i === 1 || this.samples === SAMPLES)
     }
-    // a machine that cannot keep up while things move gets fewer pixels
-    if (moving && interval < 200) {
-      this.slow = interval > 30 ? this.slow + 1 : Math.max(0, this.slow - 0.5)
-      if (this.slow > 24 && this.ratio > 0.8 && !this.sharp) {
-        this.slow = 0
-        this.scale = Math.max(0.8, this.ratio * 0.8)
-        this.resize()
-      }
+    if (moving && interval < 200 && !this.sharp) this.pace(interval)
+  }
+
+  /**
+   * A machine that cannot keep up while things move gets fewer pixels, but only as long as that helps. Frames are also
+   * slow where the browser saves energy and shows thirty a second, or while an engine is at work: fewer pixels only blurred the
+   * board then, and for good.
+   */
+  private pace(interval: number) {
+    this.took += (interval - this.took) * (this.took ? 0.12 : 1)
+    this.slow = interval > SLOW ? this.slow + 1 : Math.max(0, this.slow - 0.5)
+    const draw = (share: number) => {
+      this.share = share
+      this.slow = 0
+      this.resize()
     }
+    if (this.trial) {
+      if (++this.trial.frames < SLOW_FRAMES) return
+      const { before } = this.trial
+      this.trial = null
+      if (this.took < before * 0.9) this.needed = this.share
+      else {
+        this.vain = before
+        draw(this.share / 0.8)
+      }
+    } else if (this.share === 1 && this.needed < 1 && this.slow > SLOW_FRAMES / 4) {
+      // the pixels came back too soon
+      this.calm = Math.min(2 * this.calm, 30_000)
+      draw(this.needed)
+    } else if (this.slow > SLOW_FRAMES && this.ratio > 0.8 && this.took > 1.5 * this.vain) {
+      this.trial = { before: this.took, frames: 0 }
+      draw(this.share * 0.8)
+    }
+  }
+  /** Whether a settled picture is to be drawn again with every pixel, now that it has lain still for a while. */
+  private rested(now: number): boolean {
+    if (this.share === 1 || now - this.last < this.calm) return false
+    this.share = 1
+    this.slow = 0
+    this.trial = null
+    this.resize()
+    return true
   }
 
   /** A frame of a simple stage: drawn only when something changed. */
