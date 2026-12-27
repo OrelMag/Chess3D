@@ -974,10 +974,10 @@ export class Stage extends View {
   private pace(interval: number) {
     this.took += (interval - this.took) * (this.took ? 0.12 : 1)
     this.slow = interval > SLOW ? this.slow + 1 : Math.max(0, this.slow - 0.5)
+    // `tick` gives the canvas its new size before the next frame: here, after this one, the page would show it empty
     const draw = (share: number) => {
       this.share = share
       this.slow = 0
-      this.resize()
     }
     if (this.trial) {
       if (++this.trial.frames < SLOW_FRAMES) return

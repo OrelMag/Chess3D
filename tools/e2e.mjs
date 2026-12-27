@@ -676,7 +676,7 @@ assert.ok(await p.evaluate(() => Math.hypot(...staunton.table.stage.controls.tar
 await click('e2', 0.4); await click('e4')
 assert.equal(await plies(), 1)
 step('go: chess after a problem, seen whole')
-// a window drawn narrower by its edge, a little at a time: never without its picture, and the board whole in the end
+// a window drawn narrower by its edge, a little at a time: never without its picture, and every square in it in the end
 await p.evaluate(() => {
   const scene = document.querySelector('#scene'), g = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d')
   window.painted = []
@@ -693,7 +693,7 @@ for (const sq of ['a1', 'h1']) { const [x] = await at(sq); assert.ok(x > 40 && x
 await p.setViewportSize({ width: 1280, height: 650 }); await p.waitForTimeout(300)
 assert.ok(await p.evaluate(() => document.querySelector('#more').open && document.querySelector('#moves').clientHeight > 80), 'no list of moves is left in the menu')
 await p.setViewportSize({ width: 1200, height: 800 })
-step('a window made narrower little by little keeps its picture and the whole board')
+step('a window made narrower little by little keeps its picture and every square of the board')
 // pictures painted on the card are gone when its driver starts again, as after sleep: all that the scene wears, chess and go in 3D
 // and 2D by now, is painted in the page's memory
 assert.deepEqual(await p.evaluate(() => {
