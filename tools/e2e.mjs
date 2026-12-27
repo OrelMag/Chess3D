@@ -25,6 +25,13 @@ const watch = (p) => {
 }
 watch(p)
 const step = (s) => console.log('ok', s)
+// Presses New game's button and waits until its game has begun: the dialog is shut a moment before it says so, and a game a
+// check began in between was replaced by the dialog's
+const startNew = async (press) => {
+  const closed = p.evaluate(() => new Promise((done) => document.querySelector('#new-game').addEventListener('close', () => done(), { once: true })))
+  await p[press]('#new-start')
+  await closed
+}
 const at = (sq, y = 0) => p.evaluate(([sq, y]) => {
   const { stage, pieces } = staunton.table
   const v = pieces.all[0].position.clone().set(sq.charCodeAt(0) - 97 - 3.5, y, 4.5 - Number(sq[1])).project(stage.camera)
@@ -1530,7 +1537,7 @@ await say('Qxh7'); await halted(); await p.click('#coach-on'); await until(2)
 assert.equal(await p.isVisible('#coach'), false)
 step('chess: the coach stops at a costly move, shows a better one, and lets one play on')
 // with questions: Qd4 attacks bishop and rook at once, which players of 1200 hardly ever see
-await p.click('#new'); await p.check('input[name=coach][value=why]'); await p.click('#new-start'); await p.waitForFunction(() => !document.querySelector('#new-game').open && !staunton.game().ply)
+await p.click('#new'); await p.check('input[name=coach][value=why]'); await startNew('click'); await p.waitForFunction(() => !document.querySelector('#new-game').open && !staunton.game().ply)
 const fork = () => p.evaluate(() => { staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }, { start: 'r2qk2r/1p2bp2/p2pp1p1/8/4b2P/4B3/PPPQB3/2K3RR w kq - 0 18', moves: [], result: null, turn: 'w', games: 1 }) })
 const card = () => p.textContent('#coach-said')
 await fork(); await halted(); assert.match(await card(), /^One move here attacks two at once/); assert.equal(await p.isVisible('#coach-back'), false)
@@ -1557,7 +1564,7 @@ await say('Ra8'); await p.waitForSelector('#chess-ideas:not([hidden])'); assert.
 // Stop coaching takes a question off the table too
 await p.evaluate(() => localStorage.removeItem('staunton.chessIdeas')); await fork(); await halted(); await p.click('#coach-off'); assert.equal(await p.isVisible('#coach'), false)
 // a pawn that can be taken in passing: the coach says so, and the game can be gone over
-await p.click('#new'); await p.check('input[name=coach][value=all]'); await p.click('#new-start'); await p.waitForFunction(() => !document.querySelector('#new-game').open && !staunton.game().ply)
+await p.click('#new'); await p.check('input[name=coach][value=all]'); await startNew('click'); await p.waitForFunction(() => !document.querySelector('#new-game').open && !staunton.game().ply)
 await p.waitForTimeout(1000)
 await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }, { start: '4k3/8/8/8/3p4/8/4P1PP/K7 w - - 0 1', moves: [], result: null, turn: 'w', games: 1 }))
 await say('e4'); await halted(); assert.match(await card(), /can be taken in passing/); await p.click('#coach-on'); await until(2)
@@ -1573,7 +1580,7 @@ await p.addInitScript(() => { if (location.protocol !== 'about:' && !localStorag
 const card = () => p.textContent('#coach-said')
 const shown = (id) => p.waitForSelector(`${id}:not([hidden])`, { timeout: 90000 })
 await p.goto(url); await p.waitForSelector('#new-game[open]')
-await p.check('input[name=game][value=chess]'); await p.check('input[name=coach][value=all]'); await p.tap('#new-start')
+await p.check('input[name=game][value=chess]'); await p.check('input[name=coach][value=all]'); await startNew('tap')
 await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone') && !document.querySelector('#new-game').open)
 const at = async (sq) => p.touchscreen.tap(...(await p.evaluate((sq) => { const { stage, pieces } = staunton.table, v = pieces.all[0].position.clone().set(sq.charCodeAt(0) - 97 - 3.5, 0, 4.5 - Number(sq[1])).project(stage.camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight] }, sq)))
 await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }, { start: 'rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 0 3', moves: [], result: null, turn: 'w', games: 1 }))
@@ -1599,7 +1606,7 @@ await p.tap('#coach-show'); await length(0); assert.equal(await p.isVisible('#co
 await tap('A1'); await shown('#coach'); await p.tap('#coach-on'); await length(2)
 step('go: the coach stops at a costly move on an iPhone’s graphics card')
 // with reasons, or word that the device is too slow for them; and the board turns while it reads
-await p.evaluate(() => { document.querySelector('#new').click() }); await p.check('input[name=go-coach][value=why]'); await p.tap('#new-start'); await p.waitForFunction(() => !document.querySelector('#new-game').open && staunton.go() && !staunton.go().moves.length); await seated()
+await p.evaluate(() => { document.querySelector('#new').click() }); await p.check('input[name=go-coach][value=why]'); await startNew('tap'); await p.waitForFunction(() => !document.querySelector('#new-game').open && staunton.go() && !staunton.go().moves.length); await seated()
 await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { b: '15k' } }); for (const m of 'E5 F6 F5 E6 D6 D5 D4 C5 C6 C4 D3 C3 C2'.split(' ')) g.play(m); staunton.enterGo(g) })
 await p.waitForFunction(() => staunton.go()?.moves.length === 13)
 await p.waitForTimeout(3500); await seated(); await p.waitForTimeout(800)
