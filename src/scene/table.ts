@@ -13,13 +13,13 @@ import { Goban, type GoStand } from './goban'
 import type { Planks } from './ground'
 import { occluders } from './occlusion'
 import type { GoSize } from '../go'
-import { appleMobile } from '../engine/graphics'
 import { centre, DESIGNS, squareAt, thickness, type DesignName } from './layout'
 import { Pieces, type Piece } from './pieces'
 import { Rim } from './rim'
 import { ROOMS, type RoomName } from './rooms'
 import { Stage } from './stage'
 import type { TimberName } from './wood'
+import { appleMobile } from '../engine/graphics'
 
 export interface Hand {
   /** legal moves from a square, empty when the player may not move it */
