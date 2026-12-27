@@ -1,6 +1,6 @@
 # The go network on an iPhone's graphics card
 
-Status, 27 December 2026, evening: **the phone's own log names the cause: the page passes 2048 MB, and iOS ends it for that.** See "The phone's system log" below. The way round still holds, and no cure has been tried since. Five series with a recorder had narrowed it down before: see "Where the search stands, 27 December". Status, 22 December 2026: **a way round it holds so far:** with a board drawn on an ordinary canvas, without WebGL, none of 8 runs died, two of them of ten minutes, where the live 3D one died in 5 of 10 (the ninth and tenth series). The game uses it, and the first real games on the phone held (23 December). The cause itself is not known. With the card on, go is played on photographs of the 3D board. A light live board stood beside the network for ten minutes twice, then died in 9 runs of 16, in spells that look like the phone's own state, and is switched off. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
+Status, 27 December 2026, evening: **the phone's own log names the cause: the page passes 2048 MB, and iOS ends it for that. With onnxruntime's JSPI build it does not:** 4 runs of 4 lived beside the whole 3D scene, at 720 to 890 MB. See "The phone's system log" below. No game uses that build yet, and no run has been longer than 45 s. Five series with a recorder had narrowed it down before: see "Where the search stands, 27 December". Status, 22 December 2026: **a way round it holds so far:** with a board drawn on an ordinary canvas, without WebGL, none of 8 runs died, two of them of ten minutes, where the live 3D one died in 5 of 10 (the ninth and tenth series). The game uses it, and the first real games on the phone held (23 December). The cause itself is not known. With the card on, go is played on photographs of the 3D board. A light live board stood beside the network for ten minutes twice, then died in 9 runs of 16, in spells that look like the phone's own state, and is switched off. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
 
 The phone used for every test: a recent iPhone (15 to 17), iOS 27.0.1, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
 
@@ -398,6 +398,23 @@ What WebKit wrote of the page's memory, in MB. It notes a warning when the page 
 | it dies, but later or from lower peaks | the size of the code matters: the JSPI build and a smaller scene together |
 | it rises as the usual build does | the memory is not the rewritten code's: look at what else onnxruntime makes as it starts |
 | the usual build without the scene passes 1378 MB (2048 less the scene's 670) | the rise is onnxruntime's own, whatever stands beside it |
+
+**The JSPI build lives** (Brave, 27 December, the log recorded):
+
+| Run | Kind | Result | Memory of the page, MB |
+| --- | --- | --- | --- |
+| 1 | JSPI, at rest | lived | 869 at 10 s, 855 at 45 s |
+| 2 | the usual build, at rest | killed at 14 s | 1778 at 5.7 s, 1661 at 10 s, then the limit |
+| 3 | JSPI, reading | lived, 495 positions, 81 ms a look | 807 at 10 s, 768 at 45 s |
+| 4 | the usual build, at rest, no scene | lived | 961 at 10 s, 1661 at 16.6 s, 399 at 45 s |
+| 5 | JSPI, at rest | lived | 872 at 10 s, 870 at 45 s |
+| 6 | JSPI, reading | lived, 513 positions, 82 ms a look | 724 at 10 s, 719 at 45 s |
+
+- **The phone's WebKit has JSPI,** and the network runs on the card with it. WebKit wrote no warning in any of the four runs, so none passed 1638 MB.
+- **The rise is the usual build's own, and passes:** without the scene the page rose above 1600 MB some 17 s after loading, `bmalloc` holding 1718 MB at one moment, and stood at 399 MB at the end. That is why the network alone lived, and by no wide margin: the page of the game as it is now, without a scene, runs the same build.
+- **The page is no longer busy at rest:** 11 to 15% of a core in the JSPI runs, 102% in run 4.
+- All this fits WebKit compiling the asyncify code anew; the log still does not name the compiler.
+- **Not yet known:** whether it lives for ten minutes and through real games, and what an iPhone whose WebKit has no JSPI should do (keep the photographs).
 
 **To record again:** open Apple Devices on the PC, connect the phone, tap Trust; then `uvx pymobiledevice3 syslog live --label --no-debug > run.log` while the series runs (some 16 MB a minute), and `python tools/iphone/memory.py run.log` for each page's memory and end. Developer Mode is not needed. The log is of the whole phone: keep it out of the repository.
 
