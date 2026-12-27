@@ -304,7 +304,7 @@ function reloadFor(why: string) {
     // no reason kept
   }
   goOnward()
-  location.reload()
+  void shelvedAll().then(() => location.reload())
 }
 /**
  * The page is about to be loaded again by the site itself: the next one goes straight on, past the main menu, and the
@@ -1485,7 +1485,7 @@ async function handOver(why: string) {
   if (!there) return reloadFor(why)
   write('staunton.reloadReason', why)
   goOnward(PICTURED)
-  location.replace(hop)
+  void shelvedAll().then(() => location.replace(hop))
 }
 /** Whether the lines are named at the edge: when it is wished, and in lessons, which speak of points by name. */
 const lettered = (g: Go | null) => prefs.goCoordinates || !!g?.settings.problem?.course
@@ -5938,6 +5938,8 @@ button('online-reconnect').onclick = () => void invite()
 let shelved = ''
 /** the entries still being written, one after another: a review written before its game would be lost */
 let writing: Promise<unknown> = Promise.resolve()
+/** Settles once the library has them all: a page that went at once took the game just left with it. A second at most. */
+const shelvedAll = () => Promise.race([writing, new Promise((done) => setTimeout(done, 1000))])
 /** a game as far as it had come */
 const stateOf = (e: Entry) => `${e.id} ${e.moves} ${JSON.stringify(e.saved.result)}`
 /** Games deleted as they stood. One still on the table would otherwise be put back at the next step through it; played on, it is kept again. */

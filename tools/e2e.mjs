@@ -927,6 +927,8 @@ p = await phone.newPage(); watch(p)
 await p.addInitScript(() => {
   if (location.protocol === 'about:') return // between two visits, where nothing can be kept
   delete WebAssembly.Suspending // a phone without JSPI, where the network cannot stand beside the scene
+  // and a slow one: what the library is given must be written down before the page goes
+  Object.defineProperty(IDBRequest.prototype, 'onsuccess', { set(f) { this.addEventListener('success', (e) => setTimeout(() => f.call(this, e), 150)) } })
   if (!localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on')
   const make = HTMLCanvasElement.prototype.getContext
   window.scenes = 0
@@ -958,10 +960,12 @@ await menu(); await p.click('#menu-chess'); await p.click('#new-start'); await t
 assert.equal(await settled(), 0, 'chess after go loaded the page again')
 assert.equal(await p.evaluate(() => !staunton.go() && staunton.table.pieces.all.length), 32)
 // during a game of go: chess needs another page, which starts the game chosen and does not ask for it again
-await menu(); await small(9); await worn(); await p.tap('#panel-toggle'); await p.waitForTimeout(400); await p.tap('#menu-open')
+await menu(); await small(9); await worn(); await p.evaluate(() => { for (const m of 'E5 C3 G7 C7 D6 G3'.split(' ')) staunton.go().play(m) })
+await p.tap('#panel-toggle'); await p.waitForTimeout(400); await p.tap('#menu-open')
 await p.click('#menu-chess'); await p.check('input[name=mode][value=local]'); await p.click('#new-start')
 await p.waitForFunction(() => window.staunton && !staunton.go() && staunton.game().settings.local && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 45000 })
 assert.equal(await p.evaluate(() => document.querySelectorAll('dialog[open]').length), 0, 'the game chosen was asked for again')
+assert.equal(await p.evaluate(() => new Promise((done) => { indexedDB.open('staunton').onsuccess = (e) => { const all = e.target.result.transaction('games').objectStore('games').getAll(); all.onsuccess = () => done(all.result.filter((g) => g.game === 'go' && g.moves === 6).length) } })), 1, 'the game of go left for chess is not in the library')
 // nor does a chess game that waited under the go board take the place of one with a friend
 await p.evaluate(() => ['e2e4', 'e7e5'].forEach((m) => staunton.perform(m)))
 await menu(); await small(9); await worn(); await p.tap('#panel-toggle'); await p.waitForTimeout(400); await p.tap('#menu-open')
