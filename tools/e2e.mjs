@@ -1768,6 +1768,13 @@ await p.evaluate(() => { document.querySelector('dialog[open]')?.close(); staunt
 await p.fill('#typed-move', 'e4'); await p.press('#typed-move', 'Enter')
 await p.waitForFunction(() => staunton.game().ply >= 2, null, { timeout: 60000 })
 step('offline: the site opens again and Stockfish answers')
+// a room and a set chosen now cannot be fetched, and must not keep the game away from the next page either
+await p.evaluate(() => { for (const i of ['backdrop"][value="evening', 'design"][value="lewis']) document.querySelector(`input[name="${i}"]`).click() })
+await p.waitForFunction(() => /could not be downloaded/.test(document.querySelector('#advice').textContent))
+await p.reload(); await p.waitForFunction(() => window.staunton?.table && staunton.game().ply >= 2, null, { timeout: 30000 }).catch(() => assert.fail(`no board: ${problems.at(-1)}`))
+await p.waitForFunction(() => /could not be downloaded/.test(document.querySelector('#advice').textContent))
+assert.deepEqual(problems.filter((x) => !/Failed to (load|fetch)|^failed .*\/(textures|models)\//.test(x)), []); problems.length = 0
+step('offline: a room and a set out of reach leave the usual ones on the table')
 }
 assert.deepEqual(problems, [])
 await b.close()

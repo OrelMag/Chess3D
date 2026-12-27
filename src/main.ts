@@ -5162,14 +5162,17 @@ document.querySelectorAll<HTMLInputElement>('input[name="go-wear"]').forEach((i)
     if (go) dressGo()
   }
 })
+function setDesign(name: DesignName): Promise<void> | undefined {
+  return table?.setDesign(name).catch((e) => {
+    console.warn(e)
+    if (name === design()) say('These pieces could not be downloaded. Check the connection, then choose them again.')
+  })
+}
 offer('designs', 'design', Object.entries(DESIGNS).map(([value, d]) => [value, d.name]), design(), (value) => {
   prefs.design = value
   savePrefs()
   setOnly()
-  table?.setDesign(design()).catch((e) => {
-    console.warn(e)
-    if (value === prefs.design) say('These pieces could not be downloaded. Check the connection, then choose them again.')
-  })
+  void setDesign(design())
 })
 offer('boards', 'board', Object.entries(BOARDS).map(([value, b]) => [value, b.name, `conic-gradient(rgb(${b.dark[0]}) 25%, rgb(${b.light[0]}) 0 50%, rgb(${b.dark[0]}) 0 75%, rgb(${b.light[0]}) 0)`]), veneers(), (value) => {
   prefs.board = value
@@ -6405,8 +6408,10 @@ async function open(target: Go | null, then?: () => void) {
   if (early) {
     table.setTimbers(...timbers())
     table.setBoard(boardLook())
-    await Promise.all([table.setDesign(design()), table.setBackdrop(backdrop())]).catch((e) => console.warn(e))
+    await Promise.all([setDesign(design()), table.setBackdrop(backdrop())]).catch((e) => console.warn(e))
   }
+  // others may stand in for what could not be downloaded: asked for once more, and said so
+  else void setDesign(design())
   setBackdrop(backdrop())
   if (surface() !== 'background') setSurface(surface())
   table.onframe = placeBadge
