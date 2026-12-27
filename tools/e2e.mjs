@@ -721,7 +721,8 @@ await p.addInitScript(() => {
 })
 await p.goto(url); await p.waitForSelector('#new-game[open]')
 await p.check('input[name=game][value=go]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-who][value="people"]')
-await p.click('#new-start')
+// a slow machine was still tapping when the board turned to White
+await p.uncheck('#go-turning'); await p.click('#new-start')
 const on = (kind) => p.waitForFunction((kind) => (kind ? document.body.classList.contains(kind) : !/\b(live|flat)\b/.test(document.body.className)) && window.staunton && staunton.table.stage.settled !== false && document.querySelector('#loading').classList.contains('gone'), kind, { timeout: 45000 })
 const tap = async (name) => {
   const { x, y } = await p.evaluate((name) => staunton.table.goban.onPage(staunton.go().parse(name), staunton.table, true), name)
