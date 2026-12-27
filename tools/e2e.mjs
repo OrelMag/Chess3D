@@ -971,6 +971,10 @@ await p.evaluate(() => ['e2e4', 'e7e5'].forEach((m) => staunton.perform(m)))
 await menu(); await small(9); await worn(); await p.tap('#panel-toggle'); await p.waitForTimeout(400); await p.tap('#menu-open')
 await p.click('#menu-chess'); await p.check('input[name=mode][value=online]'); await p.click('#new-start')
 await p.waitForSelector('#new-game[open]', { timeout: 45000 }); assert.equal(await p.isChecked('input[name=mode][value=online]'), true)
+// an invitation opened in the tab of a page that only knows go is answered by a page that can play either game (here one that is no invitation)
+await menu(); await small(9); await worn(); loads = []
+await p.evaluate(() => { location.hash = '#join=none&debug' }); await p.waitForSelector('#online[open]', { timeout: 45000 })
+assert.equal(await p.evaluate(() => document.body.classList.contains('flat')), false, 'an invitation is answered on a page that must be loaded again for chess')
 step('menu: on an iPhone, one page for each choice')
 // one with JSPI plays both games in the scene, which is therefore begun behind the menu; and the go network before the first move is answered
 {

@@ -6476,6 +6476,8 @@ async function open(target: Go | null, then?: () => void) {
   // an invitation opened in a tab that already shows the site only changes the address's end
   addEventListener('hashchange', () => {
     if (!/[#&]join=/.test(location.hash)) return
+    // chess needs another page than this one, and would load it once the friend is there, ending the connection
+    if (goOnly) return reloadFor('an invitation was opened')
     const link = location.hash
     history.replaceState(null, '', location.pathname + location.search)
     if (dialog('online').open) dialog('online').close()
