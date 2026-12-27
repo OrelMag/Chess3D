@@ -1907,6 +1907,20 @@ button.link {
     color: var(--soft);
   }
 }
+/* a tablet held upright has less height for its width: the men taken lie under the near name there, as the bowls do above */
+@media (max-width: 820px) and (orientation: portrait) and (min-aspect-ratio: 3 / 5) {
+  body:not(.go) :is(#app:not(.flipped) .you, .flipped .rival) .who {
+    margin: -7px -10px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: var(--wood);
+    color: var(--ink);
+    text-shadow: none;
+  }
+  body:not(.go) :is(#app:not(.flipped) .you, .flipped .rival) .who > span {
+    color: var(--soft);
+  }
+}
 @media (max-width: 820px), (max-height: 560px) {
   /* the moves of go had shrunk to nothing between the buttons */
   #go-moves {
