@@ -352,11 +352,10 @@ let go: Go | null = (() => {
   }
 })()
 /**
- * The page a game is played on: `full` has the whole 3D scene, and is chess's; `live` has the go board alone in 3D
- * (`live.ts`), light enough to stand beside the network on an iPhone's or iPad's graphics card, where the whole scene had
- * the browser end the page, but not used for now; `flat` has no 3D at all (`flat.ts`), for the photographed board on
- * such a card. A game with a friend keeps the whole scene, and the
- * processor, as loading the page again would break the connection.
+ * The page a game is played on: `full` has the whole 3D scene, for chess, and for go wherever the network can stand beside
+ * it (`besideScene`); `live` has the go board alone in 3D (`live.ts`), not used; `flat` has no 3D at all (`flat.ts`), for
+ * the photographed board on an iPhone's or iPad's graphics card where the two together have had the browser end the page.
+ * A game with a friend keeps the whole scene, as loading the page again would break the connection.
  */
 const invitation = () => /[#&]join=/.test(location.hash)
 const invited = invitation()
@@ -366,9 +365,16 @@ type Page = 'full' | 'live' | 'flat'
  * known (docs/iphone-gpu.md). `staunton.goLive` set to `on` brings it back, for trying it.
  */
 const liveWished = read<string>('staunton.goLive') === 'on'
+/**
+ * An iPhone or iPad whose WebAssembly can wait by itself: onnxruntime's build for that takes some 200 MB beside the scene,
+ * where the usual one rose past the 2048 MB at which iOS ends a page (docs/iphone-gpu.md).
+ */
+const suspends = appleMobile() && 'Suspending' in WebAssembly
+/** Whether the go network may run on such a phone's graphics card beside the whole 3D scene: until a page has died so. */
+const besideScene = () => suspends && !liveBoardFell()
 const pageFor = (g: Go | null): Page => {
   if (siteTesting || invited || !g || g.settings.online) return 'full'
-  if (!appleMobile() || !graphicsLikely()) return 'full'
+  if (!appleMobile() || !graphicsLikely() || besideScene()) return 'full'
   return liveWished && !liveBoardFell() ? 'live' : 'flat'
 }
 /**
@@ -394,7 +400,7 @@ let page: Page = 'full'
 let flat = false
 /** this page only knows go: chess loads another */
 let goOnly = false
-barGraphics(appleMobile() && !siteTesting)
+barGraphics(appleMobile() && !siteTesting && !besideScene())
 /** the review of a finished game of go, with the game and the number of moves it was made for */
 let goReviewOf: { g: Go; at: number; review: GoReview } | null =
   go?.result && savedGo?.review?.moves.length === go.moves.length ? { g: go, at: go.moves.length, review: savedGo.review } : null
@@ -566,6 +572,7 @@ const askedOf = (rank: string) => (appleMobile() || (goPlayer === katago && rank
 const thinkAs = (position: Go, rank: string) => askedOf(rank).think(position, rank)
 // a phone's card as in the test runs that lived; on a computer's too, where a look then takes half as long
 people.capture = katago.capture = !appleMobile()
+people.jspi = katago.jspi = suspends
 /**
  * Whether costly or doubtful moves may be read through, by KataGo's network on a computer's graphics card. Not where
  * the card has been tried and was no good.
@@ -586,12 +593,12 @@ function becomes(kind: Page) {
   page = kind
   flat = kind === 'flat'
   goOnly = kind !== 'full'
-  barGraphics(appleMobile() && !siteTesting && !goOnly)
-  if (kind === 'live') {
-    showingLive()
-    people.calm = katago.calm = calmly
-  }
-  if (appleMobile()) people.capture = katago.capture = goOnly
+  const beside = kind === 'full' && besideScene()
+  barGraphics(appleMobile() && !siteTesting && !goOnly && !beside)
+  // should this page die with the network on the card, go is shown from photographs, and the card stays
+  if (kind === 'live' || (beside && !siteTesting)) showingLive()
+  if (kind === 'live') people.calm = katago.calm = calmly
+  if (appleMobile()) people.capture = katago.capture = goOnly || beside
   askGraphics()
 }
 /** the move the computer is thinking about, so that it is asked only once */
@@ -967,11 +974,11 @@ function coachThinks(of: Go, position: Go): Promise<Reading> {
 }
 /**
  * Whether the coach looks over the player's moves here: in an untimed game against the computer, and not where a look
- * takes seconds. On an iPhone's or iPad's card only in the page without a 3D scene (`flat`), as beside one the browser
- * ended the page (docs/iphone-gpu.md).
+ * takes seconds. Nor beside the go board alone in 3D (`live`) on an iPhone's or iPad's card, where the browser ended the
+ * page (docs/iphone-gpu.md).
  */
 const coached = (g: Go) => coachable(g) && goPlayer.lookAt(g.size) < SLOWEST
-const coachable = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(appleMobile() && goPlayer.gpu && !flat)
+const coachable = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(goPlayer.gpu && page === 'live')
 const SLOWEST = 4000
 /** the turns of each game that found the device too slow for what the coach was asked for */
 const slowTurns = new WeakMap<Go, number>()
@@ -1613,6 +1620,8 @@ function leaveGo() {
   go = null
   prefs.game = 'chess'
   savePrefs()
+  // on an iPhone or iPad the network's memory goes to Maia and Stockfish, as Maia's does when go begins; it starts again in a few seconds
+  if (appleMobile()) for (const p of [people, katago]) if (p.gpu) p.restart()
   document.body.classList.remove('go')
   aimAt(null)
   showLetters([])
@@ -4185,7 +4194,9 @@ function showGraphics() {
         : appleMobile()
           ? goGpu.checked && graphicsBarred() && go?.settings.online
             ? 'Not used in a game with a friend, which keeps the 3D board.'
-            : liveWished && liveBoardFell()
+            : besideScene()
+            ? 'Ten times faster than the processor.'
+            : (liveWished || suspends) && liveBoardFell()
               ? `Ten times faster than the processor. The browser ended the page while the 3D board stood beside it, ${liveBoardFall() ?? 'no one knows when'}. So the board is now shown from photographs taken on this device, and drawn by hand while the view is turned. Turn this off and on again to try the 3D board once more.`
               : 'Ten times faster than the processor. The board is then shown from photographs of the 3D one, taken on this device when a game begins, and drawn by hand while the view is turned: the browser may end a page that has the 3D scene as well.'
           : ''

@@ -83,7 +83,7 @@ export class GoPlayer {
   captured = false
   /** for the site's test: nudge the worker's collector once the network is started (`collect` in `kata.worker.ts`) */
   collect = false
-  /** for the site's test: onnxruntime's smaller build for the card (`jspi` in `kata.worker.ts`) */
+  /** on the card, onnxruntime's smaller build (`jspi` in `kata.worker.ts`): for iPhones and iPads that can run it */
   jspi = false
   /** for the lab: a slow card is used all the same; and why the card was refused */
   patient = false

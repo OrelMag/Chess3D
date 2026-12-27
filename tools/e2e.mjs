@@ -20,7 +20,8 @@ const problems = []
 const watch = (p) => {
   p.on('console', (m) => m.type() === 'error' && problems.push(m.text().slice(0, 600)))
   p.on('pageerror', (e) => problems.push(e.message))
-  p.on('requestfailed', (r) => problems.push('failed ' + r.url()))
+  // a page left while it still fetches something has not failed
+  p.on('requestfailed', (r) => r.failure()?.errorText !== 'net::ERR_ABORTED' && problems.push('failed ' + r.url()))
 }
 watch(p)
 const step = (s) => console.log('ok', s)
@@ -673,6 +674,7 @@ step('go: chess after a problem, seen whole')
 const small = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
 p = await small.newPage(); watch(p)
 await p.addInitScript(() => {
+  delete WebAssembly.Suspending // a phone without JSPI, where the network cannot stand beside the scene
   if (!localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on')
   if (!localStorage.getItem('staunton.goLive')) localStorage.setItem('staunton.goLive', '"on"')
   const make = HTMLCanvasElement.prototype.getContext
@@ -725,7 +727,7 @@ assert.equal(await played(), 'E5 C3 G7')
 // a page that died with the network beside the live board: photographs in its place, the card still on
 await p.evaluate(() => {
   const mark = `trying ${sessionStorage.getItem('staunton.tab')}`
-  addEventListener('pagehide', () => { localStorage.setItem('staunton.kataGpu', mark); localStorage.setItem('staunton.goBoard', 'live') })
+  addEventListener('pagehide', () => { localStorage.setItem('staunton.kataGpu', mark); localStorage.setItem('staunton.goBoard-2', 'live') })
 })
 await p.reload()
 await p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured, null, { timeout: 45000 })
@@ -737,7 +739,7 @@ await p.waitForTimeout(400)
 assert.equal(`${await played()} ${await p.evaluate(() => `${window.scenes} ${document.querySelector('#go-gpu').checked}`)}`, 'E5 C3 G7 C7 0 true')
 await p.screenshot({ path: '.shots/e-go-flat.png' })
 // and with nothing asked for, as visitors have it, the photographs are what go is played on
-await p.evaluate(() => { localStorage.setItem('staunton.goLive', '"off"'); localStorage.removeItem('staunton.goBoard') })
+await p.evaluate(() => { localStorage.setItem('staunton.goLive', '"off"'); localStorage.removeItem('staunton.goBoard-2') })
 await p.reload()
 await p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured, null, { timeout: 45000 })
 assert.match(await p.evaluate(() => document.querySelector('#go-gpu-note').textContent), /photographs of the 3D one/)
@@ -916,6 +918,7 @@ const phone = await fresh({ viewport: { width: 402, height: 714 }, screen: { wid
 p = await phone.newPage(); watch(p)
 await p.addInitScript(() => {
   if (location.protocol === 'about:') return // between two visits, where nothing can be kept
+  delete WebAssembly.Suspending // a phone without JSPI, where the network cannot stand beside the scene
   if (!localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on')
   const make = HTMLCanvasElement.prototype.getContext
   window.scenes = 0
@@ -1549,7 +1552,8 @@ await p.click('#resign'); await p.click('#review'); await p.waitForFunction(() =
 step('chess: after the game, the ideas missed and the lesson that fits; help fades')
 }
 if (plays('coachphone')) {
-// the coach on an iPhone, where it once was silent at go on the graphics card: both games, with a finger
+// an iPhone that has JSPI, the network on its graphics card: go keeps the whole scene, on the page chess was played on, and the coach
+// speaks there, where it once was silent: both games, with a finger
 const phone = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
 p = await phone.newPage(); watch(p)
 await p.addInitScript(() => { if (location.protocol !== 'about:' && !localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on') })
@@ -1565,7 +1569,11 @@ assert.match(await card(), /Qxh7\./); await p.waitForTimeout(500); await p.scree
 await p.tap('#coach-show'); await p.waitForFunction(() => !staunton.game().ply && document.querySelector('#coach').hidden)
 step('chess: the coach on an iPhone')
 await p.tap('#panel-toggle'); await p.waitForTimeout(400); await p.screenshot({ path: '.shots/e-drawer.png' }); await p.locator('#settings-open').scrollIntoViewIfNeeded(); await p.tap('#settings-open'); assert.equal(await p.isVisible('#settings[open]'), true); await p.tap('#settings .primary')
-const seated = () => p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 })
+const seated = () => p.waitForFunction(() => !/\b(live|flat)\b/.test(document.body.className) && window.staunton?.go() && staunton.table.board && !staunton.table.stage.glide && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 })
+let loads = 0
+p.on('framenavigated', (f) => f === p.mainFrame() && loads++)
+const builds = []
+p.on('request', (r) => /ort-.*\.wasm/.test(r.url()) && builds.push(/jspi|asyncify/.exec(r.url())?.[0]))
 await p.evaluate(() => document.querySelector('#new').click()); await p.check('input[name=game][value=go]'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-who][value=computer]'); await p.check('input[name=go-colour][value=b]'); await p.check('input[name=go-coach][value=all]')
 await p.tap('#new-start'); await seated(); await p.waitForTimeout(1000)
 const tap = async (name) => { const { x, y } = await p.evaluate((name) => staunton.table.goban.onPage(staunton.go().parse(name), staunton.table, true), name); await p.touchscreen.tap(x, y) }
@@ -1580,17 +1588,31 @@ step('go: the coach stops at a costly move on an iPhone’s graphics card')
 // with reasons, or word that the device is too slow for them; and the board turns while it reads
 await p.evaluate(() => { document.querySelector('#new').click() }); await p.check('input[name=go-coach][value=why]'); await p.tap('#new-start'); await p.waitForFunction(() => !document.querySelector('#new-game').open && staunton.go() && !staunton.go().moves.length); await seated()
 await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { b: '15k' } }); for (const m of 'E5 F6 F5 E6 D6 D5 D4 C5 C6 C4 D3 C3 C2'.split(' ')) g.play(m); staunton.enterGo(g) })
-await p.waitForFunction(() => document.body.classList.contains('flat') && staunton.go()?.moves.length === 13 && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 })
-// the board is seen from White's side now: the page may photograph it afresh first
+await p.waitForFunction(() => staunton.go()?.moves.length === 13)
 await p.waitForTimeout(3500); await seated(); await p.waitForTimeout(800)
 await p.evaluate(() => { const { camera, controls } = staunton.table.stage; camera.position.applyAxisAngle(camera.up, 0.5); controls.update() }); await p.waitForTimeout(300)
-assert.equal(await p.evaluate(() => !!staunton.table.pictured), false, 'the board does not turn while the coach reads')
 await p.screenshot({ path: '.shots/e-coach-iphone-ask.png' })
 await tap('B2'); await shown('#coach-back'); assert.match(await card(), /B2\. /)
 if (await p.isVisible('#coach-line')) { await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-coach-iphone-why.png' }); await p.tap('#coach-line'); await p.waitForFunction(() => document.querySelectorAll('#go-letters i').length > 3); await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-coach-iphone-line.png' }) }
 else console.log('   too slow here for reasons')
 await p.tap('#coach-back'); await length(13)
 step('go: the coach’s reasons on an iPhone’s graphics card, the board turned meanwhile')
+// chess again on the same page, the network let go for its engines, and go after it, the network started anew
+await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }))
+await p.waitForFunction(() => !staunton.go() && staunton.table.pieces.all.length === 32 && staunton.goPlayer.state === 'idle', null, { timeout: 30000 })
+await p.waitForTimeout(2500); await p.waitForFunction(() => !staunton.table.stage.glide && !staunton.table.pieces.moving && staunton.game().playersTurn); await at('e2'); await p.waitForTimeout(300); await at('e4'); await p.waitForFunction(() => staunton.game().ply === 2, null, { timeout: 60000 })
+await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { w: '15k' } }); g.play('E5'); staunton.enterGo(g) })
+await length(2); await seated(); assert.equal(await p.evaluate(() => staunton.goPlayer.gpu), true)
+await p.waitForTimeout(800); await p.screenshot({ path: '.shots/e-go-iphone-scene.png' })
+assert.equal(loads, 0, 'chess and go loaded the page again')
+assert.deepEqual([...new Set(builds.filter(Boolean))], ['jspi'], 'the usual build of onnxruntime was fetched')
+step('go: beside the whole scene on an iPhone’s graphics card, chess before and after it on one page')
+// a page that died so, which writes nothing as it goes: photographs in its place, the card still on
+await p.evaluate(() => { Storage.prototype.setItem = Storage.prototype.removeItem = () => {} })
+await p.reload()
+await p.waitForFunction(() => document.body.classList.contains('flat') && window.staunton?.go() && staunton.table.pictured, null, { timeout: 60000 })
+assert.match(await p.evaluate(() => `${document.querySelector('#go-gpu').checked} ${document.querySelector('#go-gpu-note').textContent}`), /^true .*The browser ended the page while the 3D board stood beside it/)
+step('go: photographs on an iPhone once a page with the scene was ended')
 }
 if (plays('goendgames')) {
 // an endgame of go: a costly move is taken back with its price, a hint and the right moves lead to the count, and the next one comes

@@ -74,12 +74,13 @@ const discover = () => {
 }
 
 /**
- * The live 3D go board stood beside the network on this device (`live`), or did when the browser ended the page (`fell`):
- * go is then shown from photographs, the card still on, until the player turns the card on again.
+ * The 3D go board stood beside the network on this device (`live`), or did when the browser ended the page (`fell`): go is
+ * then shown from photographs, the card still on, until the player turns the card on again. Named anew on 27 December
+ * 2026, when the build of onnxruntime that had ended those pages gave way to another: earlier falls say nothing of it.
  */
-const BOARD = 'staunton.goBoard'
+const BOARD = 'staunton.goBoard-2'
 let live = false
-/** Set once by a page that shows the live 3D go board. */
+/** Set once by a page that shows go in 3D with the network on the card. */
 export const showingLive = () => (live = true)
 /** how far that page had got, and what it was doing */
 const FALL = 'staunton.goBoardFell'
@@ -109,8 +110,8 @@ export function chooseGraphics(on: boolean) {
  */
 export const graphicsLikely = () => graphicsWanted() && remembered() !== REFUSED && 'gpu' in navigator
 /**
- * Set by a page with the 3D scene on an iPhone or iPad: the card is not used there whatever the setting says, as the
- * two together had Safari and Brave end the page (docs/iphone-gpu.md).
+ * Set by a page with the 3D scene on an iPhone or iPad where the network cannot stand beside it (`besideScene` in
+ * `main.ts`): the card is not used there whatever the setting says, as iOS ends the page (docs/iphone-gpu.md).
  */
 let barred = false
 export const barGraphics = (on: boolean) => (barred = on)

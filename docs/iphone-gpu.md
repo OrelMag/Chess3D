@@ -427,6 +427,8 @@ What WebKit wrote of the page's memory, in MB. It notes a warning when the page 
 
 WebKit wrote no warning in either. Captured is nearly twice as fast. What these runs do not cover: chess before go in the same page, chess after it, and the coach.
 
+**In the game since then:** an iPhone or iPad with JSPI and the card turned on plays go on the page with the whole scene (`besideScene` in `main.ts`), captured, in the JSPI build. Going to chess lets the network go, and Maia is let go when go begins. Should such a page be ended, the next one shows go from photographs, the network still on the card and in the JSPI build. A phone without JSPI keeps the photographs and the usual build. Checked in Chrome posing as an iPhone; **real games on the phone are awaited**: chess, then go with the coach on, then chess again, with the log recorded. The card stays off at first.
+
 **To record again:** open Apple Devices on the PC, connect the phone, tap Trust; then `uvx pymobiledevice3 syslog live --label --no-debug > run.log` while the series runs (some 16 MB a minute), and `python tools/iphone/memory.py run.log` for each page's memory and end. Developer Mode is not needed. The log is of the whole phone: keep it out of the repository.
 
 ## What visitors got before the flat board
