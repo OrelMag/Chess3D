@@ -4730,6 +4730,7 @@ button('next-fault').onclick = () => {
   look((all.find((f) => f.ply > shown()) ?? all[0]).ply)
 }
 addEventListener('keydown', (e) => {
+  if (!table || $('app').inert) return
   // a point can be typed at once, as a move at chess
   if (go && /^[a-hj-t]$/i.test(e.key) && !posing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector('dialog[open]') && !(e.target as HTMLElement).closest?.('input, select, textarea')) {
     const typed = $<HTMLInputElement>('go-typed-move')
@@ -6386,6 +6387,8 @@ async function open(target: Go | null, then?: () => void) {
     loading.classList.add('gone')
     return void import('./sitetest').then((t) => t.siteTest({ table: null, goPlayer, stones, chooseGraphics, maia: () => maia.state }))
   }
+  // behind the curtain there is no board yet for the buttons and keys of the menu
+  $('app').inert = true
   let kind: Page = portraying ? 'full' : pageFor(target)
   // photographs still to be taken want the scene first: this page takes them and hands over once. Only where the player
   // has just chosen, never in a page the site itself has loaded, so that no two pages can go on handing over
@@ -6442,7 +6445,10 @@ async function open(target: Go | null, then?: () => void) {
   addEventListener('hashchange', () => {
     if (/^#site-test/.test(location.hash)) reloadFor('the address changed to the test')
   })
-  if (!photographs) loading.classList.add('gone')
+  if (!photographs) {
+    loading.classList.add('gone')
+    $('app').inert = false
+  }
   // the worker keeps the site for offline play: only now, so that what it fetches does not hold up the first picture,
   // and never in development, where files change all the time
   if (import.meta.env.PROD && !/^#site-test.*&nosw\b/.test(testFlags)) navigator.serviceWorker?.register('./sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline play:', e))

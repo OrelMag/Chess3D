@@ -888,6 +888,12 @@ await p.click('#menu-resume'); await table()
 assert.ok(kept - (await left()) < 4000, `the menu took ${kept - (await left())} ms off the clock`)
 assert.equal(await plies(), 6)
 step('menu: a timed game goes on with the time it had')
+// keys pressed before there is a board: they once took the menu back a move, the board not with it
+await p.reload({ waitUntil: 'commit' }); await p.waitForSelector('#menu-resume:not([hidden])')
+await p.evaluate(() => { document.querySelector('#menu-resume').click(); for (const key of ['ArrowLeft', 'Home']) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })) })
+await table(); assert.equal(await p.evaluate(() => `${document.querySelector('#app').inert} ${document.querySelector('#app').classList.contains('past')}`), 'false false')
+assert.equal(await p.textContent('#moves .now'), 'Nf6')
+step('menu: keys pressed behind the curtain do nothing')
 // a puzzle that cannot be fetched, and a game of the library, taken from the menu
 await p.reload(); await p.waitForSelector('#menu[open]')
 await p.click('#menu-puzzles'); await p.click('#new-start'); await p.waitForFunction(() => window.staunton?.game().settings.puzzle)
