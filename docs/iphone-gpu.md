@@ -429,6 +429,8 @@ WebKit wrote no warning in either. Captured is nearly twice as fast. What these 
 
 **In the game since then:** an iPhone or iPad with JSPI and the card turned on plays go on the page with the whole scene (`besideScene` in `main.ts`), captured, in the JSPI build. Going to chess lets the network go, and Maia is let go when go begins. Should such a page be ended, the next one shows go from photographs, the network still on the card and in the JSPI build. A phone without JSPI keeps the photographs and the usual build. Checked in Chrome posing as an iPhone; **real games on the phone are awaited**: chess, then go with the coach on, then chess again, with the log recorded. The card stays off at first.
 
+**Sharp since then:** the first real game held (27 December), but the board looked blurred, as `thrift` still drew one pixel a point beside the network and `hold` left the picture unrefined while it read. Now the scene there has all three (`keepSharp` in `stage.ts`). The pictures the stage keeps take some 150 bytes a pixel by their formats, so about 330 MB more than in the series above, which ran at one pixel a point: some 1200 MB in all is expected, below the warning at 1638. **Not yet measured on the phone.**
+
 **To record again:** open Apple Devices on the PC, connect the phone, tap Trust; then `uvx pymobiledevice3 syslog live --label --no-debug > run.log` while the series runs (some 16 MB a minute), and `python tools/iphone/memory.py run.log` for each page's memory and end. Developer Mode is not needed. The log is of the whole phone: keep it out of the repository.
 
 ## What visitors got before the flat board

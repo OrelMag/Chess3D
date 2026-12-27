@@ -108,6 +108,8 @@ function worn(o: Object3D): Texture[] {
 }
 /** the most pixels a phone's picture of the chess board takes, unless 1.75 a point is more */
 const PHONE_PIXELS = 2.3e6
+/** the most of a stage kept sharp: all of the largest iPhone's, some 500 MB in the pictures the stage keeps; an iPad gets fewer a point */
+const SHARP_PIXELS = 3.4e6
 
 export class Stage extends View {
   readonly scene = new Scene()
@@ -484,6 +486,18 @@ export class Stage extends View {
     this.refresh()
   }
 
+  /** drawn with all the screen's pixels whatever else happens: see `keepSharp` */
+  private sharp = false
+  /**
+   * For a phone with room for the go network beside the whole scene: every pixel its screen has, up to `SHARP_PIXELS`,
+   * and neither the network (`hold`, `thrift`) nor a slow moment takes any away or leaves a picture unrefined. At one
+   * pixel a point, as the scene once stood beside the network, the board's lines were faint and all of it looked blurred.
+   */
+  keepSharp() {
+    this.sharp = true
+    this.yields.hold = this.yields.thrift = false
+    this.resize()
+  }
   /** at most this many pixels a point of the screen: see `thrift` */
   private cap = Infinity
   /**
@@ -504,10 +518,12 @@ export class Stage extends View {
   /**
    * Pixels a point of the screen. A phone's screen has 3, and at 1.75 the chess board looked blurred beside the page's
    * own letters. It gets up to 2.5, so long as the picture stays within `PHONE_PIXELS`, which leaves a tablet as it was;
-   * the pictures the stage keeps grow with it. Go keeps to 1.75, since its network shares the phone's memory.
+   * the pictures the stage keeps grow with it. Go keeps to 1.75, since its network shares the phone's memory, unless the
+   * stage is kept sharp.
    */
   private get ratio() {
     const { clientWidth: w, clientHeight: h } = this.renderer.domElement
+    if (this.sharp) return Math.min(devicePixelRatio, 3, Math.sqrt(SHARP_PIXELS / Math.max(1, w * h)))
     const phone = this.field || this.simple ? 1.75 : Math.min(2.5, Math.max(1.75, Math.sqrt(PHONE_PIXELS / Math.max(1, w * h))))
     return Math.min(this.scale, this.cap, this.modest ? phone : 2)
   }
@@ -871,7 +887,7 @@ export class Stage extends View {
     // a machine that cannot keep up while things move gets fewer pixels
     if (moving && interval < 200) {
       this.slow = interval > 30 ? this.slow + 1 : Math.max(0, this.slow - 0.5)
-      if (this.slow > 24 && this.ratio > 0.8) {
+      if (this.slow > 24 && this.ratio > 0.8 && !this.sharp) {
         this.slow = 0
         this.scale = Math.max(0.8, this.ratio * 0.8)
         this.resize()

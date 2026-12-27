@@ -1603,6 +1603,8 @@ await p.waitForFunction(() => !staunton.go() && staunton.table.pieces.all.length
 await p.waitForTimeout(2500); await p.waitForFunction(() => !staunton.table.stage.glide && !staunton.table.pieces.moving && staunton.game().playersTurn); await at('e2'); await p.waitForTimeout(300); await at('e4'); await p.waitForFunction(() => staunton.game().ply === 2, null, { timeout: 60000 })
 await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { w: '15k' } }); g.play('E5'); staunton.enterGo(g) })
 await length(2); await seated(); assert.equal(await p.evaluate(() => staunton.goPlayer.gpu), true)
+assert.equal(await p.evaluate(() => staunton.table.stage.renderer.getPixelRatio()), 3, 'the board is not drawn with all the screen’s pixels beside the network')
+await p.waitForFunction(() => staunton.table.stage.settled, null, { timeout: 20000 })
 await p.waitForTimeout(800); await p.screenshot({ path: '.shots/e-go-iphone-scene.png' })
 assert.equal(loads, 0, 'chess and go loaded the page again')
 assert.deepEqual([...new Set(builds.filter(Boolean))], ['jspi'], 'the usual build of onnxruntime was fetched')

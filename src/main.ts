@@ -6403,6 +6403,8 @@ async function open(target: Go | null, then?: () => void) {
   // The go bowls stand by the shape of the picture. The window's own resize event comes before the stage has taken the new
   // shape; this observer, made after the stage's, is told after it.
   new ResizeObserver(() => go && !posing && showGo(false)).observe($('scene'))
+  // there is room beside the network for every pixel the screen has: the player wants the board crisp, whatever the network does
+  if (page === 'full' && besideScene() && !siteTesting) table.stage.keepSharp()
   table.stage.setSoft(prefs.soft)
   table.stage.setShadows(prefs.shadows)
   looks.condition()
