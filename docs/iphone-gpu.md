@@ -1,6 +1,6 @@
 # The go network on an iPhone's graphics card
 
-Status, 27 December 2026: the way round still holds, and five series with a recorder have narrowed the cause without naming it: see "Where the search stands, 27 December" below. Status, 22 December 2026: **a way round it holds so far:** with a board drawn on an ordinary canvas, without WebGL, none of 8 runs died, two of them of ten minutes, where the live 3D one died in 5 of 10 (the ninth and tenth series). The game uses it, and the first real games on the phone held (23 December). The cause itself is not known. With the card on, go is played on photographs of the 3D board. A light live board stood beside the network for ten minutes twice, then died in 9 runs of 16, in spells that look like the phone's own state, and is switched off. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
+Status, 27 December 2026, evening: **the phone's own log names the cause: the page passes 2048 MB, and iOS ends it for that.** See "The phone's system log" below. The way round still holds, and no cure has been tried since. Five series with a recorder had narrowed it down before: see "Where the search stands, 27 December". Status, 22 December 2026: **a way round it holds so far:** with a board drawn on an ordinary canvas, without WebGL, none of 8 runs died, two of them of ten minutes, where the live 3D one died in 5 of 10 (the ninth and tenth series). The game uses it, and the first real games on the phone held (23 December). The cause itself is not known. With the card on, go is played on photographs of the 3D board. A light live board stood beside the network for ten minutes twice, then died in 9 runs of 16, in spells that look like the phone's own state, and is switched off. Why the whole scene ends the page is not known. Before that, on 21 December: **unsolved.** On 22 December a 1.1 GB fault in Safari was found and removed, and the phone died all the same. The professional go opponent's network (KataGo's Human SL, through onnxruntime-web 1.31.1's WebGPU build) reads thousands of positions on an iPhone's graphics card when it runs alone. Beside the site, Safari ends the page within about half a minute. This page records everything tried and measured, so that the work can be picked up again without repeating it.
 
 The phone used for every test: a recent iPhone (15 to 17), iOS 27.0.1, Safari. There is no Mac, so no Web Inspector. Every phone result comes from the site's own test page, which keeps its count in `localStorage` so it survives the crash.
 
@@ -352,6 +352,45 @@ In Chrome, posing as an iPhone, a page ended as it ran read back as "last ticked
 - **A newer onnxruntime or iOS:** `#site-test&batch` as it stands is the check, 6 minutes.
 
 Until then go on an iPhone's card stays on photographs and the board drawn by hand, which hold.
+
+## The phone's system log, 27 December 2026: it is memory
+
+The fifteenth series was run once more in Brave with the phone on a cable and its system log recorded on the PC. The same six runs of eight died, and iOS wrote the same two lines for each:
+
+```
+memorystatus: com.apple.WebKit.WebContent [27154] exceeded mem limit: ActiveHard 2048 MB (fatal)
+memorystatus: killing_specific_process pid 27154 [com.apple.WebKit.WebContent] (per-process-limit 100 17s ...) 2097155KB
+```
+
+WebKit then notes `processDidTerminate: reason=Crash`. It is the page's own process, workers included, and not the graphics process, which has a limit of its own (600 MB, soft). No report is left in Analytics Data for such a kill, by cable either, so the reports missing before said nothing against it.
+
+What WebKit wrote of the page's memory, in MB. It notes a warning when the page passes 1638 MB, 80% of the limit:
+
+| Run | Kind | First breakdown | 10 s after loading | End |
+| --- | --- | --- | --- | --- |
+| 1 | at rest | 1642 at 7.9 s | 1486 | killed at 17.7 s |
+| 2 | at rest, the worker's collector run | 1656 at 6.7 s | 1457 | killed at 16.8 s |
+| 3 | a device without onnxruntime | none | 666 | lived, 663 at 45 s |
+| 4 | at rest, the page's collector run | 1303 at 9.1 s | 1288 | killed at 17.5 s |
+| 5 | at rest, the worker's collector run | 1733 at 6.4 s | 1524 | killed at 16.1 s |
+| 6 | a device without onnxruntime | none | 672 | lived, 694 at 45 s |
+| 7 | at rest, the page's collector run | 1284 at 9.4 s | 1271 | killed at 17.9 s |
+| 8 | at rest | 1641 at 6.6 s | 1399 | killed at 16.3 s |
+
+- **The site with its scene takes some 670 MB. With onnxruntime on the card it takes 1270 to 1520 MB** ten seconds after loading, and goes up and down: every run but the fourth passed the warning, fell below it, and passed it again.
+- **The last rise is steep.** Run 4 passed 1638 MB and 2048 MB within the same tenth of a second, run 8 within a tenth or two. No recorder in the page could have seen it, and WebKit has no time to give anything back.
+- **It is not JavaScript's memory.** The collector's heap was 42 MB. The breakdown gives 518 to 1109 MB to `bmalloc`, WebKit's own allocator in the page's process, some 400 MB to a tag without a name, and 64 MB to pictures. So neither collector could help, nor could freeing what the network holds.
+- **The page was busy while its network was at rest:** 105 to 149% of a core by WebKit's measure 15 s after loading, where the device without onnxruntime took 9%.
+
+**The likely source, not proven: WebKit compiling onnxruntime's WebAssembly.** Once a function has run often enough, WebKit compiles it again, optimised, on threads of its own, and [a WebKit bug of 2020](https://bugs.webkit.org/show_bug.cgi?id=212105) says that this compiler's memory can grow with the square of a function's size (it was closed by limiting the size it takes on). The WebGPU build is the `asyncify` one, 28.7 MB, whose functions are rewritten so that they can be suspended, which makes them larger; the processor build is 14.8 MB. It fits everything the blind series found: the processor build that lived, the end that came whatever was let go, the clock that started with the network's load, the busy page at rest, and the network alone living, with the scene's memory to spare. The log does not say which code asked for the memory.
+
+**What to try next**, with the log running, so that every run gives figures and not only lived or died:
+
+1. **onnxruntime's `jspi` build** (`onnxruntime-web/jspi`, 17.9 MB, not rewritten), if the phone's WebKit has JSPI (`'Suspending' in WebAssembly`). The most promising: it takes the suspect away.
+2. **The network with no scene, as the control for the figures:** how high does it go alone, and does the rise come at the same time?
+3. **A smaller scene.** Its 670 MB can be cut (see the canvases and `&stow&empty` above), but the peaks differ from run to run, so this alone only buys distance.
+
+**To record again:** open Apple Devices on the PC, connect the phone, tap Trust; then `uvx pymobiledevice3 syslog live --label --no-debug > run.log` while the series runs (some 16 MB a minute), and `python tools/iphone/memory.py run.log` for each page's memory and end. Developer Mode is not needed. The log is of the whole phone: keep it out of the repository.
 
 ## What visitors got before the flat board
 

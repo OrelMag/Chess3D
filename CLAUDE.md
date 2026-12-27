@@ -115,6 +115,7 @@ In the `shoot.mjs` script argument, `s` is that object and `wait(ms)` is availab
 | `tools/rooms` | White balance for a room photograph taken by lamplight |
 | `tools/puzzles` | Choosing the puzzles from a sample of the Lichess database |
 | `tools/webkit/lab.mjs` | Safari's memory by process while the go network runs beside the site, measured on GitHub's Macs (`webkit-lab.yml`) |
+| `tools/iphone/memory.py` | The memory of each web page, and why iOS ended it, from an iPhone's system log recorded over a cable (how to: `docs/iphone-gpu.md`) |
 | `tools/icons.mjs` | Draws the app icons in `public/icons` |
 | `tools/maia` | Quantising, checking and self-play of the network |
 | `tools/goai` | Converting KataGo's networks to ONNX and storing them in 8 bits; `match.mjs` plays two of them, or two ways of reading, against each other |
