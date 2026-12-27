@@ -74,14 +74,38 @@ const TAG = /^[ \t]*\[\w+\s+"(?:[^"\\\n]|\\.)*"\s*\]/gm
 const hidden = (text: string) => text.replace(TAG, (tag) => tag.replace(/\\(["\\])/g, (_, c) => (c === '"' ? QUOTE : BACKSLASH)))
 const shown = (value: string) => value.replaceAll(QUOTE, '"').replaceAll(BACKSLASH, '\\')
 
+/** what the moves stand between: tags and remarks, in which nothing is changed */
+const ASIDE = /(^[ \t]*\[\w+\s+"[^"\n]*"\s*\]|\{[^}]*\}|;[^\n]*)/m
+/** Moves written as in books and on some sites, in the letters and signs chess.js knows. What only judges a move or a position is left out. */
+const plainly = (moves: string) =>
+  moves
+    .replace(/[♔-♟]\s?[\ufe0e\ufe0f]?/g, (man) => ['K', 'Q', 'R', 'B', 'N', ''][(man.charCodeAt(0) - 0x2654) % 6])
+    // dashes of every length, in castling, in e2–e4 and in a result
+    .replace(/[‐-―−]/g, '-')
+    .replace(/½-½|(?<=\s)(?:½|1\/2)(?=\s|$)/g, '1/2-1/2')
+    .replace(/\b[0o]-[0o](-[0o])?(?![-\w])/g, (castled) => castled.replace(/[0o]/g, 'O'))
+    .replace(/(?<=[a-h][36])\s*\(?e\.?\s?p\b\.?\)?/gi, '')
+    .replace(/(?<=[a-h][1-8](?:=?[QRBN])?)\s*(?:(?:dis|dbl|db)\.?\s*ch\b\.?|ch\b\.?|mate\b|\+\+)/gi, '+')
+    // signs for who stands better, a novelty, a diagram
+    .replace(/\+[/-]?[-=]|[-=]\/?\+|[±∓⩲⩱∞⇆→↑□⌓⊕⟳]|(?<=\s)(?:=|N|D|[!?]{1,2})(?=\s|$)|(?<=[a-h][1-8][+#]?)=(?![QRBN])/g, ' ')
+    // 1 e4 e5 2 Nf3
+    .replace(/(^|\s)(\d{1,3})\s+(?=[a-hKQRBNO])/g, '$1$2. ')
+
 function readGame(text: string): Setup {
   const games = text.split(/\n\s*\n(?=\[Event\s)/)
-  const read = new Chess()
+  let read = new Chess()
+  let written = hidden(games[0])
   try {
-    read.loadPgn(hidden(games[0]))
+    try {
+      read.loadPgn(written)
+    } catch {
+      written = written.split(ASIDE).map((part, i) => (i % 2 ? part : plainly(part))).join('')
+      read = new Chess()
+      read.loadPgn(written)
+    }
   } catch (e) {
     const wrong = /Invalid move in PGN: (\S+)/.exec((e as Error).message)?.[1]
-    throw new Error(wrong && /\d\s*\./.test(games[0]) ? `“${wrong}” is not a legal move here.` : 'This is neither a position (FEN) nor a game (PGN).')
+    throw new Error(wrong && /\d\s*\./.test(written) ? `“${wrong}” is not a legal move here.` : 'This is neither a position (FEN) nor a game (PGN).')
   }
   const { Result: score, SetUp: _, FEN: from, ...tags } = read.getHeaders()
   if (tags.Variant && !/^(standard|chess|from position)$/i.test(tags.Variant)) throw new Error(`This is a game of ${tags.Variant}. Only ordinary chess can be played here.`)

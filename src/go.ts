@@ -683,6 +683,16 @@ function sgfTrees(text: string): SgfTree[] {
 }
 
 /**
+ * The points a record's komi stands for. Some sites write hundredths (650), and some the stones by which Chinese counting shifts,
+ * half as many as the points (3.75, or 375): no komi in points is that large or ends in a quarter.
+ */
+function komiOf(text: string | undefined): number | undefined {
+  let komi = Number(text || NaN)
+  if (!Number.isFinite(komi)) return undefined
+  if (Math.abs(komi) >= 100) komi /= 100
+  return Math.abs(komi % 0.5) === 0.25 ? 2 * komi : komi
+}
+/**
  * Reads a game of go from SGF: the board, rules, komi, setup and handicap stones, players and the moves of the main line.
  * Explains, as an Error, what keeps it from being played here.
  */
@@ -697,8 +707,7 @@ export function readSgf(text: string): SavedGo {
   const size = Number((one('SZ') ?? '19').split(':')[0]) as GoSize
   if (!SIZES.includes(size)) throw new Error(`This game is on a board of ${size} lines. Only 9×9, 13×13 and 19×19 can be played here.`)
   const rules = (one('RU') ?? '').toLowerCase()
-  const komiText = one('KM')
-  const komi = komiText && Number.isFinite(Number(komiText)) ? Number(komiText) : undefined
+  const komi = komiOf(one('KM'))
   const scoring: Scoring = /japan|korea/.test(rules) ? 'territory' : rules ? 'area' : komi !== undefined && komi % 1 === 0.5 && Math.floor(komi) === 6 ? 'territory' : 'area'
   const point = (v: string) => {
     if (v === '' || (v === 'tt' && size <= 19)) return 'pass'

@@ -44,7 +44,7 @@ import { found, lineOf, openingBy, OPENINGS, trained, trainingStage, written, ty
 import { parsePuzzles, pickPuzzle, stageOf, type Puzzle, type Stage } from './puzzles'
 import { clack, knock, setSound, tock, wakeSound } from './sound'
 import { describeTime, GO_TIMES } from './goclock'
-import { chessEntry, describe, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
+import { besides, chessEntry, describe, exported, forOpening, goEntry, listed, newEntryId, renewed, worthKeeping, type Entry } from './library'
 import { shelf } from './shelf'
 import { accepts, ASK_AGAIN, isCalm, mayOffer, offers, expectation, withClocks } from './draws'
 import { gamesToAdd, LISTS, mergeIdeas, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, SEEN, STEPS, type Learning } from './backup'
@@ -208,6 +208,16 @@ const read = <T>(key: string): T | null => {
     return null
   }
 }
+/** What stands in a place of the browser's storage, word for word. */
+const verbatim = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+/** The places of the games on the table, which all tabs share, with what this page last read or wrote there: anything else is another tab's. */
+const own = { 'staunton.game': verbatim('staunton.game'), 'staunton.go': verbatim('staunton.go') }
 const write = (key: string, value: unknown) => {
   try {
     localStorage.setItem(key, JSON.stringify(value))
@@ -423,7 +433,10 @@ const goReview = () => (goReviewOf && go === goReviewOf.g && go.result && go.mov
 const keepGo = () => {
   if (!go) return
   shelveGo(go)
+  if (worthKeeping(go, true)) go.settings.entry ??= newEntryId()
+  if (yieldTo('staunton.go')) return
   write('staunton.go', { ...go.save(), review: goReview() ?? undefined })
+  own['staunton.go'] = verbatim('staunton.go')
 }
 const STONE_NAME = { b: 'Black', w: 'White' } as const
 /** the colour at the near edge: Black sits where White sits at chess */
@@ -4004,7 +4017,11 @@ function sync() {
 }
 const keep = () => {
   if (started) shelveChess()
+  // numbered as soon as it may be put in the library, so that two tabs that put it there put it in one place
+  if (started && !game.settings.entry && worthKeeping(game, true)) game.settings = { ...game.settings, entry: newEntryId() }
+  if (yieldTo('staunton.game')) return
   write('staunton.game', started ? ({ ...game.save(), review, ...(begun ? { begun } : {}) } satisfies Kept) : null)
+  own['staunton.game'] = verbatim('staunton.game')
 }
 let evaluated: { game: Game | null; ply: number } = { game: null, ply: -1 }
 
@@ -5977,6 +5994,54 @@ function shelveGo(g: Go, leaving = false) {
   g.settings.entry ??= newEntryId()
   putAway(goEntry(g, goReviewOf?.g === g && g.moves.length === goReviewOf.at ? goReviewOf.review : null, nameGoOpening(g)))
 }
+// Every tab keeps the game on its table in the same place, so that the next page takes up the last one played. A tab that wrote there
+// took the other's game away for good; now the library has it first
+/** the games of other tabs already put in the library, as they stood */
+const theirsShelved = new Set<string>()
+/** How the game on this page stands to the one another tab has kept in its place, with that one; null where nobody has. */
+function otherTabs(place: keyof typeof own) {
+  const now = verbatim(place)
+  const there = now === own[place] || siteTesting ? null : read<Kept & SavedGo & { review?: GoReview }>(place)
+  if (!now || !Array.isArray(there?.moves) || !there.settings) return null
+  const here = place === 'staunton.go' ? go && { settings: go.settings, moves: go.moves, result: go.result } : started ? { settings: game.settings, moves: game.history.map((m) => m.lan), result: game.result } : null
+  const how = here ? besides(here, there) : 'other'
+  // two games now, which need two places in the library
+  if (how === 'apart' && place === 'staunton.go') go!.settings.entry = newEntryId()
+  else if (how === 'apart') game.settings = { ...game.settings, entry: newEntryId() }
+  return { how, there, now }
+}
+/** Puts another tab's game in the library before this page's takes its place. True where it is this page's own, played on there: that one stays. */
+function yieldTo(place: keyof typeof own): boolean {
+  const other = otherTabs(place)
+  if (!other) return false
+  const { how, there, now } = other
+  if (how === 'behind') return true
+  if (how === 'ahead' || theirsShelved.has(now)) return false
+  theirsShelved.add(now)
+  try {
+    there.settings.entry ??= newEntryId()
+    if (place === 'staunton.go') {
+      const g = Go.restore(there as SavedGo)
+      if (worthKeeping(g, true)) putAway(goEntry(g, (there.review as GoReview) ?? null, nameGoOpening(g)))
+    } else {
+      const g = Game.restore(there as SavedGame)
+      if (worthKeeping(g, true)) putAway(chessEntry(g, (there.review as Review) ?? null, book && openingOf(book, g.history.map((m) => m.after))))
+    }
+  } catch (e) {
+    console.warn(e)
+  }
+  return false
+}
+addEventListener('storage', (e) => {
+  // the other tab has just taken the place: this page's game is put away while the page is still there to do it
+  if (e.key !== 'staunton.game' && e.key !== 'staunton.go') return
+  const how = otherTabs(e.key)?.how
+  if (how !== 'other' && how !== 'apart') return
+  if (e.key === 'staunton.go') go && shelveGo(go, true)
+  else if (started) shelveChess(true)
+})
+// and the other's, once the player is back here, rather than when this page goes in its turn and has no time for it
+document.addEventListener('visibilitychange', () => document.hidden || (started && yieldTo('staunton.game'), go && yieldTo('staunton.go')))
 // ---- learning from one's own mistakes ---------------------------------------------
 const lessonDay = (when: number) => new Date(when).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 const lessonProgress = () => read<Progress>('staunton.lessons') ?? {}

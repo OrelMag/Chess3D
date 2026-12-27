@@ -216,6 +216,10 @@ describe('go handicap and files', () => {
     expect(go.turn).toBe('b')
   })
 
+  it('reads komi in points, hundredths and Chinese stones', () => {
+    const komi = (km: string) => readSgf(`(;SZ[19]KM[${km}]RU[Chinese];B[dd])`).settings.komi
+    expect(['7.5', '6.5', '0', '7', '-5.5', '375', '325', '650', '750', '3.75'].map(komi)).toEqual([7.5, 6.5, 0, 7, -5.5, 7.5, 6.5, 6.5, 7.5, 7.5])
+  })
   it('reads handicap stones, passes, and rectangles of points', () => {
     const s = readSgf('(;SZ[19]HA[2]AB[dd][pp]AE[];W[];B[qd];B[dp])')
     expect(s.settings.setup?.b).toEqual(['D16', 'Q4'])

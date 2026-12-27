@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from 'vitest'
 import { Game, type Settings } from '../src/game'
 import { Go, readSgf } from '../src/go'
-import { chessEntry, describe, exported, forOpening, goEntry, listed, renewed, worthKeeping } from '../src/library'
+import { besides, chessEntry, describe, exported, forOpening, goEntry, listed, renewed, worthKeeping } from '../src/library'
 import { readSetup } from '../src/setup'
 
 const settings: Settings = { elo: 1500, playerElo: 1500, player: 'b', time: null, entry: 'a' }
@@ -16,6 +16,28 @@ const go = (moves: string, s = {}) => {
   for (const m of moves.split(' ').filter(Boolean)) expect(g.play(m), m).toBe(true)
   return g
 }
+
+group('the games of two tabs', () => {
+  const at = (moves: string, entry?: string, result: unknown = null, more = {}) => ({ settings: { elo: 1500, ...more, ...(entry ? { entry } : {}) }, moves: moves.split(' ').filter(Boolean), result })
+  it('are told apart', () => {
+    expect(besides(at('e4 e5', 'a'), at('d4 d5', 'b'))).toBe('other')
+    expect(besides(at('e4 e5', 'a'), at('e4 e5 Nf3', 'b'))).toBe('other')
+    // one game, which only one tab went on with
+    expect(besides(at('e4 e5', 'a'), at('e4 e5 Nf3', 'a'))).toBe('behind')
+    expect(besides(at('e4 e5 Nf3', 'a'), at('e4 e5', 'a'))).toBe('ahead')
+    expect(besides(at('e4 e5', 'a'), at('e4 e5', 'a'))).toBe('ahead')
+    // or ended
+    expect(besides(at('e4 e5', 'a'), at('e4 e5', 'a', { winner: 'w' }))).toBe('behind')
+    expect(besides(at('e4 e5', 'a', { winner: 'b' }), at('e4 e5 Nf3', 'a'))).toBe('apart')
+    // or both, each its own way
+    expect(besides(at('e4 e5 Nc3', 'a'), at('e4 e5 Nf3', 'a'))).toBe('apart')
+  })
+  it('are one while the older has no number yet', () => {
+    expect(besides(at('e4 e5'), at('e4 e5 Nf3', 'a'))).toBe('behind')
+    expect(besides(at('e4 e5'), at('e4 e5 Nf3', 'a', null, { elo: 1800 }))).toBe('other')
+    expect(besides(at(''), at('e4 e5 Nf3', 'a'))).toBe('other')
+  })
+})
 
 group('the library', () => {
   it('keeps finished games, unfinished ones only when they are left, and no puzzles', () => {

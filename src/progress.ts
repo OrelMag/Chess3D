@@ -22,12 +22,13 @@ export interface Played {
 }
 /**
  * The games that say something of the player's strength, the oldest first: finished, against Maia, from the usual
- * position. Everyone loses to the engine itself, and against friends and in positions of one's own the odds are unknown.
+ * position, at no odds, of a man or of half the time. Everyone loses to the engine itself, and against friends and in positions of
+ * one's own the odds are unknown.
  */
 export const ratedGames = (all: readonly Entry[]): Played[] =>
   all
     .filter((e): e is ChessEntry => e.game === 'chess')
-    .filter(({ you, saved: { settings: s, result } }) => !!you && !!result && result.reason !== 'unrecorded' && !s.local && !s.watch && !s.online && !s.start && !s.given && s.elo < ENGINE_LEVEL)
+    .filter(({ you, saved: { settings: s, result } }) => !!you && !!result && result.reason !== 'unrecorded' && !s.local && !s.watch && !s.online && !s.start && !s.halved && !s.given && s.elo < ENGINE_LEVEL)
     .sort((a, b) => a.when - b.when)
     .map((e) => {
       const { winner } = e.saved.result!

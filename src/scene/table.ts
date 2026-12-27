@@ -183,7 +183,7 @@ export class Table {
   get goban(): Goban {
     if (!this.made) {
       const { stage } = this
-      this.made = new Goban(this.maple, stage.modest ? 300 : 520, stage.renderer.capabilities.getMaxAnisotropy(), appleMobile())
+      this.made = new Goban(this.maple, stage.modest ? 300 : 520, stage.renderer.capabilities.getMaxAnisotropy(), true)
       this.made.group.visible = false
       stage.scene.add(this.made.group)
     }

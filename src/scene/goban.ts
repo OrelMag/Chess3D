@@ -207,7 +207,7 @@ const [LINE, OUTER, STAR] = [0.375 * MM, 0.65 * MM, 2.1 * MM]
 /**
  * The top of the board: wood, lines and star points, drawn from above with Black's edge at the bottom, and with
  * `labels` the letters and numbers of the points in the margin, each pair of sides turned to the player who sits there.
- * The lines are left out where the shader draws them (`LINED`).
+ * The lines are left out where the shader draws them (`LINED`), as in every whole scene.
  */
 function face(wood: HTMLCanvasElement, n: GoSize, px: number, ink: string, labels: boolean, lines: boolean): HTMLCanvasElement {
   const { w, d } = gobanSize(n)

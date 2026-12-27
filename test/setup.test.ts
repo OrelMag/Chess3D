@@ -39,6 +39,25 @@ describe('games', () => {
     expect(s.start).toBeUndefined()
     expect(describeSetup(s)).toBe('Black to move after 2 moves.')
   })
+  it('reads moves as books and other sites write them', () => {
+    const moves = (text: string) => readSetup(text).moves.join(' ')
+    const spanish = 'e2e4 e7e5 g1f3 b8c6 f1b5'
+    expect(moves('1. e4 e5 2. ♘f3 ♞c6 3. ♗b5 *')).toBe(spanish)
+    expect(moves('1. e4 e5 2. ♘︎f3 ♞ c6 3. ♗b5 *')).toBe(spanish)
+    expect(moves('1 e4 e5 2 Nf3 Nc6 3 Bb5 *')).toBe(spanish)
+    expect(moves('1. e4 e5 2. Nf3 += Nc6 ± 3. Bb5+/= *')).toBe(spanish)
+    expect(moves('1. e4 = e5 2. Nf3 N Nc6 -+ 3. Bb5∞')).toBe(spanish)
+    for (const ep of ['exd6 e.p.', 'exd6e.p.', 'exd6 ep', 'exd6 (e.p.)']) expect(moves(`1. e4 a6 2. e5 d5 3. ${ep} cxd6 *`)).toBe('e2e4 a7a6 e4e5 d7d5 e5d6 c7d6')
+    for (const castled of ['O–O', '0–0', 'o-o']) expect(moves(`1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. ${castled} *`)).toMatch(/e1g1$/)
+    expect(moves('1. e2–e4 e7–e5 2. Ng1–f3 *')).toBe('e2e4 e7e5 g1f3')
+    // a pawn made a queen keeps its sign, with check too
+    expect(moves('1. e4 d5 2. exd5 c6 3. dxc6 Qc7 ± 4. cxb7 Qd6 5. bxa8=Q *')).toMatch(/b7a8q$/)
+    for (const mate of ['Qxf7++', 'Qxf7 mate', 'Qxf7ch']) expect(readSetup(`1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 ?? += 4. ${mate} 1–0`).result).toEqual({ winner: 'w', reason: 'checkmate' })
+    expect(readSetup('1. e4 e5 ½–½').result).toEqual({ winner: null, reason: 'unrecorded' })
+    expect(readSetup('1. e4 e5 += 0–1').result).toEqual({ winner: 'b', reason: 'unrecorded' })
+    // tags and remarks stay as they are
+    expect(readSetup('[White "Ann ♘ e.p. 1–0"]\n[Black "Bo"]\n\n1. e4 {better 1 d4 +=} e5 2. ♘f3 *').record).toMatchObject({ White: 'Ann ♘ e.p. 1–0' })
+  })
   it('takes the first of several games', () => {
     const s = readSetup('[Event "x"]\n\n1. e4 e5 1-0\n\n[Event "y"]\n\n1. d4 d5 0-1\n')
     expect(s).toMatchObject({ moves: ['e2e4', 'e7e5'], games: 2, result: { winner: 'w', reason: 'unrecorded' } })
@@ -52,6 +71,7 @@ describe('games', () => {
   })
   it.each([
     ['1. e4 e5 2. Ke3', '“Ke3” is not a legal move'],
+    ['1 e4 e5 2 ♔e3', '“Ke3” is not a legal move'],
     ['hello', 'neither a position'],
     ['[Event "x"]\n\n*', 'no moves'],
     ['[Variant "Atomic"]\n\n1. e4 e5 *', 'Atomic'],

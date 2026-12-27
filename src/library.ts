@@ -41,6 +41,27 @@ export function worthKeeping(g: Game | Go, leaving = false): boolean {
   // a friend cannot be asked back into an online game from here
   return leaving && made >= FEWEST.left && !settings.online
 }
+/** What two tabs may differ in: a game as it was kept, or as it stands. */
+export interface Stand {
+  settings: object & { entry?: string }
+  moves: readonly string[]
+  result: unknown
+}
+/**
+ * How the game here stands to one that another tab has kept in its place, as all tabs keep theirs in the same one: `behind`
+ * where that is the same game and further on, `ahead` where it holds nothing that is not here, `apart` where both went on
+ * from one game, each its own way, and else `other`.
+ */
+export function besides(here: Stand, there: Stand): 'behind' | 'ahead' | 'apart' | 'other' {
+  const within = (a: readonly string[], b: readonly string[]) => a.length <= b.length && a.every((m, i) => m === b[i])
+  const terms = ({ entry: _, ...s }: Stand['settings']) => JSON.stringify(s)
+  const [mine, theirs] = [here.settings.entry, there.settings.entry]
+  // a game is numbered once it is worth keeping: before that, one played on in the other tab has its number only there
+  const same = mine ? mine === theirs : here.moves.length > 0 && within(here.moves, there.moves) && terms(here.settings) === terms(there.settings)
+  if (!same) return 'other'
+  if (within(there.moves, here.moves) && (here.result || !there.result)) return 'ahead'
+  return within(here.moves, there.moves) && !here.result ? 'behind' : 'apart'
+}
 export const newEntryId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
 
 export function chessEntry(g: Game, review: Review | null, opening: string | null, when = Date.now()): ChessEntry {

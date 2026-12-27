@@ -1175,6 +1175,35 @@ await played({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: null 
 await p.click('#library-open'); await p.waitForSelector('#library-list .game')
 assert.match((await rows())[0], /^Unfinished/, 'the game left for go was lost on time')
 step('library: a timed game left for go is not lost on time')
+// two tabs, which keep the game on the table in one place: neither takes the other's away
+{
+  const both = await fresh({ viewport: { width: 1200, height: 860 } })
+  const kept = (t) => t.evaluate(() => new Promise((done) => { const r = indexedDB.open('staunton'); r.onsuccess = () => { const q = r.result.transaction('games').objectStore('games').getAll(); q.onsuccess = () => { r.result.close(); done(q.result.map((g) => g.saved.moves.join(' ')).sort()) } } }))
+  const place = (t, game = 'game') => t.evaluate((k) => JSON.parse(localStorage.getItem(k)).moves.length, `staunton.${game}`)
+  const [mine, theirs, longer] = ['e2e4 e7e5 g1f3 b8c6 f1b5 a7a6', 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6', 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7']
+  const play = (t, moves, fresh) => t.evaluate(([moves, fresh]) => { if (fresh) staunton.begin({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: null }); for (const m of moves.split(' ')) staunton.perform(m) }, [moves, fresh])
+  const tab = async () => { const t = await both.newPage(); watch(t); await t.goto(url); await t.waitForFunction(() => window.staunton?.table); return t }
+  const one = await tab()
+  await play(one, mine, true); await one.waitForTimeout(300)
+  const two = await tab()
+  await play(two, theirs, true); await play(two, 'c1g5 f8e7'); await two.waitForTimeout(500); await two.close()
+  await one.bringToFront(); await play(one, 'b5a4'); await one.waitForTimeout(800)
+  assert.ok((await kept(one)).includes(longer), `the game of the other tab is gone: ${JSON.stringify(await kept(one))}`)
+  // the same game in both, played on in one: the other does not put it back as it goes
+  const three = await tab(); assert.equal(await three.evaluate(() => staunton.game().ply), 7)
+  await play(three, 'g8f6 e1g1'); await one.reload(); await one.waitForFunction(() => window.staunton?.table)
+  assert.equal(await place(three), 9, 'a tab left behind put the game back')
+  assert.equal(await one.evaluate(() => staunton.game().ply), 9)
+  // and at go
+  const go = (t, moves, fresh) => t.evaluate(([moves, fresh]) => { const g = fresh ? new staunton.Go({ size: 9, scoring: 'area', komi: 7.5 }) : staunton.go(); for (const m of moves.split(' ')) g.play(m); staunton.enterGo(g) }, [moves, fresh])
+  await go(one, 'E5 C3 G7 C7 D6 G3', true); await go(three, 'E4 C3 G7 C7 D6 G3', true); await go(three, 'F4'); await three.waitForTimeout(500); await three.close()
+  await one.bringToFront(); await go(one, 'E3'); await one.waitForTimeout(800)
+  const left = await kept(one)
+  assert.ok(left.includes('E4 C3 G7 C7 D6 G3 F4'), `the game of go of the other tab is gone: ${JSON.stringify(left)}`)
+  assert.equal(new Set(left).size, left.length, `a game stands twice in the library: ${JSON.stringify(left)}`)
+  await both.close()
+}
+step('library: two tabs keep both their games')
 }
 if (plays('openings')) {
 // an opening: its moves from memory, then sound ones against Maia; a slip is taken back, and a reload goes on from there

@@ -15,7 +15,7 @@ const entry = (winner: 'w' | 'b' | null, s: Partial<Settings> = {}): ChessEntry 
 
 describe('progress', () => {
   it('counts games against a known level only', () => {
-    const games = [entry('w'), entry('b'), entry(null), entry('w', { local: true }), entry('w', { watch: true }), entry('b', { elo: 2650 }), entry('w', { online: { id: 'x' } })]
+    const games = [entry('w'), entry('b'), entry(null), entry('w', { local: true }), entry('w', { watch: true }), entry('b', { elo: 2650 }), entry('w', { online: { id: 'x' } }), entry('w', { time: { minutes: 10, increment: 0 }, halved: 'b' })]
     expect(ratedGames(games).map((g) => g.score)).toEqual([1, 0, 0.5])
   })
   it('puts an even score at the opponents’ level, and is surer with more games', () => {
