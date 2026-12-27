@@ -1396,6 +1396,8 @@ function enterGo(g: Go, animate = true) {
   present()
   // the chess game under the go board can be found in the library too
   if (!go && started && !game.result) {
+    // nobody sits at it: its clock would run out under the go board, and the game be kept as lost on time
+    game.pause()
     shelveChess(true)
     keep()
   }
@@ -6443,8 +6445,9 @@ async function open(target: Go | null, then?: () => void) {
   table.stage.setShadows(prefs.shadows)
   looks.condition()
   looks.knights(false)
-  // no time runs while the main menu is up
-  game.resume()
+  // no time runs while the main menu is up, nor in a chess game that waits under a go board
+  if (go) game.pause()
+  else game.resume()
   setOut()
   side = seat()
   // a game of go sets its own view

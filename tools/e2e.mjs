@@ -1126,6 +1126,13 @@ assert.deepEqual((await rows()).sort(), had)
 await p.locator('#library-list .game', { hasText: 'checkmate' }).first().click(); await p.waitForFunction(() => document.querySelector('#moves .blunder'))
 assert.equal(await p.evaluate(() => !!document.querySelector('dialog[open]')), false)
 step('library: everything saved in one file and restored in another browser')
+// a timed game left for one of go waits with its clock stopped, and is not lost on time meanwhile
+await played({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: { minutes: 0.05, increment: 0 } }, 'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4')
+await p.evaluate(() => staunton.enterGo(new staunton.Go({ size: 9, scoring: 'area', komi: 7.5 }))); await p.waitForTimeout(3500)
+await played({ elo: 1500, playerElo: 1500, player: 'w', local: true, time: null }, 'a2a3')
+await p.click('#library-open'); await p.waitForSelector('#library-list .game')
+assert.match((await rows())[0], /^Unfinished/, 'the game left for go was lost on time')
+step('library: a timed game left for go is not lost on time')
 }
 if (plays('openings')) {
 // an opening: its moves from memory, then sound ones against Maia; a slip is taken back, and a reload goes on from there
