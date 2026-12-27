@@ -376,7 +376,9 @@ export class Board {
           if (vPlace.y > -0.02 && all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(8.0)))) {
             vec4 m = textureLod(marks, (floor(at) + 0.5) / 8.0, 0.0);
             vec2 c = fract(at) - 0.5;
-            float edge = max(abs(c.x), abs(c.y)), d = length(c), w = length(fwidth(at)) * 0.7 + 0.003;
+            // the average of still samples smooths the marks' edges, which so need less of it there: see fine.ts
+            float smoother = exp2(finer);
+            float edge = max(abs(c.x), abs(c.y)), d = length(c), w = length(fwidth(at)) * 0.7 * smoother + 0.003;
             // the last move is a thin line just inside the square's edge, so the veneer still shows
             // and it is darker on a pale square, lighter on a dark one, so it reads on both
             float frame = smoothstep(0.415 - w, 0.415 + w, edge) * (1.0 - smoothstep(0.475 - w, 0.475 + w, edge));
@@ -406,7 +408,7 @@ export class Board {
               float tip = len + 0.12, neck = tip - 0.5;
               float shaft = max(off - 0.09, max(0.3 - along, along - neck - 0.01));
               float head = max((off - (tip - along) * 0.56) * 0.87, neck - along);
-              float d2 = min(shaft, head), w2 = length(fwidth(at)) * 0.6 + 0.003;
+              float d2 = min(shaft, head), w2 = length(fwidth(at)) * 0.6 * smoother + 0.003;
               // a dark edge, so that it reads on pale squares as well as on dark ones
               float body = 1.0 - smoothstep(-w2, w2, d2), rimmed = 1.0 - smoothstep(-w2, w2, d2 - 0.03);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.01, 0.03, 0.06), rimmed * 0.75);
