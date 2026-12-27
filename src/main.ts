@@ -573,6 +573,9 @@ const thinkAs = (position: Go, rank: string) => askedOf(rank).think(position, ra
 // a phone's card as in the test runs that lived; on a computer's too, where a look then takes half as long
 people.capture = katago.capture = !appleMobile()
 people.jspi = katago.jspi = suspends
+/** Whether a network has a place in this page now: always on a computer; on a phone while go is played or a game of go gone over. */
+const mayStand = () => !appleMobile() || siteTesting || !!go || !!goingOver
+people.barred = katago.barred = () => (mayStand() ? null : 'the network is not kept while chess is played on this device')
 /**
  * Whether costly or doubtful moves may be read through, by KataGo's network on a computer's graphics card. Not where
  * the card has been tried and was no good.

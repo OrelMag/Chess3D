@@ -1635,6 +1635,17 @@ assert.equal(await p.evaluate(async () => {
   return staunton.goPlayer.state
 }), 'loading')
 await p.waitForFunction(() => staunton.goPlayer.state === 'idle' && !staunton.go(), null, { timeout: 60000 })
+// nor do looks still wanted of it start it again: the computer's move, waiting for it, and the second look of an explanation
+const begun = () => p.evaluate(() => staunton.goPlayer.starts)
+const enter = () => p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { w: '15k' } }); g.play('E5'); staunton.enterGo(g) })
+const leave = () => p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null }))
+let networks = await begun()
+await enter(); await p.waitForFunction(() => staunton.goPlayer.state === 'loading'); await leave()
+await p.waitForFunction(() => staunton.goPlayer.state === 'idle', null, { timeout: 60000 }); await p.waitForTimeout(2500)
+assert.deepEqual([await p.evaluate(() => staunton.goPlayer.state), await begun()], ['idle', networks + 1], 'the network was started again for a game of go already left')
+await enter(); await length(2); await p.waitForTimeout(1500); networks = await begun()
+await p.evaluate(() => document.querySelector('#go-explain').click()); await leave(); await p.waitForTimeout(4000)
+assert.deepEqual([await p.evaluate(() => staunton.goPlayer.state), await begun()], ['idle', networks], 'an explanation of a move at go started the network again during chess')
 await p.evaluate(() => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7, computer: { w: '15k' } }); g.play('E5'); staunton.enterGo(g) }); await length(2); await seated()
 assert.equal(loads, 0, 'chess and go loaded the page again')
 assert.deepEqual([...new Set(builds.filter(Boolean))], ['jspi'], 'the usual build of onnxruntime was fetched')

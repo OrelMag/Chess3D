@@ -102,8 +102,16 @@ export class GoPlayer {
     return `Fetching the network… ${Math.round(this.progress * 100)}%`
   }
 
+  /**
+   * Why the network may not be started now, if it may not: on an iPhone or iPad once go has been left for chess. A reading
+   * under way then asks for its next look all the same, which started the network again beside Maia, where it stayed.
+   */
+  barred: () => string | null = () => null
+
   load(): Promise<void> {
     if (this.loading) return this.loading
+    const barred = this.barred()
+    if (barred) return Promise.reject(new Error(barred))
     this.state = 'loading'
     this.progress = 0
     this.onchange()
@@ -125,6 +133,8 @@ export class GoPlayer {
     const lasting = (): Promise<void> =>
       tries().catch((e: Error) => {
         if (e.message !== ANEW) throw e
+        const barred = this.barred()
+        if (barred) throw new Error(barred)
         return lasting()
       })
     this.loading = lasting().then(
@@ -133,6 +143,13 @@ export class GoPlayer {
         this.onchange()
       },
       (e: Error) => {
+        // not wanted any more, which is no failure
+        if (this.barred()) {
+          this.loading = undefined
+          this.state = 'idle'
+          this.onchange()
+          throw e
+        }
         console.warn(`The Go network could not be loaded: ${e.message}`)
         this.state = 'failed'
         this.reason = e.message
@@ -316,7 +333,9 @@ export class GoPlayer {
   }
 
   private async once(go: Go, rank: string): Promise<Reading> {
-    await this.load()
+    // again where the network was let go between its being there and this look
+    do await this.load()
+    while (!this.loading)
     // the time a look costs the game, as the page sees it: the inputs made, the network's answer and its reading
     const began = performance.now()
     const inputs = encode(go, rank)
