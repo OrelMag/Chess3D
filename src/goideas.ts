@@ -31,13 +31,8 @@ export const heeded = (m: Mastery, id: ProverbId, followed: boolean): Mastery =>
 export const saysProverb = (m: Mastery, id: ProverbId) => (m[`proverb/${id}`] ?? 0) < ENOUGH
 export const knownOn = (m: Mastery, size: GoSize): Known<Idea> =>
   Object.fromEntries((Object.keys(IDEAS) as Idea[]).map((i) => [i, m[`${size}/${i}`] ?? m[i]]).filter(([, n]) => n !== undefined))
-/**
- * After a miss the coach asks again, but a long game with one among many found is no reason to begin anew: what is
- * known holds where more was found than missed, and else goes back a step.
- */
-const afterMiss = (known: number, found: number, missed: number) => (found > missed ? Math.min(known, ENOUGH - 1) : Math.max(0, known - 1))
 export const told = (l: Learnt, moves: readonly string[]) => toldIn(IDEAS, l, moves)
 export const settle = (m: Mastery, size: GoSize, l: Learnt, moves: readonly string[]): Mastery => ({
   ...m,
-  ...Object.fromEntries(Object.entries(settleIn(IDEAS, knownOn(m, size), l, moves, afterMiss)).map(([i, n]) => [`${size}/${i}`, n])),
+  ...Object.fromEntries(Object.entries(settleIn(IDEAS, knownOn(m, size), l, moves)).map(([i, n]) => [`${size}/${i}`, n])),
 })

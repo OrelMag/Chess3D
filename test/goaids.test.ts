@@ -121,6 +121,6 @@ it('the coach says what went wrong without the answer', async () => {
   const looks = [look(0.6, 2, g.parse('E4')!, 0), look(0.9, 12, 0, 0), look(0.4, -2, 0, 0)]
   const { m, said } = await coachLast(g.settings, ['A1'], async () => looks.shift()!)
   expect(m).toMatchObject({ label: 'blunder', better: 'E4' })
-  expect(said).toMatch(/cost about 14 points.*Black's 1 stone at E5 is in atari/)
+  expect(said).toMatch(/cost about 14 points.*Your 1 stone at E5 is in atari/)
   expect(said).not.toContain('E4')
 })

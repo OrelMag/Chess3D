@@ -32,6 +32,8 @@ export interface Told<Idea extends string> {
   /** found without help beyond the question */
   found: number
   helped: number
+  /** the positions among those helped in which the move was shown, as the number of moves before them */
+  shown?: number[]
   /** the positions it was missed in, as the number of moves before them */
   missed: number[]
 }
@@ -44,34 +46,38 @@ export function toldIn<Idea extends string>(ideas: Record<Idea, unknown>, l: Lea
     const t = out.get(s.idea) ?? { idea: s.idea, found: 0, helped: 0, missed: [] }
     out.set(s.idea, t)
     if (s.how === 'missed') t.missed.push(count(s.before))
-    else if (s.how === 'hint' || s.how === 'shown') t.helped++
+    else if (s.how === 'hint' || s.how === 'shown') {
+      t.helped++
+      if (s.how === 'shown') (t.shown ??= []).push(count(s.before))
+    }
     else t.found++
   }
   return [...out.values()].sort((a, b) => b.missed.length - a.missed.length || b.helped - a.helped || b.found - a.found)
 }
 
-/** Games in a row in which the player found an idea unaided. */
+/** Games in which the player found an idea unaided, less those in which it was missed. */
 export type Mastery<Idea extends string> = Partial<Record<Idea, number>>
 /** After so many the coach asks about it no more, until it is missed again. */
 export const ENOUGH = 3
-export const asksAbout = <Idea extends string>(m: Mastery<Idea>, idea: Idea) => (m[idea] ?? 0) < ENOUGH
 /**
- * What is known of the player after a game. A game counts once for an idea, however often it came up. `after` says what
- * is left of what was known once it was missed: nothing, unless a game has its own rule.
+ * After a miss the coach asks again, but a game with one among many found is no reason to begin anew: what is known holds
+ * where more was found than missed, and else goes back a step.
  */
+const afterMiss = (known: number, found: number, missed: number) => (found > missed ? Math.min(known, ENOUGH - 1) : Math.max(0, known - 1))
+export const asksAbout = <Idea extends string>(m: Mastery<Idea>, idea: Idea) => (m[idea] ?? 0) < ENOUGH
+/** What is known of the player after a game. A game counts once for an idea, however often it came up. */
 export function settleIn<Idea extends string>(
   ideas: Record<Idea, unknown>,
   m: Mastery<Idea>,
   l: Learnt<Idea>,
   moves: readonly string[],
-  after: (known: number, found: number, missed: number) => number = () => 0,
 ): Mastery<Idea> {
   const out = { ...m }
   for (const idea of Object.keys(ideas) as Idea[]) {
     const mine = kept(l, moves).filter((s) => s.idea === idea)
     const missed = mine.filter((s) => s.how === 'missed' || s.how === 'shown').length
     const found = mine.filter((s) => s.hard && (s.how === 'alone' || s.how === 'asked')).length
-    if (missed) out[idea] = after(m[idea] ?? 0, found, missed)
+    if (missed) out[idea] = afterMiss(m[idea] ?? 0, found, missed)
     else if (found) out[idea] = Math.min(ENOUGH, (m[idea] ?? 0) + 1)
   }
   return out

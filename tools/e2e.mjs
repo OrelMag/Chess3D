@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, chessteacher, chessteacherphone, whynot, whynotmove, proverbs, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, chessteacher, chessteacherphone, whynot, whynotmove, proverbs, coachcard, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'chessteacher', 'chessteacherphone', 'whynot', 'whynotmove', 'proverbs', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'chessteacher', 'chessteacherphone', 'whynot', 'whynotmove', 'proverbs', 'coachcard', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -1818,6 +1818,47 @@ for (const phone of [false, true]) {
   await p.waitForTimeout(400); await p.screenshot({ path: `.shots/e-proverb-hint-${phone ? 'phone' : 'desk'}.png` })
   await p.click('#coach-hint'); assert.match(await p.textContent('#coach-said'), /somewhere on the E line/); assert.equal(await p.isVisible('#coach-hint'), false)
   await p.close(); step(`go: proverbs from the coach, ${phone ? 'on a phone' : 'on a desk'}`)
+}
+}
+
+if (plays('coachcard')) {
+// ---- the coach's card, shared by chess and go: on a phone it lies on no man and no point, nothing of go is left on it at chess, and what it showed is not counted as found
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1'
+const MISTAKE = 'E5 G3 G5 C3 E3 C7 E7 C5 G2 F2 H3 H2 J2 G1 H4 E2 F3 F4 G4 G2 E4 D2 C8 D8'
+for (const [name, viewport] of [['on a computer', { width: 1280, height: 800 }], ['on an upright phone', { width: 402, height: 714 }], ['on a phone on its side', { width: 714, height: 402 }]]) {
+  const phone = viewport.width !== 1280
+  p = await (await fresh(phone ? { viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: IPHONE } : { viewport })).newPage(); watch(p)
+  await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone')); await p.waitForTimeout(600)
+  // closed without a choice, the dialog comes back until a game has begun
+  await p.evaluate(() => { document.querySelector('#new-game').close(); setInterval(() => document.querySelector('#new-game[open]')?.close(), 100) })
+  const sitGo = (moves, them) => p.evaluate(([moves, them]) => { const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7.5, computer: { [them]: '15k' }, coach: 'why' }); for (const m of moves.split(' ')) g.play(m); staunton.enterGo(g, false) }, [moves, them])
+  const sayGo = (m) => p.evaluate((m) => { const i = document.querySelector('#go-typed-move'); i.value = m; i.form.requestSubmit() }, m)
+  const card = () => p.waitForFunction(() => !document.querySelector('#coach').hidden, null, { timeout: 60000 })
+  const pointsUnder = () => p.evaluate(() => { let n = 0; for (let i = 0; i < 81; i++) { const { x, y } = staunton.table.goban.onPage(i, staunton.table, true); if (document.elementFromPoint(x, y)?.tagName !== 'CANVAS') n++ } return n })
+  const menUnder = () => p.evaluate(() => { const { stage, pieces } = staunton.table; return staunton.game().chess.board().flat().filter((m) => m).map((m) => { const v = pieces.all[0].position.clone().set(m.square.charCodeAt(0) - 97 - 3.5, 0.4, 4.5 - Number(m.square[1])).project(stage.camera); return [m.square, document.elementFromPoint(((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight)?.tagName] }).filter(([, on]) => on !== 'CANVAS').map(([s]) => s) })
+  await sitGo(MISTAKE, 'w'); await p.waitForTimeout(1000); await sayGo('B8'); await p.waitForSelector('#coach-back:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(1200)
+  assert.equal(await p.isVisible('#coach-proverb'), true); if (phone) assert.equal(await pointsUnder(), 0, `the coach's card covers points ${name}`)
+  await p.screenshot({ path: `.shots/e-coachcard-go-${viewport.width}.png` })
+  // the words stand aside while the line is on the board, and the game is left so
+  if (await p.isVisible('#coach-line')) await p.click('#coach-line'); // a slow device plays no lines on
+  await p.waitForTimeout(300)
+  await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null, coach: 'why' }, { start: 'rnbqkbnr/pppp1ppp/8/4p3/5P2/8/PPPPP1PP/RNBQKBNR w KQkq - 0 2', moves: [], result: null, turn: 'w', games: 1 }))
+  await p.waitForTimeout(800); await p.evaluate(() => { const i = document.querySelector('#typed-move'); i.value = 'g4'; i.form.requestSubmit() })
+  await p.waitForSelector('#coach-back:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(1200)
+  assert.match(await p.innerText('#coach-said'), /^\S+ g4\. It allows mate at once: Qh4#\. Your winning chances go from/, 'the coach at chess has nothing to say after go')
+  assert.deepEqual([await p.isVisible('#coach-proverb'), await p.isVisible('#coach-asked')], [false, false], 'a proverb of go at chess')
+  if (phone) assert.deepEqual(await menUnder(), [], `the coach's card covers men ${name}`)
+  await p.screenshot({ path: `.shots/e-coachcard-stop-${viewport.width}.png` })
+  await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null, coach: 'why' }, { start: 'r2qk2r/1p2bp2/p2pp1p1/8/4b2P/4B3/PPPQB3/2K3RR w kq - 0 18', moves: [], result: null, turn: 'w', games: 1 }))
+  await p.waitForFunction(() => staunton.asked()?.game === staunton.game() && !document.querySelector('#coach').hidden, null, { timeout: 60000 }); await p.waitForTimeout(1000)
+  assert.equal(await p.textContent('#coach-hint'), 'Give me a hint'); if (phone) assert.deepEqual(await menUnder(), [], `the coach's question covers men ${name}`)
+  if (!phone && (await p.evaluate(() => staunton.goPlayer.gpu))) {
+    // Black asks about a point far from it all, sees the better one and plays that
+    await sitGo('F7 C3 G4 C7 E3 E4 F4 D3 E2 D2 E1', 'b'); await p.waitForTimeout(1000); await p.evaluate(() => document.querySelector('#go-try').click()); await sayGo('J9')
+    await p.waitForSelector('#trying-better:not([hidden])', { timeout: 60000 }); await p.click('#trying-better'); await p.waitForTimeout(500); await p.click('#trying-play')
+    await p.waitForFunction(() => staunton.go().learnt?.seen.length, null, { timeout: 60000 }); assert.deepEqual(await p.evaluate(() => staunton.go().learnt.seen.map((s) => s.how)), ['shown'], 'a move shown was counted as found')
+  }
+  step(`the coach's card ${name}`); await p.close()
 }
 }
 

@@ -81,5 +81,9 @@ describe('the ideas of a guided chess game', () => {
     expect(back.learnt).toEqual(g.learnt)
     expect(chessTold(back.learnt!, [])).toEqual([{ idea: 'fork', found: 1, helped: 0, missed: [] }])
     expect(chessSettle({ fork: 2 }, back.learnt!, [])).toEqual({ fork: 3 })
+    // one missed sets it back a step and no more, and one shown is told apart from one found
+    g.learnt = { seen: [{ before: '', idea: 'fork', how: 'missed' }] }
+    expect(chessSettle({ fork: 3 }, g.learnt!, [])).toMatchObject({ fork: 2 })
+    expect(chessTold({ seen: [{ before: '', idea: 'fork', how: 'shown' }] }, [])).toEqual([{ idea: 'fork', found: 0, helped: 1, shown: [0], missed: [] }])
   })
 })

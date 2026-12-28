@@ -69,9 +69,9 @@ export interface TeacherShown {
   /** the topic chosen by the player, or nothing */
   chosen: string
   /** what the game held for the session's idea: the move, and what was to be found there */
-  game: { at: string; ply: number; found: boolean }[] | null
+  game: { at: string; ply: number; found: boolean; /** the move was shown, so it was not found */ shown?: boolean }[] | null
   /** what else the coach saw in it */
-  seen: { name: string; found: number; missed: number }[]
+  seen: { name: string; found: number; shown: number; missed: number }[]
   /** lessons done, as book/title */
   learnt: readonly string[]
   /** shows the game after so many half-moves */
@@ -118,12 +118,15 @@ export function drawTeacher({ of: which, kept, under, last, next, chosen, game, 
     // it may have overlooked some: it speaks of what it found
     if (!game.length) said.push(make('p', 'The teacher found no clear chance for this idea in your game.'))
     else {
-      const p = make('p', `The teacher found ${game.length === 1 ? 'one chance' : `${game.length} chances`} for this idea in your game. ${game.length === 1 ? (found ? 'You used it.' : 'You missed it.') : found === game.length ? 'You used them all.' : `You used ${found || 'none'}.`} `)
+      const shown = game.filter((c) => c.shown).length
+      const one = found ? 'You used it.' : shown ? 'It was shown to you.' : 'You missed it.'
+      const all = found === game.length ? 'You used them all.' : shown === game.length ? 'They were shown to you.' : `You used ${found || 'none'}${shown ? `, and ${shown === 1 ? 'one was' : `${shown} were`} shown to you` : ''}.`
+      const p = make('p', `The teacher found ${game.length === 1 ? 'one chance' : `${game.length} chances`} for this idea in your game. ${game.length === 1 ? one : all} `)
       for (const c of missed.slice(0, 3)) p.append(make('button', c.at, { type: 'button', className: 'link', onclick: () => show(c.ply) }), ' ')
       said.push(p)
     }
   }
-  if (seen.length) said.push(make('p', `The coach also saw: ${seen.map((x) => `${x.name.toLowerCase()} (${[x.found && `found ${x.found}`, x.missed && `missed ${x.missed}`].filter(Boolean).join(', ')})`).join('; ')}.`))
+  if (seen.length) said.push(make('p', `The coach also saw: ${seen.map((x) => `${x.name.toLowerCase()} (${[x.found && `found ${x.found}`, x.shown && `shown ${x.shown}`, x.missed && `missed ${x.missed}`].filter(Boolean).join(', ')})`).join('; ')}.`))
   $('teacher-game-said').replaceChildren(...said)
   $('teacher-next').hidden = !!under
   $('teacher-next-name').textContent = `${chosen || !s ? '' : 'Next: '}${next.topic.name}${next.again ? ', once more' : ''}`

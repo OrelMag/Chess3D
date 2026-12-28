@@ -92,9 +92,8 @@ const tried = (fen: string, line: Line): Tried => ({ line: movesOf(fen, line.pv)
 /** What to ask before the next move, or null where it is easily found, matters little or has no plain idea. */
 export async function askChess(fen: string, moves: readonly Move[], { look, deeper, level }: Eyes): Promise<ChessQuestion | null> {
   const past = pastOf(moves)
-  const [top] = await look(fen, past)
+  const [[top], policy] = await Promise.all([look(fen, past), level(fen)])
   if (!top) return null
-  const policy = await level(fen)
   const usual = policy[0]?.uci
   if (!usual || usual === top.uci || (policy.find((c) => c.uci === top.uci)?.p ?? 0) >= RARE) return null
   const [m] = movesOf(fen, [usual])
@@ -111,8 +110,7 @@ export async function askChess(fen: string, moves: readonly Move[], { look, deep
   const idea = ideaOf(best, worse, moves.at(-1))
   if (!idea) return null
   // one in ten of these is gone when the engine looks further
-  const [before] = await deeper(fen, past)
-  const [after] = before ? await deeper(m.after, then) : []
+  const [[before], [after]] = await Promise.all([deeper(fen, past), deeper(m.after, then)])
   // another move may turn out as good, but the usual one must still be bad
   if (!costly(before, after)) return null
   return { idea, best: top.uci, text: CHESS_IDEAS[idea].ask, hint: hintOf(idea, best, worse) }

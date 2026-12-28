@@ -76,7 +76,7 @@ export interface Trial {
   brief?: boolean
 }
 /** Of a move that was not made. */
-const supposed = (said: string) => said.replace(/^This cost about/, 'It would cost about').replace(/your chances are/i, (m) => (m[0] === 'Y' ? 'Your chances would be' : 'your chances would be'))
+const supposed = (said: string) => said.replace(/^This (cost|lowered)/, (_, w) => `It would ${w === 'cost' ? 'cost' : 'lower'}`).replace(/your chances are/i, (m) => (m[0] === 'Y' ? 'Your chances would be' : 'your chances would be'))
 
 /** What to ask the player before a move that matters: the question, and a hint for who asks for one. */
 export interface GoQuestion {
@@ -337,7 +337,10 @@ export class WhyReader {
     const [good, other] = [await this.line([...moves, best]), await this.line([...moves, go.name(usual)])]
     const s = go.turn === 'b' ? 1 : -1
     const chances = (l: Line) => (go.turn === 'b' ? l.first.win : 1 - l.first.win)
-    if (judgeGo(s * (good.first.lead - other.first.lead), chances(good) - chances(other)) === 'good' || s * (good.last.lead - other.last.lead) < 1) return null
+    const [won, points, later] = [chances(good) - chances(other), s * (good.first.lead - other.first.lead), s * (good.last.lead - other.last.lead)]
+    if (judgeGo(points, won) === 'good' || later < 1) return null
+    // of the questions that KataGo found to be about less than a point, each was about fewer points or chances than this
+    if (won < 0.1 && Math.min(points, later) < 2.5) return null
     // as for a costly move: not about stones that play never comes near
     const changed = between(go, go.turn, good, other)
     const found = changed && reached(go, changed.points, [best, go.name(usual), ...other.moves.slice(0, SHOWN)]) ? changed : null
@@ -433,7 +436,10 @@ export class WhyReader {
     // a pass is playing elsewhere itself; after one, playing elsewhere would end the game
     if (move === 'pass' || earlier.at(-1) === 'pass') return null
     const away = await this.line([...earlier, 'pass'])
-    const found = between(go, colour, played, away)
+    const seen = between(go, colour, played, away)
+    const judge = seen && this.judge()
+    // one in seven is not so when the stronger network plays on
+    const found = judge ? await this.confirmed(judge, colour, moves, [...earlier, 'pass'], seen).catch(() => null) : seen
     if (!found) return null
     const w = { ...found, colour, move, label: move === best ? ('best' as const) : ('good' as const), good: true, owner: colour, line: away.moves, begins: otherStone(colour), better: null }
     return { ...w, said: tell(go, w, { lost: 0, before: 0, after: 0 }) }

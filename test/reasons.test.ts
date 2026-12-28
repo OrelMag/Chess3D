@@ -87,7 +87,20 @@ describe('what was wrong with a move', () => {
     const w = fault('8/8/8/3KPk2/p7/1pP5/1P6/8 w - - 0 45', 'd5d6', ['c3c4'], ['a4a3', 'e5e6', 'a3b2', 'e6e7', 'b2b1q', 'e7e8q', 'b1e4', 'e8e4'].slice(0, 5))
     expect(w.told).toMatch(/lets a pawn become a queen/)
   })
-  it('says nothing where nothing plain is wrong', () => {
-    expect(fault(START, 'a2a3', ['e2e4', 'e7e5', 'g1f3'], ['d7d5', 'd2d4', 'g8f6'], [30, -20])).toEqual({ told: null, better: 'It takes a share of the centre.' })
+  it('names the best answer where nothing plain is wrong', () => {
+    expect(fault(START, 'a2a3', ['e2e4', 'e7e5', 'g1f3'], ['d7d5', 'd2d4', 'g8f6'], [30, -20])).toEqual({ told: 'The best answer is d5.', better: 'It takes a share of the centre.' })
+    // and what it threatens, where that is seen on the board
+    expect(fault('4k3/8/2p5/8/8/2n5/8/R3K3 b - - 0 20', 'c6c5', ['c3e4'], ['a1a3', 'c3d5'], [0, -100]).told).toBe('The best answer is Ra3, which threatens to take the knight on c3.')
+  })
+  it('claims what is won later in a line only where that is sure', () => {
+    const says = (man: string, score: number | null, ...slow: string[]) => {
+      const line = movesOf(`4k3/7${man}/8/8/8/${slow.length ? '8/8/4K1N1' : '5N2/8/4K3'} w - - 0 20`, [...slow, 'f3g5', slow.length ? 'd8c8' : 'e8d8', 'g5h7', 'c8b7', 'e1e2', 'b7c7'])
+      return goodOf(line[0], line, score) ?? 'nothing'
+    }
+    // a knight won three moves on is not, unless the line is known to be right
+    expect([says('n', 300, 'g1f3', 'e8d8'), says('n', null, 'g1f3', 'e8d8')]).toEqual(['nothing', 'It wins a knight: Nf3 Kd8 Ng5 Kc8 Nxh7.'])
+    // the next move but one is soon enough, but not where the engine's own score does not allow for it, nor for a pawn
+    expect(says('n', 300)).toBe('It wins a knight: Ng5 Kd8 Nxh7.')
+    expect([says('n', 0), says('p', 300)].filter((w) => /wins/.test(w))).toEqual([])
   })
 })

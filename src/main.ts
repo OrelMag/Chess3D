@@ -36,7 +36,7 @@ import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endga
 import { progressOf } from './progress'
 import { askChess, CHESS_IDEAS, chessSettle, chessTold, ideaBehind, type ChessMastery, type ChessQuestion } from './chessideas'
 import type { Told } from './ideas'
-import { heeded, saysProverb, asksAbout, ENOUGH, IDEAS, knownOn, note, settle as settleIdeas, told, type Mastery } from './goideas'
+import { heeded, saysProverb, asksAbout, IDEAS, knownOn, note, settle as settleIdeas, told, type Mastery } from './goideas'
 import { coachLast, COACHING, explainLast, isCoaching, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { testFlags } from './testbatch'
@@ -745,7 +745,10 @@ async function suggestGo() {
     const until = performance.now() + 4000
     const inTime = () => performance.now() < until
     const a = await suggestMove(g, (position) => thinkAs(position, REVIEW_RANK), inTime, goPlayer === katago && readsThrough() ? (position) => readThrough(position, (p) => katago.think(p, KATA), Infinity, inTime) : undefined)
-    if (go === g && movesKey(g) === key) goAdvice = { g, key, a }
+    if (go === g && movesKey(g) === key) {
+      goAdvice = { g, key, a }
+      helpedBy(g, key, 'shown')
+    }
   } catch (e) {
     if (go === g) say(`No move could be suggested ${goTrouble(e)}`)
   } finally {
@@ -774,8 +777,7 @@ async function tryHere(g: Go, point: number) {
     for (let i = 0; i < 5 && goPlayer.gpu && !pliesFor(goPlayer.lookAt(g.size)) && trying === mine; i++) await thinkAs(position, REVIEW_RANK)
     if (trying !== mine) return
     mine.t = await whyReader(g).weigh(moves)
-    // an answer found this way was not found alone
-    if (goAsked?.g === g && goAsked.key === mine.key) goAsked.hinted = true
+    helpedBy(g, mine.key, 'hint')
   } catch (e) {
     mine.trouble = `That move could not be looked at ${goTrouble(e)}`
   } finally {
@@ -826,6 +828,7 @@ for (const [id, which] of [['trying-line', 'mine'], ['trying-better', 'better']]
       if (trying !== now || go !== g) return
     }
     now.shown = now.shown === which ? null : which
+    if (now.shown === 'better') helpedBy(g, now.key, 'shown')
     showGo(false)
   }
 button('trying-close').onclick = () => {
@@ -1155,10 +1158,10 @@ function paced(g: Go): Promise<void> {
 /** Whether the coach gives reasons here: where a line can be played on in time, to check them. */
 const reasoned = (g: Go) => coached(g) && goCoachOf(g) === 'why' && pliesFor(goPlayer.lookAt(g.size)) > 0
 /**
- * KataGo's own network, to confirm the coach's reasons on the larger boards, where the other finds fewer and is wrong
- * more often: where it may read moves through, once it is there, and on a card fast enough.
+ * KataGo's own network, to confirm the coach's reasons, for good moves as for costly ones: where it may read moves
+ * through, once it is there, and on a card fast enough.
  */
-const confirms = (g: Go) => (g.size > 9 && readsThrough() && katago.state === 'ready' && katago.gpu && katago.lookAt(g.size) <= CONFIRM_LOOK ? (position: Go) => katago.think(position, KATA) : null)
+const confirms = (g: Go) => (readsThrough() && katago.state === 'ready' && katago.gpu && katago.lookAt(g.size) <= CONFIRM_LOOK ? (position: Go) => katago.think(position, KATA) : null)
 let whys: { g: Go; reader: WhyReader } | null = null
 function whyReader(g: Go): WhyReader {
   if (whys?.g !== g) {
@@ -1175,7 +1178,7 @@ async function whyLooks(g: Go) {
   const reader = whyReader(g)
   // fetched meanwhile, as for a review; until it is there the coach does without. A card's first looks are several times
   // slower than the rest, and would have it taken for too slow
-  if (g.size > 9 && readsThrough() && katago.state === 'idle')
+  if (readsThrough() && katago.state === 'idle')
     void katago
       .load()
       .then(async () => {
@@ -1208,9 +1211,10 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
     // the answer to a question is right where strong players look first, or as good: on a large board several often are
     const answered = !!asked && (asked.q.best === move || (w ? w.good : await whyReader(g).sound(g.moves)))
     if (!still()) return false
+    const help = helped.get(g)?.get(before)
     // a move neither found nor costly says nothing of what the player saw
     if (idea && (w || answered)) {
-      const how = w && !w.good ? 'missed' : goAdvice?.g === g && goAdvice.key === before ? 'shown' : asked?.hinted || asked?.nudged ? 'hint' : asked && !asked.silent ? 'asked' : 'alone'
+      const how = w && !w.good ? 'missed' : help === 'shown' ? 'shown' : help || asked?.hinted || asked?.nudged ? 'hint' : asked && !asked.silent ? 'asked' : 'alone'
       note((g.learnt ??= { seen: [] }), { before, idea, how, hard: !!asked })
       // found unaided where a proverb pointed to it: one that is followed often enough need not be said
       const heard = proverbsOf(g)
@@ -1220,7 +1224,8 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
       }
     }
     if (!w) {
-      // the answer to a question is not met with silence
+      // the answer to a question is not met with silence, unless it was given to the player
+      if (help === 'shown') return false
       if (asked && !asked.silent && asked.q.best === move)
         goCoached = { g, key, m: { colour: asked.q.colour, move, label: 'best', better: null }, said: 'That is where strong players would play too.', passing: true }
       else if (asked && !asked.silent && answered)
@@ -1277,7 +1282,7 @@ function drawIdeas<I extends string, B extends AnyBook>(
   ideas: Record<I, { name: string; book: B; lesson: string }>,
   named: (before: number) => string,
   show: (before: number) => void,
-  enough = `You found this in ${ENOUGH} games running, so the coach no longer asks.`,
+  enough = 'You have found this unaided in enough games, so the coach no longer asks.',
 ) {
   $(place).hidden = !all.length
   // drawn once, so that a button pressed keeps the focus
@@ -1433,6 +1438,7 @@ button('coach-show').onclick = () => {
   const asked = askedNow(go)
   if (asked) {
     const { colour, best } = asked.q
+    helpedBy(go, asked.key, 'shown')
     goAdvice = { g: go, key: asked.key, a: { colour, move: best, point: go.parse(best)!, why: `Strong players would play ${best}.` } }
     rule(`Strong players would play ${best}, where the faint stone lies.`)
     return showGo(false)
@@ -1441,6 +1447,7 @@ button('coach-show').onclick = () => {
   const { m } = goCoached
   go.undo()
   goThinking = null
+  helpedBy(go, movesKey(go), 'shown')
   goAdvice = { g: go, key: movesKey(go), a: { colour: m.colour, move: m.better!, point: go.parse(m.better!)!, why: `Strong players would play there instead of ${m.move === 'pass' ? 'passing' : m.move}.` } }
   // said over the board too, where the menu is closed
   rule(`Strong players would play ${m.better}, where the faint stone lies.`)
@@ -2605,9 +2612,9 @@ function endTrying() {
   takeLineBack()
   trialled = null
 }
-/** Where the card helped, by the moves before: a move weighed there was not found alone, and a better one seen there was shown. */
-const helped = new WeakMap<Game, Map<string, 'hint' | 'shown'>>()
-function helpedBy(g: Game, key: string, how: 'hint' | 'shown') {
+/** Where a player was helped, at chess and at go, by the moves before: a move weighed first was not found alone, and a better one seen was shown. */
+const helped = new WeakMap<Game | Go, Map<string, 'hint' | 'shown'>>()
+function helpedBy(g: Game | Go, key: string, how: 'hint' | 'shown') {
   const all = helped.get(g) ?? new Map<string, 'hint' | 'shown'>()
   helped.set(g, all)
   if (all.get(key) !== 'shown') all.set(key, how)
@@ -3478,6 +3485,8 @@ function showChessMove() {
   if (game.settings.training) return void trainingHelp(true)
   puzzleSolution()
 }
+/** Of an idea the coach saw: how often it was found, if only with a hint, shown or missed. */
+const counted = ({ found, helped, shown = [], missed }: Told<string>) => ({ found: found + helped - shown.length, shown: shown.length, missed: missed.length })
 /** What the chess coach saw in the game just played, for the session's idea and beside it. */
 function chessChances(topic: ChessTopic) {
   const all = game.learnt ? chessTold(game.learnt, game.history.map((m) => m.lan)) : []
@@ -3485,8 +3494,12 @@ function chessChances(topic: ChessTopic) {
   const first = game.first === 'b' ? 1 : 0
   const at = (n: number) => `Move ${game.opening().moveNumber() + Math.floor((n + first) / 2)}`
   return {
-    game: topic.ideas ? mine.flatMap((x) => [...Array.from({ length: x.found + x.helped }, () => ({ at: '', ply: 0, found: true })), ...x.missed.map((n) => ({ at: `${at(n)}: ${CHESS_IDEAS[x.idea].name.toLowerCase()}`, ply: n, found: false }))]) : null,
-    seen: all.filter((x) => !mine.includes(x)).map(({ idea, found, helped, missed }) => ({ name: CHESS_IDEAS[idea].name, found: found + helped, missed: missed.length })),
+    game: topic.ideas ? mine.flatMap((x) => [
+          ...Array.from({ length: x.found + x.helped - (x.shown?.length ?? 0) }, () => ({ at: '', ply: 0, found: true })),
+          ...[...x.missed.map((n) => [n, false] as const), ...(x.shown ?? []).map((n) => [n, true] as const)].map(([n, shown]) => ({ at: `${at(n)}: ${CHESS_IDEAS[x.idea].name.toLowerCase()}`, ply: n, found: false, shown })),
+        ])
+      : null,
+    seen: all.filter((x) => !mine.includes(x)).map((x) => ({ name: CHESS_IDEAS[x.idea].name, ...counted(x) })),
   }
 }
 /** what the last game of a session held for its idea, once it has been gone through */
@@ -3503,6 +3516,13 @@ function tendTaught(g: Go) {
   keepTeaching(settled({ ...t, rank: played, session: onwardIn(noted(s!, 'clean')) }, Date.now()))
   void lookForChances(g)
   setTimeout(() => go === g && g.result && !document.querySelector('dialog[open]') && openTeacher('go'), 2200)
+}
+/** Whether a chance was used only after the move had been shown. */
+function wasShown(g: Go, c: Chance): boolean {
+  const used = g.moves.findIndex((m, i) => i >= c.ply && (i - c.ply) % 2 === 0 && c.ok.includes(m))
+  const before = g.moves.slice(0, used).join(' ')
+  // the notes are kept with the game, the help only as long as the page
+  return used >= 0 && (helped.get(g)?.get(before) === 'shown' || !!g.learnt?.seen.some((s) => s.before === before && s.how === 'shown'))
 }
 /** Goes through the game for the session's idea; the network has a look at what it finds. */
 async function lookForChances(g: Go) {
@@ -3604,8 +3624,8 @@ function showTeacher() {
       ? chessChances(chessTopic(last.topic)!)
       : { game: null, seen: [] }
     : {
-        game: last && taughtChances?.all && go === taughtChances.g ? taughtChances.all.map((c) => ({ at: `Move ${c.ply + 1}: ${KIND_NAMES[c.kind]}`, ply: c.ply, found: c.found })) : null,
-        seen: played && go?.result && go.learnt ? told(go.learnt, go.moves).map(({ idea, found, helped, missed }) => ({ name: IDEAS[idea].name, found: found + helped, missed: missed.length })) : [],
+        game: last && taughtChances?.all && go === taughtChances.g ? taughtChances.all.map((c) => ((shown) => ({ at: `Move ${c.ply + 1}: ${KIND_NAMES[c.kind]}`, ply: c.ply, found: c.found && !shown, shown }))(c.found && wasShown(go!, c))) : null,
+        seen: played && go?.result && go.learnt ? told(go.learnt, go.moves).map((x) => ({ name: IDEAS[x.idea].name, ...counted(x) })) : [],
       }
   drawTeacher({
     of,
@@ -4142,7 +4162,8 @@ const chessCoach = {
         ? (await chessLook(fen, { past: pastOf(g.history) }), null)
         : await askChess(fen, g.history.slice(), {
             look: (f, past) => chessLook(f, { past }),
-            deeper: (f, past) => adviser.search(f, { depth: 18, movetime: 2000, past, signal }).then((l) => (signal.aborted ? [] : l)),
+            // the opponent's engine has nothing to do meanwhile, so the two looks need not wait for each other
+            deeper: (f, past) => (f !== fen && prefs.effort && !appleMobile() ? rivalFish : adviser).search(f, { depth: 18, movetime: 2000, past, signal }).then((l) => (signal.aborted ? [] : l)),
             level: async (f) => (await minds.predict(f, elo, elo)).policy,
           })
       if (!q || signal.aborted || game !== g || go) return

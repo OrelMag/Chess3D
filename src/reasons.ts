@@ -64,6 +64,18 @@ export function gainOf(moves: readonly Move[], side: Color): Gain | null {
   }
   return rest && { ...rest, net: Math.min(rest.net, net) }
 }
+const pawnsOf = (c: Chess, side: Color) => c.board().flat().reduce((n, p) => n + (p && p.type !== 'k' ? PRICE[p.type] * (p.color === side ? 1 : -1) : 0), 0)
+/**
+ * Whether what a line wins is sure enough to be told. A search five plies deeper no longer found one such gain in three,
+ * those of a pawn and those won late in the line above all. Of a move's own praise less is believed (`far`, in half-moves,
+ * for more than a pawn) than of a chance missed. The engine's own score for the side has to allow for the gain too.
+ * A line without a score is one known to be right, such as a puzzle's.
+ */
+function sure(g: Gain, line: readonly Move[], side: Color, score: number | null, far: number): boolean {
+  if (score === null) return true
+  const after = pawnsOf(new Chess(line[0].before), side) + g.net
+  return Math.max(-15, Math.min(15, score / 100)) - after >= -1.5 && g.line.length <= (g.net > 1.4 ? far : far / 2)
+}
 /** "a knight", "two pawns", "a rook for a knight" */
 function spoils({ won, lost, queen }: Gain): string {
   if (queen) return 'a new queen'
@@ -162,7 +174,7 @@ export function goodOf(m: Move, line: readonly Move[] = [], score: number | null
   const fork = forkOf(m)
   if (fork.length) return `It attacks ${listed(fork.map((s) => theMan(after, s)))} at once.`
   const gain = line.length ? gainOf(line, m.color) : null
-  if (gain && gain.net >= 1 && gain.line.length > 1) return `It ${gain.queen ? 'makes a queen' : `wins ${spoils(gain)}`}: ${san(gain.line)}.`
+  if (gain && gain.net >= 1 && gain.line.length > 1 && sure(gain, line, m.color, score, 4)) return `It ${gain.queen ? 'makes a queen' : `wins ${spoils(gain)}`}: ${san(gain.line)}.`
   // a man offered is good for more than what it threatens next, and what that is cannot be seen from here
   if (winsOn(after, m.to) > 0) return null
   const checkers = after.inCheck() ? after.attackers(after.findPiece({ type: 'k', color: them })[0], m.color) : []
@@ -235,14 +247,28 @@ function costOf(m: Move, before: Seen, best: Move[], after: Seen, answer: Move[]
     }
     const fork = forkOf(reply)
     if (fork.length) return `It allows ${reply.san}, which attacks ${listed(fork.map((s) => theMan(new Chess(reply.after), s)))} at once.`
-    return `${lost.queen ? 'It lets a pawn become a queen' : `It loses ${spoils(lost)}`}: ${san(lost.line.slice(1))}.`
+    // what is lost only later in the line was not lost one time in four when looked at further: the answer is told below
+    if (lost.queen) return `It lets a pawn become a queen: ${san(lost.line.slice(1))}.`
   }
   const missed = gainOf(best, m.color)
   const kept = gainOf([m, ...answer], m.color)
-  if (missed && missed.net >= 1 && missed.net - (kept?.net ?? 0) >= 1) return `It misses a chance to ${missed.queen ? 'make a queen' : `win ${spoils(missed)}`}.`
+  if (missed && missed.net >= 1 && missed.net - (kept?.net ?? 0) >= 1 && sure(missed, best, m.color, before.score, 6)) return `It misses a chance to ${missed.queen ? 'make a queen' : `win ${spoils(missed)}`}.`
   if (reply) {
     const pinned = pinOf(reply)
     if (pinned && new Chess(m.before).get(pinned) && !winsOn(new Chess(reply.after), reply.to)) return `It allows ${reply.san}, which pins ${theMan(new Chess(reply.after), pinned)} to the king.`
+    const does = threatOf(reply)
+    return `The best answer is ${reply.san}${does ? `, which ${does}` : ''}.`
   }
   return null
+}
+/** What an answer does at once that can be seen on the board, where nothing surer can be said of a costly move; or null. */
+function threatOf(m: Move): string | null {
+  const [before, after] = [new Chess(m.before), new Chess(m.after)]
+  // a man that can be taken there threatens nothing plain
+  if (m.promotion || winsOn(after, m.to) > 0) return null
+  const them = other(m.color)
+  if (after.inCheck()) return null
+  const [risk, still] = [inDanger(before), inDanger(after)]
+  const threat = still.filter((s) => after.get(s)!.color === them && !risk.includes(s) && after.attackers(s, m.color).includes(m.to))
+  return threat.length ? `threatens to take ${theMan(after, threat[0])}` : null
 }

@@ -135,8 +135,10 @@ export interface Facts {
 /** The sentences on a move, from what is known of it. With `tell` false they keep the better move to themselves. */
 export function explain(f: Facts, tell = true): string {
   const them = NAME[otherStone(f.colour)]
+  // without the better move it is said to the player, during the game
+  const [whose, theirs] = tell ? [`${NAME[f.colour]}'s`, `${NAME[f.colour]}'s`] : ['your', 'Your']
   // in a game already decided the chances barely move, or even rise by chance, and only the points say anything
-  const chances = Math.round(f.after * 100) < Math.round(f.before * 100) ? ` (${NAME[f.colour]}'s chances ${percent(f.before)} → ${percent(f.after)})` : ''
+  const chances = Math.round(f.after * 100) < Math.round(f.before * 100) ? ` (${whose} chances ${percent(f.before)} → ${percent(f.after)})` : ''
   if (f.move === 'pass') {
     if (!f.better || f.label === 'good' || f.label === 'best') return 'Passing was right: nothing worth a move was left.'
     return `Passing left ${about(f.lost)} on the board${chances}${tell ? `: ${f.better} was still worth playing` : ''}.`
@@ -144,16 +146,16 @@ export function explain(f: Facts, tell = true): string {
   if (f.label === 'best') return f.takes ? `The move strong players choose, taking ${stones(f.takes)}.` : 'The move strong players choose.'
   if (f.label === 'good') return f.better === 'pass' ? 'A sound move. Strong players might pass here.' : f.better ? `A sound move. Strong players might prefer ${f.better}.` : 'A sound move.'
   // a move is faulted for its points or for its chances: when only the chances fell, the points are not given as a cost
-  const out = [f.lost >= 0.5 ? `This cost ${about(f.lost)}${chances}.` : `This lowered ${NAME[f.colour]}'s chances of winning, ${percent(f.before)} → ${percent(f.after)}.`]
+  const out = [f.lost >= 0.5 ? `This cost ${about(f.lost)}${chances}.` : `This lowered ${whose} chances of winning, ${percent(f.before)} → ${percent(f.after)}.`]
   const instead = f.better === 'pass' ? 'Strong players would pass here' : `Strong players would play ${f.better}`
   if (!tell) {
     if (f.betterTakes) out.push(`${stones(f.betterTakes)} of ${them}'s could be taken.`)
     // the stone just played is spoken of below
-    if (f.atari && !(f.selfAtari && f.atari.stones === 1)) out.push(`${NAME[f.colour]}'s ${stones(f.atari.stones)} at ${f.atari.at} ${f.atari.stones === 1 ? 'is' : 'are'} in atari.`)
+    if (f.atari && !(f.selfAtari && f.atari.stones === 1)) out.push(`${theirs} ${stones(f.atari.stones)} at ${f.atari.at} ${f.atari.stones === 1 ? 'is' : 'are'} in atari.`)
   } else out.push(f.betterTakes ? `${instead}, taking ${stones(f.betterTakes)}.` : `${instead}.`)
   if (f.selfAtari) out.push('The stone played can be taken at once.')
   const s = f.swing
-  if (s?.kind === 'own stones') out.push(`It leaves ${NAME[f.colour]}'s ${stones(s.stones)} around ${s.at} likely to be taken.`)
+  if (s?.kind === 'own stones') out.push(`It leaves ${whose} ${stones(s.stones)} around ${s.at} likely to be taken.`)
   else if (s?.kind === 'their stones') out.push(`It lets ${them}'s ${stones(s.stones)} around ${s.at}, which could have been taken, live.`)
   else if (s && s.size >= 3) out.push(`It lets ${them} have the area around ${s.at}, some ${s.size} points.`)
   if (!tell && f.edge) out.push('A stone on the very edge gains next to nothing so early.')

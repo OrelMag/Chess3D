@@ -40,6 +40,14 @@ describe('why a move of go is good or costly', () => {
     expect(w.said).toMatch(/^It makes the area around H4 likely yours\. Had you played elsewhere, it would likely be Black’s\./)
   })
 
+  it('has a good move’s reason confirmed by the stronger network where there is one', async () => {
+    const why = (judge: boolean) => new WhyReader(settings, network().think, () => 12, () => network(judge).think).why([...start, 'G5'])
+    expect(await why(true)).toMatchObject({ good: true, kind: 'area' })
+    expect(await why(false)).toBeNull()
+    // one that fails confirms nothing
+    expect(await new WhyReader(settings, network().think, () => 12, () => () => Promise.reject(new Error('gone'))).why([...start, 'G5'])).toBeNull()
+  })
+
   it('says what a costly move gives away, weighed against the better one, without naming that', async () => {
     const w = (await new WhyReader(settings, network().think, () => 12).why([...start, 'B2']))!
     expect(w).toMatchObject({ good: false, label: 'blunder', kind: 'area', owner: 'b', better: 'G5' })
