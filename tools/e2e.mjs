@@ -1736,11 +1736,20 @@ await stone('L5')
 if (await p.waitForFunction(() => /L5\. .*7 stones around L8 likely to be taken\. Had you played elsewhere/.test(document.querySelector('#coach-said').textContent) && !document.querySelector('#coach').hidden, null, { timeout: 60000 }).catch(() => null)) {
   // and a costly one there stops the game, with what follows on the board: a reason that holds with KataGo's own network and without
   await p.evaluate(() => { const g = new staunton.Go({ size: 19, scoring: 'area', komi: 7.5, computer: { w: '15k' } }); for (const m of 'D3 Q16 C5 Q4 D16 F17 C14 D18 C17 J17 R6 R5 Q6 O3 R10 R13 R17 Q17 R16 R15 S15 R14 S14 S13 Q18 P18 R18 T14 S16 O17 M17 M15 K16 K15 J16 H16 J15 K14 H15 G16 G15 F15 F14 E15 E14 D15 C15 D14 D13 E16 E17 F16 E18 D17 C16 F18 C18 E19 J18 K17 K18 L17 L18 L16 N17 N16 N18 M19 N19 L19 P19 O18 O19 H18 O16 P17 Q15 P15 P16 Q14 O15 Q16 P14 Q15 P13 Q12 P12 R11 Q10 Q11 P11 S10 S9 T10 T12 S12 T15 T13 T9 Q13 J3 L4 K5 L5 K6 L6 L7 K4 J4 J5 K7 H5 H7 G6 G3 G7 G8 H8 J8 H9 G9 H10 G10 G14 H14 G13 H13 H12 J13 E13 G12 F13 J12 H11 G11 J11 K11 K10 J10 J9 K9 M7 L10 M8 O5 N5 O6 N6 O7 N7 L2 M2 L3 M3 R3 R4 S3 Q3 Q2 P2 R1 S6 S7 S5 S2 O4 D8 D12 C13 E11 C10 E10 E9 K12 J10 K13 C12 M12 M11 O8 P8 O9 P9 O10 N11 O11 N12 O12 O13 N13 N14 M13 M14 L14 M16 P10'.split(' ')) g.play(m); staunton.enterGo(g) })
-  await stone('O14'); await p.waitForSelector('#coach-line:not([hidden])', { timeout: 60000 }); assert.match(await p.textContent('#coach-said'), /O14\. This cost about \d+ points.*leaves your \d+ stones around/)
+  await stone('O14')
+  // a card near the limit may have fallen under it since: then the coach still stops, with its short word and no line
+  const lined = await p.waitForSelector('#coach-line:not([hidden])', { timeout: 60000 }).catch(() => null)
+  if (!lined) {
+    const [look, said] = await p.evaluate(() => [staunton.goPlayer.lookAt(19), document.querySelector('#coach').hidden ? '' : document.querySelector('#coach-said').textContent])
+    assert.ok(look > 120, `no reason on 19×19, though a look takes ${look} ms`); assert.match(said, /O14\. This cost about \d+ points/)
+    step('go: 19×19 reasons once, then too slow for them, and the coach stops all the same')
+  } else {
+  assert.match(await p.textContent('#coach-said'), /O14\. This cost about \d+ points.*leaves your \d+ stones around/)
   await p.click('#coach-line'); await p.waitForFunction(() => document.querySelectorAll('#go-letters i').length > 3); await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-why-19.png' })
   await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(1500); await p.screenshot({ path: '.shots/e-why-19-phone.png' }); await p.setViewportSize({ width: 1280, height: 800 })
   assert.equal(await p.isVisible('#coach-said'), false); await p.click('#coach-line'); assert.equal(await p.isVisible('#coach-said'), true)
   step('go: the coach gives reasons on 19×19')
+  }
 } else {
   assert.ok(await p.evaluate(() => !staunton.goPlayer.gpu || staunton.goPlayer.lookAt(19) > 166), 'no reason on 19×19 on a device fast enough')
   step('go: too slow here for reasons on 19×19')
