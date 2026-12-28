@@ -788,7 +788,6 @@ function showTrying(g: Go) {
   $('trying').hidden = !now
   if (!now) return
   $('trying').ariaLabel = 'Why not here?'
-  $('trying').classList.remove('above')
   $('coach').hidden = true
   const { point, t, busy, shown } = now
   const at = point === undefined ? '' : g.name(point)
@@ -2046,6 +2045,7 @@ function showGo(animate: boolean) {
   if (estimate) $('go-estimated').textContent = aheadSentence(estimate)
   $('go-reviewing').hidden = !r
   tendTaught(g)
+  tendStrip()
   showGoIdeas(g)
   // the network judges ground, which capture go is not about
   button('go-review-start').hidden = !!review || g.moves.length < 2 || !!g.settings.capture
@@ -2662,7 +2662,6 @@ function showTryingMove() {
   $('coach').hidden = true
   $('trying').ariaLabel = 'Why not this move?'
   $('trying').classList.remove('following')
-  $('trying').classList.add('above')
   const { move, t, busy, shown } = now
   const said = $('trying-said')
   if (!move) said.textContent = 'Which move are you thinking of? Make it on the board. It is not played.'
@@ -4229,7 +4228,9 @@ const chessCoach = {
     $('coach').hidden = (!h && !a && !p) || !!tryingMove()
     // the card is shared with go, where a good move has other buttons
     $('coach').classList.toggle('passing', !!p)
-    button('coach-line').hidden = $('coach-asked').hidden = true
+    button('coach-line').hidden = $('coach-asked').hidden = $('coach-proverb').hidden = true
+    $('coach').classList.remove('following')
+    button('coach-hint').textContent = 'Give me a hint'
     button('coach-hint').hidden = !a || a.hinted
     button('coach-back').hidden = button('coach-on').hidden = !h
     button('coach-show').hidden = !!p
@@ -4700,6 +4701,7 @@ function sync() {
   showCourse()
   chessCoach.draw()
   showTryingMove()
+  tendStrip()
   showTold()
   // first, since a game whose friend is away cannot be moved in
   showOnline()
@@ -5592,8 +5594,24 @@ button('flip').onclick = () => {
   lookFrom(above)
 }
 let above = false
+/**
+ * The strip that the coach's card takes on a phone on its side, where it would lie on the board. It is left free all through a
+ * game with a coach, so that the board stays where it is as the card comes and goes. A board is photographed without it.
+ */
+function besideCard(): number {
+  if (portraying || siteTesting || !matchMedia('(max-height: 560px) and (orientation: landscape)').matches) return 0
+  const due = go ? coachable(go) || !!tryingHere(go) : started && (chessCoach.here(game) || !!tryingMove())
+  // the card ends where the button Menu does, which keeps clear of the notch
+  return due ? 236 + 16 + innerWidth - $('panel-toggle').getBoundingClientRect().right : 0
+}
+let strip = 0
+/** Has the board make way, or takes the room back. */
+function tendStrip() {
+  if (table && !posing && table.stage.inset() !== strip) lookFrom(above)
+}
 function lookFrom(top: boolean, animate = true) {
   above = top
+  strip = table.stage.inset()
   // in 2D there is one view, and the button brings it back after the board was slid and zoomed
   button('top').textContent = planned() ? 'Whole board' : above ? 'Seat view' : 'Top view'
   table.stage.view(side, above ? 'top' : 'seat', performance.now(), animate)
@@ -7310,7 +7328,7 @@ async function open(target: Go | null, then?: () => void) {
   if (surface() !== 'background') setSurface(surface())
   table.onframe = placeBadge
   table.pieces.onland = (p, hard) => knock((table.pieces.design.size[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
-  table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? 0 : 252)
+  table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? besideCard() : 252)
   table.stage.resize()
   // The go bowls stand by the shape of the picture. The window's own resize event comes before the stage has taken the new
   // shape; this observer, made after the stage's, is told after it.
