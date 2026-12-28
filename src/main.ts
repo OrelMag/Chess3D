@@ -61,6 +61,7 @@ import { proverbFor, saidOf, type Fitting, type ProverbId } from './proverbs'
 import { beginner, captureRule, drillStep, FIRST_RANK, gameOf, KIND_NAMES, LIFE_ASKS, LIFE_TITLES, lifeOf, makeSession, markOf, mergeTeaching, nextTopic, noted, onward as onwardIn, over, rankAfter, readTeaching, settled, taskOf, topicBy, watchedFor, type Chance, type DrillKind, type Stage as TeacherStage, type Task, type Teaching } from './teacher'
 import { chessGame, chessSession, chessSettled, chessTopic, DRILL_SAID, drillBy, drillWhy, FIRST_STEP, mergeChessTeaching, newcomer, nextChess, readChessTeaching, stepAfter, type ChessStage as ChessTeacherStage, type ChessTask, type ChessTeaching, type ChessTopic } from './chessteacher'
 import { drawTeacher, type TeacherOf } from './ui/teacher'
+import { lineSaid, weighMove, type ChessTrial } from './whynot'
 import { BOOKS, chessStage, GO_BOOKS, goFollow, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type GoStep, type Shown } from './course'
 import { cornerKey, cornerProblem, CORNERS, pickCorner } from './corners'
 import { GO_LEVELS, hintPoints, leadsHome, pickGoProblem, region, solution, standing, wanted, type GoLevel, type GoProblem, type GoStage } from './goproblems'
@@ -786,6 +787,8 @@ function showTrying(g: Go) {
   const now = tryingHere(g)
   $('trying').hidden = !now
   if (!now) return
+  $('trying').ariaLabel = 'Why not here?'
+  $('trying').classList.remove('above')
   $('coach').hidden = true
   const { point, t, busy, shown } = now
   const at = point === undefined ? '' : g.name(point)
@@ -811,6 +814,7 @@ for (const [id, which] of [['trying-line', 'mine'], ['trying-better', 'better']]
   button(id).onclick = async () => {
     const now = trying
     const g = go
+    if (!g) return void showLine(which)
     if (!now?.t || now.busy || !g) return
     const { t } = now
     const into = which === 'mine' ? 'line' : 'betterLine'
@@ -827,9 +831,12 @@ for (const [id, which] of [['trying-line', 'mine'], ['trying-better', 'better']]
   }
 button('trying-close').onclick = () => {
   trying = null
-  if (go) showGo(false)
+  if (go) return showGo(false)
+  endTrying()
+  sync()
 }
 button('trying-play').onclick = () => {
+  if (!go) return playTried()
   const now = go && tryingHere(go)
   if (!now || now.point === undefined) return
   const p = now.shown === 'better' ? go!.parse(now.t!.better!) : now.point
@@ -2535,6 +2542,9 @@ const sleep = (ms: number, signal: AbortSignal) =>
 // ---- looking back ---------------------------------------------------------------
 /** The position on the board, which is an older one while the player looks back. */
 function position(): { chess: Chess; last: Move | undefined } {
+  // what would follow a move that is only thought of
+  const line = tryingMove()?.board
+  if (line) return line
   const last = game.history[shown() - 1]
   if (viewed === null) return { chess: game.chess, last }
   const fault = improving && faultAt(viewed)
@@ -2557,6 +2567,129 @@ function look(ply: number, better = false) {
   explain()
   sync()
   turnBoard()
+}
+// ---- why not this move? --------------------------------------------------------------
+/**
+ * As "Why not here?" at go: the player makes a move, it is weighed without being played, and what would follow it, or the
+ * better one, is played out on the board. It lasts until a move is made, or it is closed.
+ */
+let trialled: {
+  game: Game
+  key: string
+  move?: Move
+  busy?: AbortController
+  t?: ChessTrial
+  trouble?: string
+  shown: 'mine' | 'better' | null
+  /** the position on the board while a line is shown */
+  board?: { chess: Chess; last: Move }
+  playing?: AbortController
+} | null = null
+/** Where a move may be asked about: not in an exercise, whose answer it would give away, nor against a friend elsewhere. */
+const mayTry = () => {
+  const s = game.settings
+  return !go && started && !game.result && viewed === null && game.playersTurn && !s.online && !s.pawns && !s.puzzle && !s.course && !drillStage()
+}
+const tryingMove = () => (trialled?.game === game && trialled.key === playedKey(game.ply) && mayTry() ? trialled : null)
+/** Puts the men back where the game stands. */
+function takeLineBack() {
+  if (!trialled) return
+  trialled.playing?.abort()
+  const lay = !!trialled.board
+  trialled.board = undefined
+  trialled.shown = null
+  if (lay && !go && trialled.game === game && viewed === null) table.arrange(game.chess, !game.ply)
+}
+function endTrying() {
+  trialled?.busy?.abort()
+  takeLineBack()
+  trialled = null
+}
+async function tryMove(uci: string) {
+  const was = tryingMove()
+  const move = game.movesFrom(uci.slice(0, 2)).find((m) => m.lan === uci)
+  if (!was || was.busy || !move) return
+  takeLineBack()
+  const control = new AbortController()
+  const mine = (trialled = { game, key: was.key, move, busy: control, shown: null } as NonNullable<typeof trialled>)
+  sync()
+  try {
+    const t = await weighMove(game.history.slice(), move, chessLook, control.signal, book ? (fen) => book!.has(positionKey(fen)) : undefined)
+    if (!t || trialled !== mine) return
+    mine.t = t
+    // an answer found this way was not found alone
+    const a = chessCoach.asked
+    if (a?.game === mine.game && a.key === mine.key) a.hinted = true
+  } catch {
+    mine.trouble = 'The engine could not be loaded, so the move cannot be looked at.'
+  } finally {
+    mine.busy = undefined
+    if (trialled === mine) sync()
+  }
+}
+/** Plays a line out on the board, or takes it back when it is there already. */
+async function showLine(which: 'mine' | 'better') {
+  const now = tryingMove()
+  if (!now?.t || now.busy) return
+  const again = now.shown === which
+  takeLineBack()
+  if (again) return sync()
+  now.shown = which
+  const { signal } = (now.playing = new AbortController())
+  sync()
+  for (const [i, m] of (which === 'mine' ? now.t.line : now.t.better).entries()) {
+    await sleep(i ? 950 : 250, signal)
+    if (signal.aborted || tryingMove() !== now) return
+    now.board = { chess: new Chess(m.after), last: m }
+    table.arrange(now.board.chess, false, true, m.from)
+    refreshMarks()
+  }
+}
+function showTryingMove() {
+  // the game went on, or came to its end
+  if (trialled && !tryingMove()) endTrying()
+  const now = tryingMove()
+  button('why-not').hidden = !mayTry()
+  button('why-not').setAttribute('aria-pressed', String(!!now))
+  $('trying').hidden = !now
+  if (!now) return
+  $('coach').hidden = true
+  $('trying').ariaLabel = 'Why not this move?'
+  $('trying').classList.remove('following')
+  $('trying').classList.add('above')
+  const { move, t, busy, shown } = now
+  const said = $('trying-said')
+  if (!move) said.textContent = 'Which move are you thinking of? Make it on the board. It is not played.'
+  else if (busy) said.textContent = `Looking at ${move.san}…`
+  else if (now.trouble) said.textContent = now.trouble
+  else if (t && shown) said.textContent = lineSaid(shown === 'mine' ? t.line : t.better)
+  else if (t) said.replaceChildren(icon(t.label), Object.assign(document.createElement('strong'), { textContent: ` ${move.san}.` }), ` ${t.said}`)
+  const [mine, better] = [button('trying-line'), button('trying-better')]
+  mine.hidden = !t || t.line.length < 2
+  better.hidden = !t?.better.length
+  mine.disabled = better.disabled = !!busy
+  mine.setAttribute('aria-pressed', String(shown === 'mine'))
+  better.setAttribute('aria-pressed', String(shown === 'better'))
+  better.textContent = shown === 'better' ? `Better: ${t!.better[0].san}` : 'Show the better move'
+  button('trying-play').hidden = !move || !!busy
+  button('trying-play').textContent = `Play ${shown === 'better' ? t!.better[0].san : move?.san}`
+}
+button('why-not').onclick = () => {
+  if (tryingMove()) endTrying()
+  else if (mayTry()) {
+    trialled = { game, key: playedKey(game.ply), shown: null }
+    // on a small screen the menu would lie over the board
+    openPanel(false)
+  }
+  sync()
+}
+function playTried() {
+  const now = tryingMove()
+  const m = now?.shown === 'better' ? now.t!.better[0] : now?.move
+  if (!m) return
+  endTrying()
+  perform(m.lan)
+  void reply()
 }
 /** The king of the side that lost on the board, or gave up, lies down. */
 function layDown() {
@@ -3848,6 +3981,13 @@ async function askPromotion(): Promise<string | null> {
   return d.returnValue || null
 }
 
+/** A man that was moved by hand, but not played, goes back to its square. */
+function putBack(from: string, dragged: boolean) {
+  table.arrange(game.chess, !game.ply)
+  const piece = table.pieces.at(from)
+  if (piece && dragged) table.pieces.release(piece, performance.now())
+  refreshMarks()
+}
 async function playerMoves({ from, to }: { from: string; to: string }, dragged: boolean) {
   const options = game.movesFrom(from).filter((m) => m.to === to)
   if (!options.length || !game.playersTurn) return
@@ -3857,13 +3997,12 @@ async function playerMoves({ from, to }: { from: string; to: string }, dragged: 
   else if (promotion) {
     const current = game
     promotion = (await askPromotion()) ?? undefined
-    if (!promotion || game !== current || !game.playersTurn) {
-      table.arrange(game.chess, !game.ply)
-      const piece = table.pieces.at(from)
-      if (piece && dragged) table.pieces.release(piece, performance.now())
-      refreshMarks()
-      return
-    }
+    if (!promotion || game !== current || !game.playersTurn) return putBack(from, dragged)
+  }
+  // only thought of: the man goes back
+  if (tryingMove()) {
+    putBack(from, dragged)
+    return void tryMove(from + to + (promotion ?? ''))
   }
   perform(from + to + (promotion ?? ''))
   void reply()
@@ -4436,6 +4575,8 @@ let hinted: { game: Game; ply: number; uci: string; /** the moves before it */ k
 /** The move to point out on the board: a hint's, or the better one in place of a mistake on show. */
 function arrowHere(): { from: string; to: string } | null {
   let uci: string | undefined
+  const tried = tryingMove()
+  if (tried?.move) return tried.board ? null : { from: tried.move.from, to: tried.move.to }
   if (viewed === null && hinted?.game === game && hinted.ply === game.ply && !game.result) uci = hinted.uci
   else if (!improving) uci = (faultAt(shown()) ?? (explained?.game === game ? explained.byMoves.get(playedKey(shown()))?.named.fault : undefined))?.better.uci
   return uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : null
@@ -4549,6 +4690,7 @@ function sync() {
   tendTaughtChess()
   showCourse()
   chessCoach.draw()
+  showTryingMove()
   showTold()
   // first, since a game whose friend is away cannot be moved in
   showOnline()
@@ -5675,6 +5817,7 @@ $('typed').addEventListener('submit', (e) => {
   input.setAttribute('aria-invalid', String(!m))
   if (!m) return rule((prefs.rules && whyNotTyped(game.chess, text)) || `${text} is not a legal move here.`)
   input.value = ''
+  if (tryingMove()) return void tryMove(m.lan)
   perform(m.lan)
   void reply()
 })
@@ -7100,7 +7243,7 @@ setInterval(() => {
 const makeTable = (to = 1) =>
   Table.open(
     $<HTMLCanvasElement>('scene'),
-    { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged), refused },
+    { movesFrom: (s) => (started && !posing && viewed === null && game.playersTurn && !tryingMove()?.board && !tryingMove()?.busy ? game.movesFrom(s) : []), play: (m, dragged) => void playerMoves(m, dragged), refused },
     design(),
     timbers(),
     boardLook(),

@@ -1496,6 +1496,13 @@ body:not(.go) .go-only {
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 62px);
   }
 }
+/* at chess the player's own men are pressed next, and an upright phone has room over the board */
+@media (max-width: 820px) and (orientation: portrait) {
+  #trying.above {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
 :is(#coach, #trying)[hidden] {
   display: none;
 }
