@@ -3158,7 +3158,6 @@ function showTeacher() {
   const { t, under, topic, again } = teacherPlan()
   mark('teacher-stage', t.stage)
   const last = t.session && over(t.session) && !topicChosen ? t.session : null
-  const about = under ?? last
   drawTeacher({
     kept: t,
     under,
@@ -3176,7 +3175,8 @@ function showTeacher() {
     },
   })
   button('teacher-skip').hidden = !under
-  button('teacher-game').hidden = !!about && about === under ? true : !read('staunton.goAside')
+  // the session keeps its place, so that a game which waits can be gone back to at any time
+  button('teacher-game').hidden = !go?.settings.taught || !read('staunton.goAside')
 }
 button('menu-teacher').onclick = openTeacher
 button('teacher-on').onclick = openTeacher
@@ -6342,7 +6342,7 @@ async function startLesson() {
   const { settings, moves } = goLesson(e, l)
   if (go && !go.settings.problem) {
     shelveGo(go, true)
-    write('staunton.goAside', !go.settings.online && go.moves.length && !go.result ? go.save() : null)
+    putAside(go)
   }
   enterGo(Go.restore({ settings, moves, dead: [], counting: false, result: null }))
 }

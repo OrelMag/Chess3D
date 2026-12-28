@@ -82,9 +82,10 @@ export function drawTeacher({ kept, under, last, next, chosen, game, seen, learn
   if (last && game) {
     const found = game.filter((c) => c.found).length
     const missed = game.filter((c) => !c.found)
-    if (!game.length) said.push(make('p', 'Your game held no chance for this idea.'))
+    // it may have overlooked some: it speaks of what it found
+    if (!game.length) said.push(make('p', 'The teacher found no clear chance for this idea in your game.'))
     else {
-      const p = make('p', `Your game held ${game.length === 1 ? 'one chance' : `${game.length} chances`} for this idea, and you found ${found === game.length ? (found === 1 ? 'it' : 'every one') : found || 'none'}. `)
+      const p = make('p', `The teacher found ${game.length === 1 ? 'one chance' : `${game.length} chances`} for this idea in your game. ${game.length === 1 ? (found ? 'You used it.' : 'You missed it.') : found === game.length ? 'You used them all.' : `You used ${found || 'none'}.`} `)
       for (const c of missed.slice(0, 3)) p.append(make('button', `Move ${c.ply + 1}: ${KIND_NAMES[c.kind]}`, { type: 'button', className: 'link', onclick: () => show(c.ply) }), ' ')
       said.push(p)
     }

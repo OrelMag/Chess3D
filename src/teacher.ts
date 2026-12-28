@@ -24,7 +24,9 @@ export const STAGES: Record<Stage, { name: string; about: string }> = {
 export const isStage = (s: unknown): s is Stage => typeof s === 'string' && Object.hasOwn(STAGES, s)
 
 type Level = 'easy' | 'intermediate' | 'hard'
-type Theme = keyof typeof LIFE
+type Theme = keyof typeof LIFE | 'ko'
+/** problems whose best result is a ko, by their authors' own word on the solution */
+const KO = 'easy-86 easy-112 intermediate-12 intermediate-20 intermediate-27 intermediate-51 intermediate-79 intermediate-86 intermediate-117 intermediate-124 intermediate-131'.split(' ')
 /** shapes of eyes, drawn below, to live or to kill in */
 export type DrillKind = Kind | 'live' | 'kill'
 type Practice =
@@ -191,10 +193,10 @@ export const TOPICS: Topic[] = [
     id: 'running',
     stage: 'strong',
     name: 'Weak groups',
-    about: 'Running, and attacking to gain something rather than to kill.',
-    keep: 'Look after your weakest group first, and chase theirs towards your strength.',
+    about: 'Getting your own stones out before they are shut in, and shutting in theirs.',
+    keep: 'Before each move ask which group on the board is the weakest, yours or White’s.',
     lessons: [['gostrategy', 'Out into the open']],
-    practise: [{ drill: 'net', n: 1 }, { problem: 'race', level: 'intermediate', n: 2 }],
+    practise: [{ drill: 'save', n: 2 }, { drill: 'net', n: 2 }],
     play: { size: 13 },
   },
   {
@@ -214,7 +216,7 @@ export const TOPICS: Topic[] = [
     about: 'Threats, answers, and what a ko is worth.',
     keep: 'Count your threats before you start a ko, and never waste one.',
     lessons: [['gotactics', 'A threat for the ko']],
-    practise: [{ problem: 'kill', level: 'easy', n: 1 }, { problem: 'race', level: 'intermediate', n: 1 }],
+    practise: [{ problem: 'ko', level: 'intermediate', n: 3 }],
     play: { size: 13 },
   },
   {
@@ -388,15 +390,16 @@ const pick = <T>(all: readonly T[], random: () => number) => all[Math.min(all.le
 export const taskKey = (t: Task) =>
   t.kind === 'drill' ? `${t.of}/${t.n}` : t.kind === 'problem' ? t.id : t.kind === 'corner' ? cornerKey(t.id, t.side) : t.kind === 'endgame' ? endgameKey(t.id) : ''
 /** the ids of a theme's problems, the easy ones first */
-const LIVES = Object.fromEntries(Object.entries(LIFE).map(([k, v]) => [k, words(v)])) as Record<Theme, string[]>
+const LIVES = { ...Object.fromEntries(Object.entries(LIFE).map(([k, v]) => [k, words(v).filter((id) => !KO.includes(id))])), ko: KO } as Record<Theme, string[]>
 
 /** what a problem of the collection is about */
 export const lifeOf = (id: string) => (Object.keys(LIVES) as Theme[]).find((k) => LIVES[k].includes(id)) ?? null
-export const LIFE_TITLES: Record<Theme, string> = { kill: 'Kill the group', live: 'Live', race: 'Who is first?' }
+export const LIFE_TITLES: Record<Theme, string> = { kill: 'Kill the group', live: 'Live', race: 'Who is first?', ko: 'Make a ko' }
 export const LIFE_ASKS: Record<Theme, string> = {
   kill: 'White’s group cannot live if you find the right point.',
   live: 'Your group is in danger, and one move saves it.',
   race: 'Your stones and White’s are both in danger. The first move decides.',
+  ko: 'Neither side can have it all here. The best there is, is a ko.',
 }
 
 function exercises(p: Practice, avoid: Set<string>, random: () => number): Task[] {
@@ -406,7 +409,7 @@ function exercises(p: Practice, avoid: Set<string>, random: () => number): Task[
     const fresh = keys.filter((k) => !avoid.has(k))
     const from = fresh.length >= n ? fresh : keys
     // from the easier end, but not the same each time
-    const near = from.slice(0, Math.max(n, Math.ceil(from.length / 2)))
+    const near = from.length <= 6 ? from : from.slice(0, Math.max(n, Math.ceil(from.length / 2)))
     const took = new Set<string>()
     while (took.size < Math.min(n, near.length)) took.add(pick(near.filter((k) => !took.has(k)), random))
     for (const k of took) avoid.add(k)

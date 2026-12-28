@@ -3,9 +3,9 @@ import { describe, expect, test } from 'vitest'
 import { Chase } from '../src/chase'
 import { GO_BOOKS, goStage, goFollow, type GoStep } from '../src/course'
 import { Go } from '../src/go'
-import type { GoProblem } from '../src/goproblems'
+import { solution, standing, type GoProblem } from '../src/goproblems'
 import { KINDS, spot } from '../src/spot'
-import { beginner, chances, drillsOf, drillStep, makeSession, markOf, mergeTeaching, nextTopic, noted, onward, over, rankAfter, readTeaching, settled, sits, STAGES, tally, taskOf, TOPICS, topicBy, type DrillKind, type Session, type Teaching } from '../src/teacher'
+import { beginner, chances, drillsOf, drillStep, lifeOf, makeSession, markOf, mergeTeaching, nextTopic, noted, onward, over, rankAfter, readTeaching, settled, sits, STAGES, tally, taskOf, TOPICS, topicBy, type DrillKind, type Session, type Teaching } from '../src/teacher'
 import { LIFE } from '../src/teacherlist'
 
 const DAY = 86_400_000
@@ -20,6 +20,15 @@ describe('the topics', () => {
   test('between them tell every lesson at go', () => {
     const told = new Set(TOPICS.flatMap((t) => t.lessons.map((l) => l.join('/'))))
     for (const [book, { steps }] of Object.entries(GO_BOOKS)) for (const s of steps()) expect(told, s.title).toContain(`${book}/${s.title}`)
+  })
+  test('practise ko on problems whose solution is one', () => {
+    for (const x of makeSession(beginner('strong'), topicBy('ko')!, false, []).tasks)
+      if (x.kind === 'problem') {
+        const p = problems.find((q) => q.id === x.id)!
+        const line = solution(p)
+        expect(lifeOf(x.id)).toBe('ko')
+        expect(line.map((_, i) => standing(p, line.slice(0, i + 1)).at?.c ?? '').join(' '), x.id).toMatch(/\bko\b/i)
+      }
   })
   test('come stage by stage', () => {
     const order = Object.keys(STAGES)
@@ -171,6 +180,11 @@ describe('a session', () => {
     let s = makeSession(beginner('rules'), topicBy('net')!, false, [])
     while (!over(s)) s = onward(s)
     expect(settled({ ...beginner('rules'), session: s }, 0).known).toEqual({})
+  })
+  test('sets every snapback there is before long, few as they are', () => {
+    const seen = new Set<string>()
+    for (let i = 1; i < 12; i++) for (const x of makeSession(beginner('rules'), topicBy('snapback')!, false, [], dice(i * 31)).tasks) if (x.kind === 'drill' && x.of === 'snapback') seen.add(`${x.n}`)
+    expect(seen.size).toBe(drillsOf('snapback'))
   })
   test('does not set the exercises of the last ones again', () => {
     let t = beginner('rules')

@@ -1515,7 +1515,7 @@ assert.equal(await p.isVisible('#course'), false); assert.equal(await p.textCont
 assert.deepEqual(await p.evaluate(() => [staunton.go().settings.computer.w, staunton.go().settings.coach]), ['18k', 'why'])
 await p.evaluate(() => { const g = staunton.Go.restore({ ...staunton.go().save(), moves: 'C5 D5 C6 H8 D4 G7 E4 H2 J5 J9 A9 A1'.split(' ') }); staunton.enterGo(g, false) })
 await p.click('#go-resign'); await p.waitForSelector('#teacher[open]', { timeout: 20000 })
-await p.waitForFunction(() => /held one chance/.test(document.querySelector('#teacher-game-said').textContent), null, { timeout: 60000 })
+await p.waitForFunction(() => /found one chance/.test(document.querySelector('#teacher-game-said').textContent), null, { timeout: 60000 })
 await p.waitForTimeout(400); await p.screenshot({ path: '.shots/e-teacher-after.png' })
 const then = await kept(); assert.equal(then.rank, '19k'); assert.equal(then.session.settled, true)
 assert.match(await p.textContent('#teacher-start'), /Next session/)
@@ -1549,6 +1549,23 @@ assert.match(await p.textContent('#teacher-start'), /Next session/); await p.scr
 await p.click('#teacher-game'); await p.waitForFunction(() => staunton.go().moves.join() === 'E5,C3,G7' && !staunton.go().settings.taught)
 assert.equal(await p.isVisible('#course'), false)
 step('teacher on a phone: the player’s own game waits through the session')
+await p.close()
+// with the go network on the phone's graphics card, on phones that can keep it beside the scene and on those that cannot
+for (const jspi of [true, false]) {
+  const card2 = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
+  p = await card2.newPage(); watch(p)
+  await p.addInitScript((jspi) => { if (location.protocol === 'about:') return; if (!jspi) delete WebAssembly.Suspending; if (!localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on') }, jspi)
+  // a board not photographed yet has the page hand over once, and the step has to come through that
+  const settledOn = async (kind) => { await onTask(kind); if (!jspi) { await p.waitForFunction(() => window.staunton?.go() && document.body.classList.contains('flat') && staunton.table.pictured && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 }); await p.waitForTimeout(500) } await curtain(); await onTask(kind) }
+  await p.goto(front2); await p.waitForSelector('#menu[open]'); await learn('killing'); await settledOn('lesson'); await shown(); await p.click('#course-next')
+  await p.waitForTimeout(600); for (let i = 0; i < 4 && (await kept()).session.tasks[(await kept()).session.at].kind !== 'problem'; i++) { await settledOn((await kept()).session.tasks[(await kept()).session.at].kind); await p.click('#course-next'); await p.waitForTimeout(300) } await settledOn('problem'); await p.waitForTimeout(1500); await shown()
+  await p.screenshot({ path: `.shots/e-teacher-card-${jspi ? 'scene' : 'flat'}.png` })
+  await skipTo('game'); await settledOn('game')
+  await p.waitForFunction(() => staunton.goPlayer.state !== 'loading' && !document.querySelector('dialog[open]'), null, { timeout: 60000 }); await p.evaluate(() => { const g = staunton.go(); g.play('E5'); staunton.enterGo(g, false) })
+  await p.waitForFunction(() => staunton.go().moves.length >= 2, null, { timeout: 90000 })
+  assert.equal(await p.evaluate(() => document.body.classList.contains('flat')), !jspi)
+  step(`teacher on a phone's graphics card, ${jspi ? 'beside the scene' : 'from photographs'}: a lesson, a problem and a game`); await p.close()
+}
 }
 
 
