@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Go, KOMI, type GoSettings } from '../src/go'
 import type { Reading } from '../src/engine/kata'
-import { numbered, pliesFor, WhyReader, worthStop } from '../src/gowhy'
+import { numbered, playedOut, pliesFor, WhyReader, worthStop } from '../src/gowhy'
 
 const settings: GoSettings = { size: 9, scoring: 'area', komi: KOMI.area }
 const empty = new Go(settings)
@@ -46,6 +46,27 @@ describe('why a move of go is good or costly', () => {
     expect(w.said).toMatch(/^This cost about 6 points: your chances are 20%, and 80% with the best move\. It lets Black have the area around H4\./)
     expect(w.said).not.toContain('G5')
     expect(w.line).toHaveLength(12)
+  })
+
+  it('answers for any point a player asks about: the best move, a costly one, and on a device too slow for lines', async () => {
+    const reader = new WhyReader(settings, network().think, () => 12)
+    const best = await reader.weigh([...start, 'G5'])
+    expect(best).toMatchObject({ label: 'best', colour: 'w', move: 'G5', better: null })
+    expect(best.said).toMatch(/^Strong players would play here too\. It makes the area around H4 likely yours/)
+    const bad = await reader.weigh([...start, 'B2'])
+    expect(bad).toMatchObject({ label: 'blunder', better: 'G5' })
+    expect([bad.line.length, bad.betterLine.length]).toEqual([12, 12])
+    expect(bad.said).toMatch(/^It would cost about 6 points: your chances would be 20%.*around H4\.$/)
+    const slow = await new WhyReader(settings, network().think, () => 0).weigh([...start, 'B2'])
+    expect(slow).toMatchObject({ label: 'blunder', better: 'G5', line: [], betterLine: [], why: null })
+    expect(slow.said).not.toContain('G5')
+    expect(await playedOut(settings, [...start, 'B2'], network().think, 4)).toHaveLength(4)
+    expect(slow.said.length).toBeGreaterThan(10)
+  })
+  it('says so where a move that looks worse comes out the same', async () => {
+    const t = await new WhyReader(settings, network(false).think, () => 12).weigh([...start, 'B2'])
+    expect(t).toMatchObject({ label: 'good', why: null })
+    expect(t.said).toMatch(/come out about the same/)
   })
 
   it('weighs a pass as any other move, but not one that ends the game', async () => {

@@ -60,6 +60,15 @@
         </div>
         <button id="coach-off" class="link">Stop coaching</button>
       </section>
+      <section id="trying" aria-label="Why not here?" hidden>
+        <p id="trying-said" role="status"></p>
+        <div class="tools">
+          <button id="trying-line" aria-pressed="false" hidden>Show what happens</button>
+          <button id="trying-better" aria-pressed="false" hidden>Show the better move</button>
+          <button id="trying-play" hidden>Play it</button>
+          <button id="trying-close">Close</button>
+        </div>
+      </section>
       <section id="course" aria-label="Lesson" hidden>
         <p id="course-count"></p>
         <h2 id="course-title"></h2>
@@ -175,7 +184,10 @@
             <button id="go-explain">Explain last move</button>
             <button id="go-suggest">Suggest a move</button>
           </div>
-          <div class="tools"><button id="go-estimate" aria-pressed="false">Who is ahead</button></div>
+          <div class="tools">
+            <button id="go-try" aria-pressed="false" title="Press a point, and see what becomes of a move there">Why not here?</button>
+            <button id="go-estimate" aria-pressed="false">Who is ahead</button>
+          </div>
         </div>
         <div id="go-reviewing" class="tools go-only" hidden>
           <button id="go-review-start">Review game</button>

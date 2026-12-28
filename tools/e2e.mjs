@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, whynot, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'whynot', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -1568,6 +1568,38 @@ for (const jspi of [true, false]) {
 }
 }
 
+
+if (plays('whynot')) {
+// ---- Why not here?: a point asked about is weighed against the best one, both are shown played on, and nothing is played until it is wished
+for (const phone of [false, true]) {
+  const table = await fresh(phone ? { viewport: { width: 402, height: 714 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' } : { viewport: { width: 1280, height: 800 } })
+  p = await table.newPage(); watch(p)
+  await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+  // White's stone can be caught in a net, and Black thinks of the far corner
+  await p.evaluate(() => { document.querySelector('#new-game').close(); const g = new staunton.Go({ size: 9, scoring: 'area', komi: 7.5 }); for (const m of 'C5 D5 C6 H8 D4 G7 E4 H2'.split(' ')) g.play(m); staunton.enterGo(g, false) })
+  const press = async (name) => { const [x, y] = await p.evaluate((name) => { const g = staunton.go(), at = staunton.table.goban.onPage(g.parse(name), staunton.table, true); return [at.x, at.y] }, name); await (phone ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)) }
+  const said = () => p.textContent('#trying-said')
+  const weighed = (at) => p.waitForFunction((at) => document.querySelector('#trying-said').textContent.includes(`${at}.`) && !document.querySelector('#trying-play').hidden, at, { timeout: 90000 })
+  // the curtain comes back for a moment while the go board is first set up
+  await p.waitForTimeout(1000); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone')); await p.waitForTimeout(500); await p.evaluate(() => document.querySelector('#go-try').click())
+  assert.match(await said(), /^Which move are you thinking of/)
+  await press('J9'); await weighed('J9')
+  assert.equal(await p.evaluate(() => staunton.go().moves.length), 8, 'a move asked about was played')
+  assert.match(await said(), /points|chances/); assert.equal(await p.isVisible('#trying-better'), true)
+  await p.waitForTimeout(500); await p.screenshot({ path: `.shots/e-why-${phone ? 'phone' : 'desk'}.png` })
+  await p.click('#trying-better'); await p.waitForFunction(() => /^Better: /.test(document.querySelector('#trying-better').textContent), null, { timeout: 60000 }); await p.waitForTimeout(300); await p.screenshot({ path: `.shots/e-why-${phone ? 'phone' : 'desk'}-better.png` })
+  assert.match(await p.textContent('#trying-better'), /^Better: [A-J]\d$/)
+  await p.click('#trying-better')
+  // played on at once, or on a slow device when it is asked for
+  await p.click('#trying-line'); await p.waitForFunction(() => document.querySelectorAll('#go-letters i').length > 3, null, { timeout: 60000 }); await p.screenshot({ path: `.shots/e-why-${phone ? 'phone' : 'desk'}-line.png` }); await p.click('#trying-line')
+  await press('E6'); await weighed('E6'); assert.match(await said(), /^\S* ?E6\. /)
+  await p.click('#trying-play'); assert.equal(await p.evaluate(() => staunton.go().moves.at(-1)), 'E6'); assert.equal(await p.isVisible('#trying'), false)
+  // asked again and closed, the board plays as before
+  await p.waitForTimeout(600); await p.evaluate(() => document.querySelector('#go-try').click()); await p.click('#trying-close'); await press('G3')
+  await p.waitForFunction(() => staunton.go().moves.at(-1) === 'G3'); await p.close()
+  step(`go: why not here, ${phone ? 'on a phone' : 'with a mouse'}`)
+}
+}
 
 if (plays('goaids')) {
 // the aids during play at go: capture go, liberties and ladders on the board, the rules, the coach

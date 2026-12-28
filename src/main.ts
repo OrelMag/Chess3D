@@ -53,7 +53,7 @@ import { drawLibrary, thumbnail } from './ui/library'
 import { drawProgress } from './ui/progress'
 import { captureMove, CROSSCUT, isCaptureLevel } from './capturego'
 import { readGroup, type GroupRead } from './goread'
-import { CONFIRM_LOOK, numbered, pliesFor, worthStop, RARE, WhyReader, type GoQuestion, type GoWhy } from './gowhy'
+import { CONFIRM_LOOK, numbered, pliesFor, worthStop, RARE, playedOut, WhyReader, type GoQuestion, type GoWhy, type Trial } from './gowhy'
 import { goFacts, stillOpen } from './gorules'
 import { factsOf, inDanger, MOVES, whyNot, whyNotTyped, whyStuck, type Fact } from './rules'
 import type { Going } from './teacher.worker'
@@ -496,7 +496,7 @@ function aimAt(p: number | null) {
   const before = aimed
   aimed = p !== null && go ? { p, key: movesKey(go) } : null
   button('aim-place').hidden = $('aim').hidden = !aimed
-  if (aimed && go) button('aim-place').textContent = `Place at ${go.name(aimed.p)}`
+  if (aimed && go) button('aim-place').textContent = `${tryingHere(go) ? 'Ask about' : 'Place at'} ${go.name(aimed.p)}`
   if (!before && !aimed) return
   table.goban.hover(p, go?.turn ?? 'b')
   table.stage.disturb(false)
@@ -545,6 +545,8 @@ function playStone(p: number): boolean {
   if (why === 'ko') rule('That would take the ko straight back. Play elsewhere first.')
   if (why === 'suicide') rule('A stone there would have no liberties, and would take nothing.')
   if (why) return false
+  // only asked about
+  if (tryingHere(g)) return void tryHere(g, p), true
   courseRule = null
   g.play(p)
   sendOnline({ t: 'move', ply: g.moves.length - 1, move: g.moves[g.moves.length - 1], time: g.clock?.save() })
@@ -745,6 +747,92 @@ async function suggestGo() {
     if (goAdvising === mark) goAdvising = null
     if (go === g) showGo(false)
   }
+}
+// ---- why not here? ------------------------------------------------------------------
+/**
+ * The player asks about points instead of playing: what is pressed is weighed against the move strong players would make,
+ * and both can be seen played on. It lasts until a move is made, or it is closed.
+ */
+let trying: { g: Go; key: string; point?: number; busy?: boolean; t?: Trial; trouble?: string; shown: 'mine' | 'better' | null } | null = null
+const tryingHere = (g: Go) => (trying?.g === g && trying.key === movesKey(g) && !g.counting && !g.result && !goLooking(g) ? trying : null)
+async function tryHere(g: Go, point: number) {
+  const now = tryingHere(g)
+  // one at a time: each is up to forty looks
+  if (!now || now.busy) return
+  const mine = (trying = { g, key: now.key, point, busy: true, shown: null } as NonNullable<typeof trying>)
+  showGo(false)
+  try {
+    const moves = [...g.moves, g.name(point)]
+    await goPlayer.load()
+    // a graphics card's first looks are several times slower than the rest, and would have it taken for too slow
+    const position = copyGame(g)
+    for (let i = 0; i < 5 && goPlayer.gpu && !pliesFor(goPlayer.lookAt(g.size)) && trying === mine; i++) await thinkAs(position, REVIEW_RANK)
+    if (trying !== mine) return
+    mine.t = await whyReader(g).weigh(moves)
+    // an answer found this way was not found alone
+    if (goAsked?.g === g && goAsked.key === mine.key) goAsked.hinted = true
+  } catch (e) {
+    mine.trouble = `That move could not be looked at ${goTrouble(e)}`
+  } finally {
+    mine.busy = false
+    if (trying === mine && go === g) showGo(false)
+  }
+}
+function showTrying(g: Go) {
+  const now = tryingHere(g)
+  $('trying').hidden = !now
+  if (!now) return
+  $('coach').hidden = true
+  const { point, t, busy, shown } = now
+  const at = point === undefined ? '' : g.name(point)
+  const said = $('trying-said')
+  if (!at) said.textContent = 'Which move are you thinking of? Press its point. Nothing is played.'
+  else if (busy) said.textContent = goPlayer.state === 'ready' ? `Playing ${at} on…` : 'Getting the go network ready…'
+  else if (now.trouble) said.textContent = now.trouble
+  else if (t) said.replaceChildren(icon(t.label), Object.assign(document.createElement('strong'), { textContent: ` ${at}.` }), ` ${t.said}${t.better ? '' : ' Press another point, or play it.'}`)
+  const [mine, better] = [button('trying-line'), button('trying-better')]
+  mine.hidden = !t?.line.length && !t?.brief
+  better.hidden = !t?.better
+  mine.disabled = better.disabled = !!busy
+  mine.setAttribute('aria-pressed', String(shown === 'mine'))
+  better.setAttribute('aria-pressed', String(shown === 'better'))
+  better.textContent = shown === 'better' && t?.better ? `Better: ${t.better}` : 'Show the better move'
+  button('trying-play').hidden = !at || !!busy
+  button('trying-play').textContent = shown === 'better' && t?.better ? `Play ${t.better}` : `Play ${at}`
+  // while a line is on the board the words make way for it
+  $('trying').classList.toggle('following', !!shown)
+  if (t && shown) showLetters(numbered(g, { line: shown === 'mine' ? [t.move, ...t.line] : [t.better!, ...t.betterLine], begins: t.colour }, 10))
+}
+for (const [id, which] of [['trying-line', 'mine'], ['trying-better', 'better']] as const)
+  button(id).onclick = async () => {
+    const now = trying
+    const g = go
+    if (!now?.t || now.busy || !g) return
+    const { t } = now
+    const into = which === 'mine' ? 'line' : 'betterLine'
+    // on a slow device a line is only played on once it is asked for
+    if (t.brief && !t[into].length && now.shown !== which) {
+      Object.assign(now, { busy: true, shown: null })
+      showGo(false)
+      t[into] = await playedOut(g.settings, [...g.moves, which === 'mine' ? t.move : t.better!], (position) => thinkAs(position, REVIEW_RANK)).catch(() => [])
+      now.busy = false
+      if (trying !== now || go !== g) return
+    }
+    now.shown = now.shown === which ? null : which
+    showGo(false)
+  }
+button('trying-close').onclick = () => {
+  trying = null
+  if (go) showGo(false)
+}
+button('trying-play').onclick = () => {
+  const now = go && tryingHere(go)
+  if (!now || now.point === undefined) return
+  const p = now.shown === 'better' ? go!.parse(now.t!.better!) : now.point
+  trying = null
+  // a better move may be to pass
+  if (p === null) button('go-pass').click()
+  else playStone(p)
 }
 /** Who is ahead: pressed, the board shows whose each point is likely to be, and is looked at again after every move */
 let goEstimateOn = false
@@ -1718,7 +1806,10 @@ function showGo(animate: boolean) {
   const advice = !past && !g.counting && !g.result && goAdvice?.g === g && goAdvice.key === key ? goAdvice.a : null
   showGoProblem(g, looking)
   showTold()
-  table.goban.suggest(advice && advice.point >= 0 ? advice.point : null, advice?.colour)
+  // a point asked about is marked by a faint stone, until its line is on the board
+  const tried = tryingHere(g)
+  if (tried) table.goban.suggest(tried.shown ? null : (tried.point ?? null), g.turn)
+  else table.goban.suggest(advice && advice.point >= 0 ? advice.point : null, advice?.colour)
   const onBoard = past?.board ?? g.board
   // a game over or being counted has no next move to warn of; a ko is only closed in the position to be played
   const lesson = course()
@@ -1734,10 +1825,11 @@ function showGo(animate: boolean) {
   if (lesson && !read?.line.length) showLetters(lessonNumbers(g))
   if (read?.line.length) showLetters(read.line.map((p, i) => ({ text: String(i + 1), p, as: i % 2 ? otherStone(read.first) : read.first })))
   showCoach(g)
+  showTrying(g)
   // the points the coach speaks of are marked as whose they end up; "elsewhere" is shown without the player's stone
   const told = coachNow(g)
-  const why = told && !told.passing ? told.why : null
-  const without = why?.good && coachLine ? g.positionAt(g.moves.length - 1) : null
+  const why = tried ? (tried.shown === 'better' ? null : (tried.t?.why ?? null)) : told && !told.passing ? told.why : null
+  const without = !tried && why?.good && coachLine ? g.positionAt(g.moves.length - 1) : null
   const whose = why && (without ? otherStone(why.owner) : why.owner)
   const marked = why?.points.length ? Int8Array.from(g.board, (_, p) => (why.points.includes(p) ? (whose === 'b' ? 1 : 2) : 0)) : null
   if (flat) void wearPictures()
@@ -1882,6 +1974,8 @@ function showGo(animate: boolean) {
   // a suggestion is for a person whose turn it is
   button('go-suggest').hidden = g.counting || !!r || computerToPlay(g) || looking
   button('go-suggest').disabled = advising || !!advice
+  button('go-try').hidden = button('go-suggest').hidden
+  button('go-try').setAttribute('aria-pressed', String(!!tried))
   if (!advising || goPlayer.state !== 'loading') button('go-suggest').textContent = advising ? 'Thinking…' : 'Suggest a move'
   $('go-suggested').hidden = !advice || looking
   if (advice)
@@ -5685,6 +5779,15 @@ button('save-pgn').onclick = button('save-game').onclick = () => saveFile(`chess
 button('go-review-start').onclick = () => void startGoReview()
 button('go-explain').onclick = () => void explainGo()
 button('go-suggest').onclick = () => void suggestGo()
+button('go-try').onclick = () => {
+  const g = go
+  if (!g) return
+  trying = tryingHere(g) ? null : { g, key: movesKey(g), shown: null }
+  // on a small screen the menu would lie over the board
+  if (trying) openPanel(false)
+  aimAt(null)
+  showGo(false)
+}
 button('go-estimate').onclick = () => {
   goEstimateOn = !goEstimateOn
   showGo(false)
@@ -5723,9 +5826,10 @@ $('go-typed').addEventListener('submit', (e) => {
   if (!g || !text) return
   const p = /^pass$/i.test(text) ? 'pass' : g.parse(text)
   const before = g.moves.length
+  let taken = false
   if (p === 'pass') button('go-pass').click()
-  else if (p !== null) playStone(p)
-  const ok = g.moves.length > before
+  else if (p !== null) taken = playStone(p)
+  const ok = taken || g.moves.length > before
   if (p === null) say(`There is no point ${text.toUpperCase()} on a board of ${g.size} lines.`)
   input.classList.toggle('wrong', !ok)
   if (ok) input.value = ''

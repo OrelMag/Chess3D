@@ -58,6 +58,25 @@ export interface GoWhy {
  */
 export const worthStop = (size: GoSize, lost: number, fell: number) => size === 9 || fell >= 0.05 || lost >= 10
 
+/** A move the player only asks about, beside the one strong players would make. */
+export interface Trial {
+  colour: Stone
+  move: string
+  label: GoLabel
+  said: string
+  /** what would follow it, the other side first */
+  line: string[]
+  /** the better move, where this one is not as good, and what would follow that */
+  better: string | null
+  betterLine: string[]
+  /** the reason, with the points it is about, where one is sure */
+  why: GoWhy | null
+  /** the lines are still to be played on, when they are asked for (`playedOut`) */
+  brief?: boolean
+}
+/** Of a move that was not made. */
+const supposed = (said: string) => said.replace(/^This cost about/, 'It would cost about').replace(/your chances are/i, (m) => (m[0] === 'Y' ? 'Your chances would be' : 'your chances would be'))
+
 /** What to ask the player before a move that matters: the question, and a hint for who asks for one. */
 export interface GoQuestion {
   colour: Stone
@@ -194,6 +213,26 @@ function tell(go: Go, w: Omit<GoWhy, 'said'>, cost: { lost: number; before: numb
   return out.join(' ')
 }
 
+/** The same from a look before the move, one after it and one after the better move, for devices too slow to play lines on. */
+export async function weighQuickly(settings: GoSettings, moves: readonly string[], think: (go: Go) => Promise<Reading>): Promise<Trial> {
+  let said = ''
+  const m = await explainLast(settings, moves, think, (f) => (said = explain(f, false)))
+  const better = m.label === 'best' || m.label === 'good' ? null : m.better
+  return { colour: m.colour, move: m.move, label: m.label, said: supposed(said), line: [], better, betterLine: [], why: null, brief: true }
+}
+/** How strong players would go on after these moves, for a few more. */
+export async function playedOut(settings: GoSettings, moves: readonly string[], think: (go: Go) => Promise<Reading>, most = 6): Promise<string[]> {
+  const go = new Go(settings)
+  for (const m of moves) if (!go.play(m)) throw new Error(`${m} could not be played`)
+  const line: string[] = []
+  while (line.length < most && !go.counting && !go.result) {
+    const { move } = (await think(go)).moves[0]
+    if (move === 'pass' || !go.play(move)) break
+    line.push(go.moves.at(-1)!)
+  }
+  return line
+}
+
 /** Finds the reasons in one game. Lines are kept, so that those worked out while the player thinks are there at once. */
 export class WhyReader {
   private lines = new Map<string, Promise<Line>>()
@@ -318,6 +357,34 @@ export class WhyReader {
     return judgeGo(s * (rival.first.lead - played.first.lead), s * (rival.first.win - played.first.win)) === 'good'
   }
 
+  /** Weighs the last of `moves`, which the player only thinks of, against the best move there. Something is said of every move. */
+  async weigh(moves: readonly string[]): Promise<Trial> {
+    const move = moves.at(-1)!
+    // too slow to play lines on: what a few looks tell
+    if (!this.plies()) return weighQuickly(this.settings, moves, this.think)
+    const earlier = moves.slice(0, -1)
+    const go = this.at(earlier)
+    const colour = go.turn
+    const s = colour === 'b' ? 1 : -1
+    const best = await this.best(go)
+    const why = await this.why(moves)
+    const played = await this.line(moves)
+    const trial = { colour, move, line: played.moves, better: null, betterLine: [] as string[], why }
+    // the coach's advice for every turn has no place in an answer
+    const reason = why ? why.said.replace(/ ?Ask each turn:.*$/, '') : ''
+    if (move === best) return { ...trial, label: 'best', said: `Strong players would play here too. ${reason}`.trim() }
+    if (best === 'pass') return { ...trial, label: 'good', said: 'Strong players would pass: there is nothing left to win.' }
+    const rival = await this.line([...earlier, best])
+    const chances = (l: Line) => (colour === 'b' ? l.first.win : 1 - l.first.win)
+    const cost = { lost: s * (rival.first.lead - played.first.lead), before: chances(rival), after: chances(played) }
+    const label = judgeGo(cost.lost, cost.before - cost.after)
+    if (why && !why.good) return { ...trial, label, said: supposed(reason), better: best, betterLine: rival.moves }
+    if (label === 'good') return { ...trial, label, said: `As good as strong players’ first choice, or nearly. ${reason}`.trim() }
+    const other = { better: best, betterLine: rival.moves }
+    if (s * (rival.last.lead - played.last.lead) < 1) return { ...trial, ...other, why: null, label: 'good', said: 'At first sight a little worse than the best move, but played on, the two come out about the same.' }
+    return { ...trial, ...other, why: null, label, said: supposed(tell(go, { kind: null, points: [], colour, move, label, good: false, owner: otherStone(colour), line: [], begins: otherStone(colour), better: best }, cost)) }
+  }
+
   /** What there is to say of the last of `moves`: its cost, and the reason where one holds. Null where nothing is sure. */
   async why(moves: readonly string[]): Promise<GoWhy | null> {
     const move = moves.at(-1)
@@ -370,7 +437,7 @@ export class WhyReader {
 }
 
 /** A line as numbers for the board, up to the first point played twice: a number can only stand once. */
-export function numbered(go: Go, w: GoWhy, most = SHOWN): { text: string; p: number; as: Stone }[] {
+export function numbered(go: Go, w: Pick<GoWhy, 'line' | 'begins'>, most = SHOWN): { text: string; p: number; as: Stone }[] {
   const out: { text: string; p: number; as: Stone }[] = []
   for (const [i, m] of w.line.slice(0, most).entries()) {
     const p = go.parse(m)
