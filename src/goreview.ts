@@ -128,6 +128,8 @@ export interface Facts {
   /** for the coach: the move lies on the edge early in the game, and how far the better one is, in lines */
   edge?: boolean
   apart?: number | null
+  /** for the coach: what the other side would answer */
+  reply?: string | null
 }
 
 /** The sentences on a move, from what is known of it. With `tell` false they keep the better move to themselves. */
@@ -215,7 +217,8 @@ function judgeMove(g: Go, move: string, i: number, r: Reading, next: Reading, fa
     const [bx, by] = top === 'pass' ? [0, 0] : g.xy(top)
     const edge = p >= 0 && i < g.size * 2 && Math.min(x, y, g.size - 1 - x, g.size - 1 - y) === 0
     const apart = p < 0 || top === 'pass' ? null : Math.max(Math.abs(x - bx), Math.abs(y - by))
-    facing({ ...facts, edge, apart, atari: own.sort((a, b) => b.stones - a.stones)[0] ?? null })
+    const answer = next.moves[0]?.move
+    facing({ ...facts, edge, apart, reply: answer === undefined ? null : answer === 'pass' ? 'pass' : g.name(answer), atari: own.sort((a, b) => b.stones - a.stones)[0] ?? null })
   }
   return { colour, move, label, lost: c.lost, before: c.before, after: c.after, better: facts.better, why: explain(facts) }
 }
@@ -244,10 +247,12 @@ export const COACHING = { off: [], big: ['blunder'], all: ['blunder', 'mistake']
 export type Coaching = keyof typeof COACHING
 export const isCoaching = (s: string): s is Coaching => Object.hasOwn(COACHING, s)
 /** The last move as a coach sees it: what it was worth, and what went wrong without the answer. */
-export async function coachLast(settings: GoSettings, moves: readonly string[], think: (go: Go) => Promise<Reading>): Promise<{ m: GoMoveReview; said: string }> {
+export async function coachLast(settings: GoSettings, moves: readonly string[], think: (go: Go) => Promise<Reading>): Promise<{ m: GoMoveReview; said: string; swing: Swing | null; reply: string | null }> {
   let said = ''
-  const m = await explainLast(settings, moves, think, (f) => (said = explain(f, false)))
-  return { m, said }
+  let facts: Facts | null = null
+  const m = await explainLast(settings, moves, think, (f) => (said = explain((facts = f), false)))
+  const { swing = null, reply = null } = (facts as Facts | null) ?? {}
+  return { m, said, swing, reply }
 }
 
 /** the costliest moves a review reads through, at most, and how costly one must look for that */

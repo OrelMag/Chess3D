@@ -23,6 +23,7 @@ export const pliesFor = (ms: number) => {
   return n < PLIES.least ? 0 : n
 }
 
+import { proverbFor, type ProverbId } from './proverbs'
 /** A position played on. Leads and shares of points are Black's: White's are the same with the sign turned. */
 export interface Line {
   /** the points' names, in the order they are played */
@@ -86,6 +87,8 @@ export interface GoQuestion {
   points: number[]
   text: string
   hint: string
+  /** a proverb that points to the move without naming its place, where one fits */
+  proverb?: ProverbId
 }
 /** Strong players mostly agree on the move, and few of the player's level would find it. */
 const SURE = 0.35
@@ -341,7 +344,8 @@ export class WhyReader {
     const asked = question(go, point, usual, found)
     if (!asked) return null
     const hint = found ? `Look around ${middle(go, found.points)}.` : `Strong players would play somewhere on the ${best[0]} line.`
-    return { colour: go.turn, best, points: found?.points.filter((p) => !go.board[p]) ?? [], ...asked, hint }
+    const proverb = proverbFor({ go, move: go.name(usual), best, reply: other.moves[0], kind: found?.kind ?? null, points: found?.points, hint: true })?.id
+    return { colour: go.turn, best, points: found?.points.filter((p) => !go.board[p]) ?? [], ...asked, hint, ...(proverb ? { proverb } : {}) }
   }
 
   /** Whether the last of `moves` was as good as strong players' first choice, or nearly: on a large board several often are. */

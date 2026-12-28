@@ -4,6 +4,7 @@
  */
 import type { GoBookName } from './course'
 import type { GoSize } from './go'
+import type { ProverbId } from './proverbs'
 import { ENOUGH, settleIn, toldIn, type Learnt as Kept, type Mastery as Known } from './ideas'
 export { asksAbout, ENOUGH, note, type How } from './ideas'
 
@@ -24,7 +25,10 @@ export type Learnt = Kept<Idea>
  * What the player finds unaided, on each size of board by itself: what is plain on 9×9 may be missed on 19×19. Earlier
  * versions kept one count for all sizes, under the idea alone, which stands for a size until that has its own.
  */
-export type Mastery = Known<Idea | `${GoSize}/${Idea}`>
+export type Mastery = Known<Idea | `${GoSize}/${Idea}` | `proverb/${ProverbId}`>
+/** What is known after a proverb was followed unaided, or gone against: the coach says it until it was followed often enough. */
+export const heeded = (m: Mastery, id: ProverbId, followed: boolean): Mastery => ({ ...m, [`proverb/${id}`]: followed ? Math.min(ENOUGH, (m[`proverb/${id}`] ?? 0) + 1) : Math.max(0, (m[`proverb/${id}`] ?? 0) - 1) })
+export const saysProverb = (m: Mastery, id: ProverbId) => (m[`proverb/${id}`] ?? 0) < ENOUGH
 export const knownOn = (m: Mastery, size: GoSize): Known<Idea> =>
   Object.fromEntries((Object.keys(IDEAS) as Idea[]).map((i) => [i, m[`${size}/${i}`] ?? m[i]]).filter(([, n]) => n !== undefined))
 /**

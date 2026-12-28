@@ -1536,7 +1536,14 @@ body:not(.go) .go-only {
   display: none;
 }
 /* while a line is on the board the words make way for it: they covered the far side, or on a phone the near one */
-#coach.following :is(#coach-said, #coach-asked, #coach-off),
+#coach-proverb {
+  padding-left: 10px;
+  border-left: 3px solid var(--brass);
+}
+#coach-proverb[hidden] {
+  display: none;
+}
+#coach.following :is(#coach-said, #coach-proverb, #coach-asked, #coach-off),
 #trying.following #trying-said {
   display: none;
 }

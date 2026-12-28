@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, whynot, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, whynot, proverbs, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'whynot', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'whynot', 'proverbs', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -1601,6 +1601,35 @@ for (const phone of [false, true]) {
 }
 }
 
+if (plays('proverbs')) {
+// ---- proverbs from the go coach: as the first hint, and after a costly move, with a mind for what is known already
+for (const phone of [false, true]) {
+  const table = await fresh(phone ? { viewport: { width: 402, height: 714 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } })
+  p = await table.newPage(); watch(p)
+  await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+  const sit = (moves, size, them) => p.evaluate(([moves, size, them]) => { document.querySelector('#new-game').close(); const g = new staunton.Go({ size, scoring: 'area', komi: 7.5, computer: { [them]: '15k' }, coach: 'why' }); for (const m of moves.split(' ')) g.play(m); staunton.enterGo(g, false) }, [moves, size, them])
+  const known = (n) => p.evaluate((n) => { const m = JSON.parse(localStorage.getItem('staunton.goIdeas') ?? '{}'); if (n !== undefined) localStorage.setItem('staunton.goIdeas', JSON.stringify({ ...m, 'proverb/cut': n })); return m['proverb/cut'] }, n)
+  const say = (m) => p.evaluate((m) => { const i = document.querySelector('#go-typed-move'); i.value = m; i.form.requestSubmit() }, m)
+  const MISTAKE = 'E5 G3 G5 C3 E3 C7 E7 C5 G2 F2 H3 H2 J2 G1 H4 E2 F3 F4 G4 G2 E4 D2 C8 D8'
+  await sit(MISTAKE, 9, 'w'); await p.waitForTimeout(800); await say('B8')
+  await p.waitForSelector('#coach-back:not([hidden])', { timeout: 90000 }); await p.waitForTimeout(400)
+  assert.match(await p.textContent('#coach-proverb'), /^“Cut first, think afterwards”: stones that are apart/); assert.equal(await p.isVisible('#coach-proverb'), true)
+  assert.doesNotMatch(await p.textContent('#coach-said'), /Ask each turn/); assert.doesNotMatch(await p.textContent('#coach'), /D7/, 'the better move is given away')
+  assert.equal(await known(), 0); await p.screenshot({ path: `.shots/e-proverb-${phone ? 'phone' : 'desk'}.png` })
+  await p.click('#coach-line'); assert.equal(await p.isVisible('#coach-proverb'), false); await p.click('#coach-line')
+  // who has followed it often enough hears the reason alone
+  await known(3); await sit(MISTAKE, 9, 'w'); await p.waitForTimeout(500); await say('B8'); await p.waitForSelector('#coach-back:not([hidden])', { timeout: 90000 }); await p.waitForTimeout(300)
+  assert.equal(await p.isVisible('#coach-proverb'), false); assert.equal(await known(), 2)
+  // before a move: the proverb first, then the place
+  await sit('D11 K4 K11 C3 C5 D4 D5 E5 C8 E3 L6 K6 K7 J7 K8 L5 M6 M5 J8 H7 H8 G7 G8 F7 F8 D7 E8', 13, 'b')
+  await p.waitForSelector('#coach-hint:not([hidden])', { timeout: 90000 }); await p.click('#coach-hint')
+  assert.match(await p.textContent('#coach-said'), /weak\. .*“Your opponent’s key point/); assert.equal(await p.textContent('#coach-hint'), 'Another hint')
+  await p.waitForTimeout(400); await p.screenshot({ path: `.shots/e-proverb-hint-${phone ? 'phone' : 'desk'}.png` })
+  await p.click('#coach-hint'); assert.match(await p.textContent('#coach-said'), /Look around C5/); assert.equal(await p.isVisible('#coach-hint'), false)
+  await p.close(); step(`go: proverbs from the coach, ${phone ? 'on a phone' : 'on a desk'}`)
+}
+}
+
 if (plays('goaids')) {
 // the aids during play at go: capture go, liberties and ladders on the board, the rules, the coach
 const table = await fresh({ viewport: { width: 1280, height: 800 } })
@@ -1656,7 +1685,8 @@ const big = () => p.evaluate(() => { const g = new staunton.Go({ size: 9, scorin
 await big()
 if (await p.waitForSelector('#coach-hint:not([hidden])', { timeout: 30000 }).catch(() => null)) {
   assert.match(await p.textContent('#coach-said'), /^Must you answer Black’s last move/); await p.screenshot({ path: '.shots/e-ask.png' })
-  await p.click('#coach-hint'); assert.match(await p.textContent('#coach-said'), /Look around/); assert.doesNotMatch(await p.textContent('#coach-said'), /G5/)
+  await p.click('#coach-hint'); if (await p.isVisible('#coach-hint')) await p.click('#coach-hint') // a proverb may come first
+  assert.match(await p.textContent('#coach-said'), /Look around/); assert.doesNotMatch(await p.textContent('#coach-said'), /G5/)
   step('go: the coach asks before a move that is easily missed')
 }
 await stone('B2'); await p.waitForSelector('#coach:not([hidden])', { timeout: 90000 })

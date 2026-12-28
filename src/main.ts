@@ -36,7 +36,7 @@ import { ENDGAMES, endgameBy, endgameStage, reached, sideOf, slipped, type Endga
 import { progressOf } from './progress'
 import { askChess, CHESS_IDEAS, chessSettle, chessTold, ideaBehind, type ChessMastery, type ChessQuestion } from './chessideas'
 import type { Told } from './ideas'
-import { asksAbout, ENOUGH, IDEAS, knownOn, note, settle as settleIdeas, told, type Mastery } from './goideas'
+import { heeded, saysProverb, asksAbout, ENOUGH, IDEAS, knownOn, note, settle as settleIdeas, told, type Mastery } from './goideas'
 import { coachLast, COACHING, explainLast, isCoaching, isGoFault, REVIEW_RANK, reviewGo, suggestMove, type GoAdvice, type GoMoveReview, type GoReview } from './goreview'
 import { describeSetup, readSetup, type Setup } from './setup'
 import { testFlags } from './testbatch'
@@ -57,6 +57,7 @@ import { CONFIRM_LOOK, numbered, pliesFor, worthStop, RARE, playedOut, WhyReader
 import { goFacts, stillOpen } from './gorules'
 import { factsOf, inDanger, MOVES, whyNot, whyNotTyped, whyStuck, type Fact } from './rules'
 import type { Going } from './teacher.worker'
+import { proverbFor, saidOf, type Fitting, type ProverbId } from './proverbs'
 import { beginner, captureRule, drillStep, FIRST_RANK, gameOf, LIFE_ASKS, LIFE_TITLES, lifeOf, makeSession, markOf, mergeTeaching, nextTopic, noted, onward as onwardIn, over, rankAfter, readTeaching, settled, taskOf, topicBy, watchedFor, type Chance, type DrillKind, type Stage as TeacherStage, type Task, type Teaching } from './teacher'
 import { drawTeacher } from './ui/teacher'
 import { BOOKS, chessStage, GO_BOOKS, goFollow, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type GoStep, type Shown } from './course'
@@ -1158,7 +1159,7 @@ function whyReader(g: Go): WhyReader {
   return whys.reader
 }
 /** the question before the player's move, and whether the hint was asked for */
-let goAsked: { g: Go; key: string; q: GoQuestion; hinted: boolean; /** not put to the player, who finds such moves by now */ silent: boolean } | null = null
+let goAsked: { g: Go; key: string; q: GoQuestion; hinted: boolean; /** the first hint, a proverb, was given */ nudged?: boolean; /** not put to the player, who finds such moves by now */ silent: boolean } | null = null
 /** Looks for a question while the player thinks, then at what else the move will be measured against. */
 async function whyLooks(g: Go) {
   const key = movesKey(g)
@@ -1182,8 +1183,8 @@ async function whyLooks(g: Go) {
     await reader.prepare(g.moves)
   }
 }
-/** The question on the position as it stands. It joins a remark in passing on the last move; a move shown needs no question. */
-const askedNow = (g: Go) => (goAsked?.g === g && !goAsked.silent && goAsked.key === movesKey(g) && reasoned(g) && !g.result && !g.counting && !goLooking(g) && (!coachNow(g) || coachNow(g)!.passing) && !(goAdvice?.g === g && goAdvice.key === goAsked.key) ? goAsked : null)
+/** The question on the position as it stands; once put it stays, though a look turns out slow meanwhile. It joins a remark in passing on the last move; a move shown needs no question. */
+const askedNow = (g: Go) => (goAsked?.g === g && !goAsked.silent && goAsked.key === movesKey(g) && coached(g) && goCoachOf(g) === 'why' && !g.result && !g.counting && !goLooking(g) && (!coachNow(g) || coachNow(g)!.passing) && !(goAdvice?.g === g && goAdvice.key === goAsked.key) ? goAsked : null)
 /** Says why the player's last move was good or costly, where that is sure; true when the game should stop for it. */
 async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
   const key = movesKey(g)
@@ -1200,8 +1201,14 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
     if (!still()) return false
     // a move neither found nor costly says nothing of what the player saw
     if (idea && (w || answered)) {
-      const how = w && !w.good ? 'missed' : goAdvice?.g === g && goAdvice.key === before ? 'shown' : asked?.hinted ? 'hint' : asked && !asked.silent ? 'asked' : 'alone'
+      const how = w && !w.good ? 'missed' : goAdvice?.g === g && goAdvice.key === before ? 'shown' : asked?.hinted || asked?.nudged ? 'hint' : asked && !asked.silent ? 'asked' : 'alone'
       note((g.learnt ??= { seen: [] }), { before, idea, how, hard: !!asked })
+      // found unaided where a proverb pointed to it: one that is followed often enough need not be said
+      const heard = proverbsOf(g)
+      if (asked?.q.proverb && (how === 'alone' || how === 'asked') && !heard.has(asked.q.proverb)) {
+        heard.set(asked.q.proverb, '')
+        write('staunton.goIdeas', heeded(mastery(), asked.q.proverb, true))
+      }
     }
     if (!w) {
       // the answer to a question is not met with silence
@@ -1220,7 +1227,7 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
       if (!still()) return false
       stop = (r.moves.find((m) => m.move === earlier.parse(w.move))?.p ?? 0) < RARE
     }
-    goCoached = { g, key, m: w, said: w.said, why: w, passing: !stop }
+    goCoached = { g, key, m: w, said: w.said, why: w, passing: !stop, proverb: stop && !w.good ? proverbOn(g, w.better, w.kind, w.points, w.line[0]) : null }
     coachLine = false
     return stop
   } finally {
@@ -1285,11 +1292,29 @@ function showGoIdeas(g: Go) {
   drawIdeas('go-ideas', l ? told(l, g.moves) : [], knownOn(mastery(), g.size), IDEAS, (n) => String(n + 1), goLook, `You have found this unaided in enough games on ${g.size}×${g.size}, so there the coach no longer asks.`)
 }
 /** the move the coach stopped the game at, and those the player stood by */
-let goCoached: { g: Go; key: string; m: Pick<GoMoveReview, 'colour' | 'move' | 'label' | 'better'> & Partial<Pick<GoMoveReview, 'lost' | 'before' | 'after'>>; said: string; why?: GoWhy; /** said in passing: the game goes on */ passing?: boolean } | null = null
+let goCoached: { g: Go; key: string; m: Pick<GoMoveReview, 'colour' | 'move' | 'label' | 'better'> & Partial<Pick<GoMoveReview, 'lost' | 'before' | 'after'>>; said: string; why?: GoWhy; proverb?: Fitting | null; /** said in passing: the game goes on */ passing?: boolean } | null = null
 /** whether the board shows what follows the move, or what would have followed elsewhere */
 let coachLine = false
 let coachLettered = false
 const stoodBy = new WeakMap<Go, Set<string>>()
+/** the proverbs a game has met, each with the moves it was said at, or none where it was followed */
+const proverbsMet = new WeakMap<Go, Map<ProverbId, string>>()
+const proverbsOf = (g: Go) => proverbsMet.get(g) ?? (proverbsMet.set(g, new Map()), proverbsMet.get(g)!)
+/** The proverb that the player's last move went against: each is said once a game, and not at all to who has followed it often enough. */
+function proverbOn(g: Go, better: string | null, kind: GoWhy['kind'], points: number[], reply?: string | null): Fitting | null {
+  if (!better) return null
+  const earlier = Go.restore({ settings: g.settings, moves: g.moves.slice(0, -1), dead: [], counting: false, result: null })
+  const fits = proverbFor({ go: earlier, move: g.moves.at(-1)!, best: better, reply, kind, points })
+  if (!fits) return null
+  const met = proverbsOf(g)
+  const key = movesKey(g)
+  // the same mistake made again after it was taken back hears the same again
+  if (met.has(fits.id)) return met.get(fits.id) === key ? fits : null
+  const says = saysProverb(mastery(), fits.id)
+  met.set(fits.id, says ? key : '')
+  write('staunton.goIdeas', heeded(mastery(), fits.id, false))
+  return says ? fits : null
+}
 /** Looks at the player's last move before the computer answers it; true when it was bad enough to stop at. */
 async function coachHolds(g: Go, still: () => boolean): Promise<boolean> {
   const key = movesKey(g)
@@ -1298,11 +1323,13 @@ async function coachHolds(g: Go, still: () => boolean): Promise<boolean> {
     await paced(g)
     if (!still() || !coached(g)) return false
     if (reasoned(g)) return await whyHolds(g, still)
-    const { m, said } = goCoached?.g === g && goCoached.key === key ? goCoached : await coachLast(g.settings, g.moves, (position) => coachThinks(g, position))
+    const before = goCoached?.g === g && goCoached.key === key ? goCoached : null
+    const { m, said, ...more } = before ? { ...before, swing: null, reply: null } : await coachLast(g.settings, g.moves, (position) => coachThinks(g, position))
     if (!still() || !(COACHING[goCoachOf(g) as keyof typeof COACHING] as readonly string[]).includes(m.label)) return false
     // where the device is too slow for the reasons asked for, it stops no more often than with them
     const passing = goCoachOf(g) === 'why' && !worthStop(g.size, m.lost ?? 0, (m.before ?? 0) - (m.after ?? 0))
-    goCoached = { g, key, m, said, passing }
+    const { swing, reply } = more
+    goCoached = { g, key, m, said, passing, proverb: before ? before.proverb : passing ? null : proverbOn(g, m.better, swing?.kind ?? null, swing ? [g.parse(swing.at)!] : [], reply) }
     // the note on fetching or starting the network
     say(null)
     showGo(false)
@@ -1325,11 +1352,16 @@ function showCoach(g: Go) {
   const asked = askedNow(g)
   $('coach').hidden = !c && !asked
   button('coach-hint').hidden = !asked || asked.hinted
+  button('coach-hint').textContent = asked?.nudged ? 'Another hint' : 'Give me a hint'
   button('coach-on').hidden = !!asked
   button('coach-show').textContent = asked ? 'Show me the move' : 'Show a better move'
-  const line = c?.why && coachLine && !c.passing ? numbered(g, c.why) : []
+  // the stones a proverb speaks of bear a triangle until the line is shown
+  const told = c && !c.passing && !asked ? (c.proverb ?? null) : null
+  $('coach-proverb').hidden = !told
+  if (told) $('coach-proverb').textContent = saidOf(told.id)
+  const line = c?.why && coachLine && !c.passing ? numbered(g, c.why) : (told?.points ?? []).map((p) => ({ text: '△', p }))
   if (line.length || coachLettered) showLetters(line)
-  $('coach').classList.toggle('following', !!line.length)
+  $('coach').classList.toggle('following', !!line.length && coachLine)
   coachLettered = !!line.length
   $('coach-asked').hidden = !asked || !c
   if (asked) {
@@ -1337,7 +1369,7 @@ function showCoach(g: Go) {
     button('coach-back').hidden = button('coach-line').hidden = true
     button('coach-show').hidden = false
     // under the remark on the last move, where there is one: that stayed up through the turn, and the question was never seen
-    $(c ? 'coach-asked' : 'coach-said').textContent = `${asked.q.text}${asked.hinted ? ` ${asked.q.hint}` : ''}`
+    $(c ? 'coach-asked' : 'coach-said').textContent = `${asked.q.text}${asked.hinted ? ` ${asked.q.hint}` : asked.nudged ? ` ${saidOf(asked.q.proverb!)}` : ''}`
   }
   if (!c) return
   // what to ask oneself each turn is left out beside a question: on a phone the card covers the board's near lines
@@ -1350,7 +1382,8 @@ function showCoach(g: Go) {
   button('coach-line').setAttribute('aria-pressed', String(coachLine))
   button('coach-on').textContent = good ? 'Go on' : 'Play on'
   button('coach-on').classList.toggle('primary', good)
-  tellCoach(c)
+  // a proverb says what to bear in mind, in place of what to ask each turn: the card lies over the board on a phone
+  tellCoach(told ? { ...c, said: c.said.replace(/ Ask each turn:.*$/, '') } : c)
   button('coach-show').hidden = !c.m.better || c.m.better === 'pass'
 }
 function tellCoach(c: NonNullable<typeof goCoached>) {
@@ -1359,7 +1392,9 @@ function tellCoach(c: NonNullable<typeof goCoached>) {
 button('coach-hint').onclick = () => {
   if (!go) return chessCoach.hint()
   if (!goAsked || go !== goAsked.g) return
-  goAsked.hinted = true
+  // first a proverb, which leaves the finding to the player, then the place
+  if (!goAsked.nudged && goAsked.q.proverb && saysProverb(mastery(), goAsked.q.proverb)) goAsked.nudged = true
+  else goAsked.hinted = true
   showGo(false)
 }
 button('coach-line').onclick = () => {
