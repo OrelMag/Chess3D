@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { beginner } from '../src/teacher'
 import { gamesToAdd, mergeIdeas, mergeLearning, mergeLessons, mergeTrained, packBackup, readBackup, type Backup, type Learning } from '../src/backup'
 import { Game, type Settings } from '../src/game'
 import { Go } from '../src/go'
@@ -19,7 +20,7 @@ const go = (moves: string, entry = 'g') => {
 const MATE = 'e2e4 e7e5 d1h5 b8c6 f1c4 g8f6 h5f7'
 const OPEN = 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6'
 const learning: Learning = { seen: ['p1'], learnt: ['first/x'], goSolved: ['easy-1'], chessCourse: 3, tacticsCourse: 0, strategyCourse: 0, goCourse: 1, goTacticsCourse: 0, goStrategyCourse: 0 }
-const backup = (games: Backup['games']): Backup => ({ games, lessons: { 'a/6': { runs: 1, due: 5 }, 'a/8': { runs: 5, due: null } }, openings: { italian: { times: 2, clean: 1 } }, endgames: {}, ideas: { chess: { fork: 3 }, go: { answer: 0 } }, learning })
+const backup = (games: Backup['games']): Backup => ({ games, lessons: { 'a/6': { runs: 1, due: 5 }, 'a/8': { runs: 5, due: null } }, openings: { italian: { times: 2, clean: 1 } }, endgames: {}, ideas: { chess: { fork: 3 }, go: { answer: 0 } }, teacher: { ...beginner('rules'), known: { net: { runs: 2, due: 9 } } }, learning })
 const reviewed = (e: ChessEntry): ChessEntry => ({
   ...e,
   review: { scores: Array(e.moves + 1).fill(0), labels: Array(e.moves).fill('best'), faults: [{ ply: 6, by: 'b', san: 'Nf6', uci: 'g8f6', fen: '', verdict: 'blunder', better: { uci: 'g7g6', san: 'g6' } }] },

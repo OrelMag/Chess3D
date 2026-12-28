@@ -17,7 +17,7 @@ import { fits, kept as keptPictures, photographed, portray, SHAPES } from './sce
 import { Table, type Stones } from './scene/table'
 import { nameGoMove, nameGoOpening } from './gonames'
 import { GO_BOWLS, GO_STANDS, GO_STONES, GO_WOODS, isGoBowls, isGoStand, isGoStones, isGoWood } from './scene/goban'
-import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type GoProblemSettings, type SavedGo, type Scoring, type Stone } from './go'
+import { Go, handicapKomi, handicapPoints, mostHandicap, otherStone, readSgf, type GoResult, type GoSize, type GoProblemSettings, type GoSettings, type SavedGo, type Scoring, type Stone } from './go'
 import { GoPlayer } from './engine/goai'
 import { PEOPLE, STRONGEST } from './engine/networks'
 import { appleMobile, barGraphics, chooseGraphics, crashedAfter, crashedDoing, graphicsBarred, graphicsCrashed, graphicsLikely, graphicsPhase, graphicsWanted, hasGraphics, liveBoardFall, liveBoardFell, showingLive, useGraphics } from './engine/graphics'
@@ -56,7 +56,10 @@ import { readGroup, type GroupRead } from './goread'
 import { CONFIRM_LOOK, numbered, pliesFor, worthStop, RARE, WhyReader, type GoQuestion, type GoWhy } from './gowhy'
 import { goFacts, stillOpen } from './gorules'
 import { factsOf, inDanger, MOVES, whyNot, whyNotTyped, whyStuck, type Fact } from './rules'
-import { BOOKS, chessStage, GO_BOOKS, goFollow, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type Shown } from './course'
+import type { Going } from './teacher.worker'
+import { beginner, captureRule, drillStep, FIRST_RANK, gameOf, LIFE_ASKS, LIFE_TITLES, lifeOf, makeSession, markOf, mergeTeaching, nextTopic, noted, onward as onwardIn, over, rankAfter, readTeaching, settled, taskOf, topicBy, watchedFor, type Chance, type DrillKind, type Stage as TeacherStage, type Task, type Teaching } from './teacher'
+import { drawTeacher } from './ui/teacher'
+import { BOOKS, chessStage, GO_BOOKS, goFollow, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type GoStep, type Shown } from './course'
 import { cornerKey, cornerProblem, CORNERS, pickCorner } from './corners'
 import { GO_LEVELS, hintPoints, leadsHome, pickGoProblem, region, solution, standing, wanted, type GoLevel, type GoProblem, type GoStage } from './goproblems'
 import { deadKey, encode, newId, ONLINE_VERSION, readAnswer, readMessage, readOffer, reconcile, type Invite, type Message, type Offer } from './online'
@@ -1002,7 +1005,9 @@ function coachThinks(of: Go, position: Go): Promise<Reading> {
  * page (docs/iphone-gpu.md).
  */
 const coached = (g: Go) => coachable(g) && goPlayer.lookAt(g.size) < SLOWEST
-const coachable = (g: Go) => isCoaching(prefs.goCoach) && prefs.goCoach !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(goPlayer.gpu && page === 'live')
+/** what the coach does in this game: the player's choice, or the teacher's in a game of a session */
+const goCoachOf = (g: Go) => g.settings.coach ?? prefs.goCoach
+const coachable = (g: Go) => isCoaching(goCoachOf(g)) && goCoachOf(g) !== 'off' && !!g.settings.computer && !watching(g) && !g.settings.capture && !g.settings.problem && !g.clock && !(goPlayer.gpu && page === 'live')
 const SLOWEST = 4000
 /** the turns of each game that found the device too slow for what the coach was asked for */
 const slowTurns = new WeakMap<Go, number>()
@@ -1025,7 +1030,7 @@ function coachLooks(g: Go) {
     .then((): Promise<unknown> | void => {
       if (go !== g || movesKey(g) !== key || g.counting || g.result || !coached(g)) return
       if (reasoned(g)) return whyLooks(g)
-      if (prefs.goCoach === 'why') tooSlow(g, `This device is too slow for the coach’s reasons and questions on ${g.size}×${g.size}. It still stops at costly moves.`)
+      if (goCoachOf(g) === 'why') tooSlow(g, `This device is too slow for the coach’s reasons and questions on ${g.size}×${g.size}. It still stops at costly moves.`)
       return coachThinks(g, copyGame(g))
     })
     .catch(() => undefined)
@@ -1036,7 +1041,7 @@ function coachLooks(g: Go) {
  */
 let pacing: { g: Go; done: Promise<void> } | null = null
 function paced(g: Go): Promise<void> {
-  if (prefs.goCoach !== 'why' || !coached(g)) return Promise.resolve()
+  if (goCoachOf(g) !== 'why' || !coached(g)) return Promise.resolve()
   if (pacing?.g !== g) {
     const position = copyGame(g)
     const settle = async () => {
@@ -1050,7 +1055,7 @@ function paced(g: Go): Promise<void> {
   return pacing.done
 }
 /** Whether the coach gives reasons here: where a line can be played on in time, to check them. */
-const reasoned = (g: Go) => coached(g) && prefs.goCoach === 'why' && pliesFor(goPlayer.lookAt(g.size)) > 0
+const reasoned = (g: Go) => coached(g) && goCoachOf(g) === 'why' && pliesFor(goPlayer.lookAt(g.size)) > 0
 /**
  * KataGo's own network, to confirm the coach's reasons on the larger boards, where the other finds fewer and is wrong
  * more often: where it may read moves through, once it is there, and on a card fast enough.
@@ -1138,6 +1143,15 @@ async function whyHolds(g: Go, still: () => boolean): Promise<boolean> {
     }
   }
 }
+/** What is kept of the go teacher: null before its first session. */
+let taughtKept: Teaching | null | undefined
+const teaching = () => (taughtKept === undefined ? (taughtKept = readTeaching(read('staunton.teacher'))) : taughtKept)
+function keepTeaching(t: Teaching) {
+  taughtKept = t
+  write('staunton.teacher', t)
+}
+/** the task of the teacher's session that the game on the table is */
+const taught = (g: Go | null) => (g?.settings.taught ? taskOf(teaching()?.session, g.settings.taught) : null)
 /** what the player finds without being asked, from earlier guided games */
 const mastery = () => read<Mastery>('staunton.goIdeas') ?? {}
 /** After a guided game, at chess or at go: the ideas it turned on, which of them were seen, and a lesson for those that were not. */
@@ -1197,9 +1211,9 @@ async function coachHolds(g: Go, still: () => boolean): Promise<boolean> {
     if (!still() || !coached(g)) return false
     if (reasoned(g)) return await whyHolds(g, still)
     const { m, said } = goCoached?.g === g && goCoached.key === key ? goCoached : await coachLast(g.settings, g.moves, (position) => coachThinks(g, position))
-    if (!still() || !(COACHING[prefs.goCoach as keyof typeof COACHING] as readonly string[]).includes(m.label)) return false
+    if (!still() || !(COACHING[goCoachOf(g) as keyof typeof COACHING] as readonly string[]).includes(m.label)) return false
     // where the device is too slow for the reasons asked for, it stops no more often than with them
-    const passing = prefs.goCoach === 'why' && !worthStop(g.size, m.lost ?? 0, (m.before ?? 0) - (m.after ?? 0))
+    const passing = goCoachOf(g) === 'why' && !worthStop(g.size, m.lost ?? 0, (m.before ?? 0) - (m.after ?? 0))
     goCoached = { g, key, m, said, passing }
     // the note on fetching or starting the network
     say(null)
@@ -1302,7 +1316,9 @@ button('coach-on').onclick = () => {
   void goReply()
 }
 button('coach-off').onclick = () => {
-  if (go) prefs.goCoach = 'off'
+  // in the teacher's game it is this game's coach that stops
+  if (go?.settings.coach) go.settings.coach = 'off'
+  else if (go) prefs.goCoach = 'off'
   else prefs.coach = 'off'
   savePrefs()
   button('coach-on').click()
@@ -1507,7 +1523,7 @@ async function handOver(why: string) {
   void shelvedAll().then(() => location.replace(hop))
 }
 /** Whether the lines are named at the edge: when it is wished, and in lessons, which speak of points by name. */
-const lettered = (g: Go | null) => prefs.goCoordinates || !!g?.settings.problem?.course
+const lettered = (g: Go | null) => prefs.goCoordinates || !!g?.settings.problem?.course || (!!g?.settings.problem && !!taught(g))
 /** how far the curtain's bar has come with the scene made and the board photographed, the page that plays taking the rest */
 const [SCENE, PICTURED] = [0.3, 0.8]
 /** The shapes this device's page last had, upright and on its side, for the photographs to be taken for both at once. */
@@ -1879,6 +1895,7 @@ function showGo(animate: boolean) {
   $('go-estimated').hidden = !estimate
   if (estimate) $('go-estimated').textContent = aheadSentence(estimate)
   $('go-reviewing').hidden = !r
+  tendTaught(g)
   showGoIdeas(g)
   // the network judges ground, which capture go is not about
   button('go-review-start').hidden = !!review || g.moves.length < 2 || !!g.settings.capture
@@ -1914,6 +1931,9 @@ const captureEnd = (g: Go, winner: Stone) => {
  * they were taken again, so that a ladder is still seen when it is over. Once it is done, how it goes on as well.
  */
 function lessonNumbers(g: Go): { text: string; p: number; as?: Stone }[] {
+  // the stones an exercise is about bear a triangle, as in a diagram, until the first move
+  const drill = !g.moves.length && drillOf(g.settings.problem!.course!)
+  if (drill) return drill.show!.map((m) => ({ text: '△', p: g.parse(m)! }))
   const all = [...g.moves, ...(goFollow(goLessonOf(g).told, g.moves)?.moves ?? [])]
   const at = new Map<number, { n: number[]; by: Stone; later: boolean }>()
   for (const [i, m] of all.entries()) {
@@ -2017,6 +2037,13 @@ function goProblemTitle(g: Go): string {
   }
   return `${GO_LEVELS[p.level]} problem ${p.id.split('-')[1]}. Black to play.${p.ask ? ` ${p.ask}` : ''}`
 }
+/**
+ * A game under way waits while something else is set on the board. The teacher's own games do not: they would take the
+ * place of the player's, which may have waited since before the session.
+ */
+function putAside(from: Go | null) {
+  if (from && !from.settings.problem && !from.settings.taught) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
+}
 /** Sets a problem on the board: this one, or one not solved yet of the level chosen. */
 async function startGoProblem(id?: string) {
   const from = go
@@ -2030,7 +2057,7 @@ async function startGoProblem(id?: string) {
   if (go !== from) return
   // a game of go under way waits to be taken up again, and has its place in the library before it is put aside
   if (from) shelveGo(from, true)
-  if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
+  putAside(from)
   // one given up ends the run of those solved in a row
   const left = from?.settings.problem
   if (left && !left.corner && !left.endgame && !left.lesson && !left.course && left.done !== 'solved') {
@@ -2044,7 +2071,7 @@ async function startGoProblem(id?: string) {
 function startGoEndgame(id = 'any') {
   const from = go
   if (from) shelveGo(from, true)
-  if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
+  putAside(from)
   const last = from?.settings.problem?.endgame ? from.settings.problem.id : undefined
   const e = pickGoEndgame(id, new Set(prefs.goSolved), last)
   enterGo(new Go({ size: 9, scoring: 'area', komi: endgameKomi(e), setup: { b: e.b, w: e.w }, first: 'b', problem: { id: e.id, endgame: true } }), !!from)
@@ -2053,7 +2080,7 @@ function startGoEndgame(id = 'any') {
 function startCorner() {
   const from = go
   if (from) shelveGo(from, true)
-  if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
+  putAside(from)
   const last = from?.settings.problem?.corner && cornerKey(from.settings.problem.id, from.settings.problem.corner.side)
   const { id, side, way } = pickCorner(prefs.goCorner, prefs.goCornerSide, new Set(prefs.goSolved), last || undefined)
   const p = cornerProblem(id, side, way)!
@@ -2102,11 +2129,12 @@ async function goProblemTurn(g: Go) {
     if (!prefs.goSolved.includes(id)) prefs.goSolved = [...prefs.goSolved, id]
     if (!corner && !endgame) prefs.goStreak = g.settings.problem!.missed ? 0 : prefs.goStreak + 1
     savePrefs()
+    taskDone(g)
   }
   if (s.stage !== 'reply' && s.stage !== 'unknown') {
     showGo(false)
     // the verdict, and what to do next, are in the menu, which a phone keeps closed; first the last stone comes down
-    if (s.stage !== 'yours') setTimeout(() => go === g && goStanding(g)?.stage === s.stage && openPanel(true), 900)
+    if (s.stage !== 'yours' && !taught(g)) setTimeout(() => go === g && goStanding(g)?.stage === s.stage && openPanel(true), 900)
     return
   }
   answering = g
@@ -2145,6 +2173,7 @@ async function answerGoProblem() {
   if (!g || !p) return
   const again = new Go({ ...g.settings, problem: { ...g.settings.problem!, missed: true, done: g.settings.problem!.done ?? 'shown' } })
   answering = again
+  taskDone(again)
   enterGo(again)
   for (const m of solution(p)) {
     await new Promise((done) => setTimeout(done, 1000))
@@ -2232,7 +2261,7 @@ button('go-problem-again').onclick = () => {
   showGo(false)
 }
 button('go-problem-answer').onclick = () => void answerGoProblem()
-button('go-problem-next').onclick = () => void (go?.settings.problem?.lesson ? startLesson() : go?.settings.problem?.corner ? startCorner() : go?.settings.problem?.endgame ? startGoEndgame() : startGoProblem())
+button('go-problem-next').onclick = () => void (taught(go) ? nextTask() : go?.settings.problem?.lesson ? startLesson() : go?.settings.problem?.corner ? startCorner() : go?.settings.problem?.endgame ? startGoEndgame() : startGoProblem())
 button('go-problem-leave').onclick = () => {
   const aside = read<SavedGo>('staunton.goAside')
   write('staunton.goAside', null)
@@ -2754,7 +2783,7 @@ const course = () => {
   if (!c || (!go && !started)) return null
   if (go) {
     const { told, ...where } = goLessonOf(go)
-    return { go: true, ...where, told, now: goStage(told, go.moves) }
+    return { go: true as const, ...where, told, now: goStage(told, go.moves) }
   }
   const { book, steps, step } = lessonHere()
   return { go: false, book, step, of: steps.length, told: steps[step], now: chessStage(steps[step], game.history) as CourseStage }
@@ -2762,6 +2791,9 @@ const course = () => {
 /** The lesson at go that is on the board. */
 function goLessonOf(g: Go) {
   const c = g.settings.problem!.course!
+  // an exercise of the teacher's
+  const drill = drillOf(c)
+  if (drill) return { book: 'gofirst' as GoBookName, step: 0, of: 1, told: drill }
   const book: GoBookName = isGoBook(c.book) ? c.book : 'gofirst'
   const steps = GO_BOOKS[book].steps()
   const step = Math.min(c.step, steps.length - 1)
@@ -2806,7 +2838,7 @@ function startCourse(book: AnyBook, step = prefs[COURSE_PREF[book]]) {
   if (!isGoBook(book)) return begin({ elo: prefs.elo, playerElo: prefs.elo, player: 'w', time: null, start: BOOKS[book].steps()[step].fen, course: { step, book } })
   const from = go
   if (from) shelveGo(from, true)
-  if (from && !from.settings.problem) write('staunton.goAside', !from.settings.online && from.moves.length && !from.result ? from.save() : null)
+  putAside(from)
   const { b, w, size = 9 } = GO_BOOKS[book].steps()[step]
   enterGo(new Go({ size, scoring: 'area', komi: 7, setup: { b, w }, first: 'b', problem: { id: `course-${book}-${step}`, course: { step, book } } }), !from)
 }
@@ -2844,6 +2876,7 @@ async function courseGoTurn(g: Go) {
     return showGo(true)
   }
   courseHint = true
+  markProblem(g, { missed: true })
   g.undo()
   goViewed = null
   showGo(true)
@@ -2852,8 +2885,10 @@ async function courseGoTurn(g: Go) {
 function courseDone() {
   const c = course()!
   courseHint = false
-  if (courseWatched) return showCourse()
-  prefs[COURSE_PREF[c.book]] = c.step + 1
+  if (go) taskDone(go)
+  if (courseWatched || (go && drillOf(go.settings.problem!.course!))) return showCourse()
+  // the teacher has an order of its own, and leaves the place in the lessons alone
+  if (!taught(go)) prefs[COURSE_PREF[c.book]] = c.step + 1
   const key = `${c.book}/${c.told.title}`
   if (!prefs.learnt.includes(key)) prefs.learnt = [...prefs.learnt, key]
   savePrefs()
@@ -2864,20 +2899,25 @@ new ResizeObserver(() => document.body.style.setProperty('--card', `${$('course'
 /** The card over the board: what the lesson says, and the way on. */
 function showCourse() {
   const c = course()
-  document.body.classList.toggle('course', !!c)
-  $('course').hidden = !c
-  if (!c) return
+  const task = taught(go)
+  const card = !!c || (!!task && task.kind !== 'game')
+  document.body.classList.toggle('course', card)
+  $('course').hidden = !card
+  button('course-back').hidden = !!task
+  if (!c) return card ? showProblemCard(go!, task!) : undefined
+  button('course-show').textContent = 'Show me'
   const { told, now, step, of } = c
   const last = step === of - 1
   $('course-count').textContent = `${c.book === 'gofirst' ? 'Go' : c.book === 'first' ? 'Chess' : bookOf(c.book).name}, lesson ${step + 1} of ${of}`
   $('course-title').textContent = told.title
   const follow = go && goFollow(goLessonOf(go).told, go.moves)
   $('course-text').textContent = now === 'done' ? `${told.done}${follow ? ` ${follow.say}` : ''}` : told.text
+  if (task) $('course-count').textContent = taskCount(task)
   // a lesson of several moves can be watched first, then tried
   const made = go ? go.moves.length : game.ply
   const long = !!(go ? goLessonOf(go).told.then : lessonHere().steps[step].turns.length > 1)
   const over = courseWatched && now === 'done'
-  button('course-watch').hidden = !long || (!courseWatched && made > 0)
+  button('course-watch').hidden = !long || (!courseWatched && made > 0) || task?.kind === 'drill'
   button('course-watch').disabled = courseWatched && !over
   button('course-watch').textContent = over ? 'Try it yourself' : courseWatched ? 'Watch…' : 'Watch it first'
   button('course-watch').classList.toggle('primary', over)
@@ -2894,6 +2934,10 @@ function showCourse() {
   const on = AFTER_BOOK[c.book]
   button('course-next').textContent = last && now === 'done' ? (on ? bookOf(on).name : 'Play a game') : now === 'done' ? 'Next' : 'Skip'
   button('course-next').hidden = last && now !== 'done'
+  if (task) {
+    button('course-next').textContent = now === 'done' ? 'Go on' : 'Skip'
+    button('course-next').hidden = false
+  }
   button('course-next').classList.toggle('primary', now === 'done' && !over)
 }
 button('course-back').onclick = () => {
@@ -2903,6 +2947,7 @@ button('course-back').onclick = () => {
 const AFTER_BOOK: Partial<Record<AnyBook, AnyBook>> = { first: 'tactics', tactics: 'strategy', gofirst: 'gotactics', gotactics: 'gostrategy' }
 const bookOf = (b: AnyBook): { name: string; about: string; steps: () => { title: string }[] } => (isGoBook(b) ? GO_BOOKS[b] : BOOKS[b])
 button('course-next').onclick = () => {
+  if (taught(go)) return nextTask()
   const c = course()
   if (!c) return
   if (c.step < c.of - 1) return startCourse(c.book, c.step + 1)
@@ -2913,8 +2958,9 @@ button('course-next').onclick = () => {
 /** Makes the move that is asked for. */
 button('course-watch').onclick = async () => {
   const c = course()
-  if (!c) return
-  if (courseWatched) return startCourse(c.book, c.step)
+  if (!c) return taught(go) ? button('go-problem-hint').click() : undefined
+  if (courseWatched) return taught(go) ? startTask() : startCourse(c.book, c.step)
+  if (go) markProblem(go, { missed: true })
   courseWatched = true
   showCourse()
   const [g, chess] = [go, game]
@@ -2926,7 +2972,11 @@ button('course-watch').onclick = async () => {
     await new Promise((done) => setTimeout(done, c.go ? 650 : 900))
   }
 }
-button('course-show').onclick = courseMove
+button('course-show').onclick = () => {
+  if (!course()) return taught(go) ? button(goStanding(go!)?.stage === 'failed' ? 'go-problem-again' : 'go-problem-answer').click() : undefined
+  if (go) markProblem(go, { missed: true })
+  courseMove()
+}
 function courseMove() {
   const c = course()
   if (c?.now !== 'yours') return
@@ -2947,6 +2997,221 @@ for (const id of ['chess-lessons', 'go-lessons'])
   button(id).onclick = () => {
     dialog('new-game').close('lessons')
     startCourse(id === 'go-lessons' ? 'gofirst' : 'first')
+  }
+
+// ---- the go teacher --------------------------------------------------------------
+/** The exercise that a step of the lessons is, when its book is none of the books but the teacher's. */
+function drillOf(c: { step: number; book?: string }): GoStep | null {
+  const [, kind, n] = /^drill\/(\w+)\/(\d+)$/.exec(c.book ?? '') ?? []
+  return kind ? drillStep(kind as DrillKind, Number(n), c.step) : null
+}
+/** The place in the session, told over each task. */
+function taskCount(t: Task) {
+  const s = teaching()!.session!
+  return `${topicBy(t.from ?? s.topic)!.name}${t.from ? ', from before' : ''}: ${s.at + 1} of ${s.tasks.length}`
+}
+/** Begins the task under way, on the board. */
+async function startTask() {
+  const s = teaching()?.session
+  if (!s || over(s)) return openTeacher()
+  const t = s.tasks[s.at]
+  const mark = markOf(s)
+  const from = go
+  let next: Go
+  const problem = (b: string[], w: string[], problem: GoProblemSettings, size: GoSize = 19, more: Partial<GoSettings> = {}) => new Go({ size, scoring: 'territory', komi: 0, setup: { b, w }, first: 'b', problem, taught: mark, ...more })
+  if (t.kind === 'lesson' || t.kind === 'drill') {
+    const course = t.kind === 'drill' ? { step: t.way, book: `drill/${t.of}/${t.n}` } : { step: GO_BOOKS[t.book].steps().findIndex((x) => x.title === t.title), book: t.book }
+    const { b, w, size = 9 } = drillOf(course) ?? GO_BOOKS[course.book as GoBookName].steps()[course.step]
+    next = problem(b, w, { id: `course-${course.book}-${course.step}`, course }, size, { scoring: 'area', komi: 7 })
+  } else if (t.kind === 'problem') {
+    let all: Map<string, GoProblem>
+    try {
+      all = await loadGoProblems()
+    } catch {
+      openTeacher()
+      return void ($('teacher-note').textContent = 'The problems could not be fetched. Check the connection, then press Go on, or skip this one.')
+    }
+    // something else was chosen meanwhile
+    if (go !== from || markOf(teaching()?.session ?? s) !== mark) return
+    const p = all.get(t.id)!
+    next = problem(p.b, p.w, { id: p.id })
+  } else if (t.kind === 'corner') {
+    const p = cornerProblem(t.id, t.side, t.way)!
+    next = problem(p.b, p.w, { id: t.id, corner: { side: t.side, way: t.way } })
+  } else if (t.kind === 'endgame') {
+    const e = goEndgameBy(t.id)!
+    next = problem(e.b, e.w, { id: e.id, endgame: true }, 9, { scoring: 'area', komi: endgameKomi(e) })
+  } else next = gameOf(t.play, teaching()!.rank, mark, computerName, CROSSCUT)
+  if (dialog('teacher').open) dialog('teacher').close()
+  courseHint = courseWatched = false
+  courseRule = null
+  if (from) shelveGo(from, true)
+  putAside(from)
+  openPanel(false)
+  enterGo(next, !from)
+  if (t.kind === 'game' && table) rule(`${'capture' in t.play ? `Now capture go: ${captureRule(t.play.capture)}` : `Now a game on ${t.play.size}×${t.play.size}. You are Black.`} ${topicBy(s.topic)!.keep}`)
+}
+/** A task on the board has come to its end; how it went is judged once. */
+function taskDone(g: Go) {
+  const t = teaching()
+  if (!t || !taught(g)) return
+  keepTeaching({ ...t, session: noted(t.session!, g.settings.problem?.missed ? 'helped' : 'clean') })
+}
+function nextTask() {
+  const t = teaching()
+  if (!t?.session) return openTeacher()
+  keepTeaching(settled({ ...t, session: onwardIn(t.session) }, Date.now()))
+  if (over(teaching()!.session!)) openTeacher()
+  else void startTask()
+}
+/** what the last game of a session held for its idea, once it has been gone through */
+let taughtChances: { g: Go; all: Chance[] | null } | null = null
+/** The game of a session: once it is over the session is too, and the teacher says how it went. */
+function tendTaught(g: Go) {
+  const s = teaching()?.session
+  const mine = !!s && !!g.settings.taught?.startsWith(`${s.id}/`) && !g.settings.problem
+  button('teacher-on').hidden = !mine
+  button('teacher-on').textContent = g.result ? 'Go on with the teacher' : 'To the teacher'
+  if (!g.result || taught(g)?.kind !== 'game') return
+  const t = teaching()!
+  const played = g.settings.capture ? t.rank : rankAfter(t.rank, g.result.winner === 'b')
+  keepTeaching(settled({ ...t, rank: played, session: onwardIn(noted(s!, 'clean')) }, Date.now()))
+  void lookForChances(g)
+  setTimeout(() => go === g && g.result && !document.querySelector('dialog[open]') && openTeacher(), 2200)
+}
+/** Goes through the game for the session's idea; the network has a look at what it finds. */
+async function lookForChances(g: Go) {
+  const topic = topicBy(teaching()!.session!.topic)!
+  const kinds = watchedFor(topic)
+  if (g.settings.capture || g.size !== 9 || !kinds.length) return
+  const mine = (taughtChances = { g, all: null as Chance[] | null })
+  const worker = new Worker(new URL('./teacher.worker.ts', import.meta.url), { type: 'module' })
+  const all = await new Promise<Chance[] | null>((done) => {
+    worker.onmessage = (e: MessageEvent<Chance[]>) => done(e.data)
+    // a page that cannot start it does without
+    worker.onerror = () => done(null)
+    worker.postMessage({ game: copyGame(g).save(), me: 'b', kinds } satisfies Going)
+  })
+  worker.terminate()
+  if (go !== g || !all) return
+  const sure: Chance[] = []
+  try {
+    for (const c of all.slice(0, 6)) {
+      const position = Go.restore({ settings: g.settings, moves: g.moves.slice(0, c.ply), dead: [], counting: false, result: null })
+      if (!position.play(c.ok[0])) continue
+      const r = await thinkAs(position, REVIEW_RANK)
+      if (go !== g) return
+      // White is to move there: what is White's counts up
+      const whose = c.target.reduce((n, p) => n - r.ownership[position.parse(p)!], 0) / c.target.length
+      if (whose > 0.5) sure.push(c)
+    }
+  } catch {
+    // without the network nothing is claimed
+    return
+  }
+  mine.all = sure
+  if (dialog('teacher').open) showTeacher()
+}
+/** The card over a problem, a corner sequence or an endgame of a session. */
+function showProblemCard(g: Go, t: Task) {
+  const s = goStanding(g)
+  const stage = s?.stage
+  $('course-count').textContent = taskCount(t)
+  $('course-title').textContent = t.kind === 'problem' ? LIFE_TITLES[lifeOf(t.id)!] : t.kind === 'corner' ? CORNERS.find((c) => c.id === t.id)!.name : 'The last points'
+  const note = $('go-problem-note')
+  const asked = t.kind === 'problem' ? `Black to play. ${problemOf(g)?.ask ?? LIFE_ASKS[lifeOf(t.id)!]}` : goProblemTitle(g)
+  $('course-text').textContent = note.hidden || !note.textContent ? asked : note.textContent
+  $('course-hint').textContent = $('advice').textContent
+  $('course').classList.toggle('done', stage === 'solved')
+  button('course-watch').hidden = stage !== 'yours'
+  button('course-watch').disabled = answering === g
+  button('course-watch').textContent = 'Give me a hint'
+  button('course-watch').classList.remove('primary')
+  button('course-show').hidden = stage === 'solved'
+  button('course-show').disabled = !s || answering === g
+  button('course-show').textContent = stage === 'failed' ? 'Try again' : 'Show me'
+  button('course-next').hidden = false
+  button('course-next').textContent = stage === 'solved' ? 'Go on' : 'Skip'
+  button('course-next').classList.toggle('primary', stage === 'solved')
+}
+/** the topic chosen in the teacher's dialog in place of the one that comes next */
+let topicChosen = ''
+function openTeacher() {
+  topicChosen = ''
+  $<HTMLDetailsElement>('teacher-choose').open = false
+  $('teacher-note').textContent = ''
+  showTeacher()
+  if (!dialog('teacher').open) dialog('teacher').showModal()
+  button('teacher-start').focus()
+  dialog('teacher').scrollTop = 0
+}
+/** where someone who has not said so probably stands: the first lessons done, or not */
+const guessStage = (): TeacherStage => (GO_BOOKS.gofirst.steps().filter((s) => prefs.learnt.includes(`gofirst/${s.title}`)).length >= 8 ? 'rules' : 'first')
+/** What Begin would begin: a session under way goes on, unless another topic was chosen. */
+function teacherPlan() {
+  const t = teaching() ?? beginner(guessStage())
+  const other = topicBy(topicChosen)
+  const under = t.session && !over(t.session) && !other ? t.session : null
+  return { t, under, ...(other ? { topic: other, again: !!t.known[other.id] } : nextTopic(t, Date.now())) }
+}
+function showTeacher() {
+  const { t, under, topic, again } = teacherPlan()
+  mark('teacher-stage', t.stage)
+  const last = t.session && over(t.session) && !topicChosen ? t.session : null
+  const about = under ?? last
+  drawTeacher({
+    kept: t,
+    under,
+    last,
+    next: { topic, again },
+    chosen: topicChosen,
+    game: last && taughtChances?.all && go === taughtChances.g ? taughtChances.all : null,
+    seen: last && go?.result && go.learnt && go.settings.taught?.startsWith(`${last.id}/`) ? told(go.learnt, go.moves).map(({ idea, found, helped, missed }) => ({ name: IDEAS[idea].name, found: found + helped, missed: missed.length })) : [],
+    learnt: prefs.learnt,
+    show: (ply) => {
+      dialog('teacher').close()
+      closeMenu()
+      goLook(ply)
+      openPanel(true)
+    },
+  })
+  button('teacher-skip').hidden = !under
+  button('teacher-game').hidden = !!about && about === under ? true : !read('staunton.goAside')
+}
+button('menu-teacher').onclick = openTeacher
+button('teacher-on').onclick = openTeacher
+button('teacher-close').onclick = () => dialog('teacher').close()
+button('teacher-start').onclick = () => {
+  wakeSound()
+  const { t, under, topic, again } = teacherPlan()
+  if (under) {
+    const at = under.tasks[under.at]
+    if (at.how && at.how !== 'skipped') return nextTask()
+    // it lies on the board already
+    if (go && taught(go)) {
+      dialog('teacher').close()
+      return resume()
+    }
+  } else keepTeaching({ ...t, session: makeSession(t, topic, again, prefs.learnt) })
+  void startTask()
+}
+button('teacher-skip').onclick = () => nextTask()
+button('teacher-game').onclick = () => {
+  dialog('teacher').close()
+  button('go-problem-leave').click()
+}
+$<HTMLSelectElement>('teacher-topic').onchange = (e) => {
+  topicChosen = (e.target as HTMLSelectElement).value
+  showTeacher()
+}
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name=teacher-stage]'))
+  r.onchange = () => {
+    const stage = r.value as TeacherStage
+    const t = teaching() ?? beginner(stage)
+    // the topics of the new stage come next, and its games begin at its own rank
+    keepTeaching({ ...t, stage, rank: stage === t.stage ? t.rank : FIRST_RANK[stage], session: t.session && Object.keys(t.known).length + t.session.at ? t.session : null })
+    topicChosen = ''
+    showTeacher()
   }
 
 // ---- review ---------------------------------------------------------------------
@@ -3748,6 +4013,12 @@ function showTold() {
   const text = ruling && $('advice').textContent === ruling ? ruling : !exercise ? '' : [$('advice').textContent, go && !note.hidden ? note.textContent : ''].filter(Boolean).join(' ').trim()
   $('told').textContent = text
   $('told').hidden = !text
+  // the teacher's card says it instead
+  const task = taught(go)
+  if (task && !course() && task.kind !== 'game') {
+    $('told').hidden = true
+    showProblemCard(go!, task)
+  }
 }
 /** What was last said of a move that is not allowed. */
 let ruling: string | null = null
@@ -6315,6 +6586,8 @@ const learning = () => Object.fromEntries([...LISTS, ...STEPS].map((k) => [k, pr
 // Another tab of the site has kept its preferences: what was learnt or solved there is known here too from now on, or this
 // tab would write it away with its own. How the board looks stays each tab's own affair
 addEventListener('storage', (e) => {
+  // a session gone on with in another tab goes on from there
+  if (e.key === 'staunton.teacher') return void (taughtKept = undefined)
   if (e.key !== 'staunton.prefs' || !e.newValue) return
   const theirs = { ...learning(), ...(wholesome(read<object>('staunton.prefs')) as Partial<Learning>) }
   // the lists of both; the lesson to go on with is the one last begun, which may be an earlier one
@@ -6333,7 +6606,7 @@ button('library-backup').onclick = async () => {
   } catch {
     return void ($('library-note').textContent = 'The library could not be read, so there is no backup.')
   }
-  const text = packBackup({ games: library, lessons: lessonProgress(), openings: read<Trained>('staunton.openings') ?? {}, endgames: read<Trained>('staunton.endgames') ?? {}, ideas: { chess: chessMastery(), go: mastery() }, learning: learning() })
+  const text = packBackup({ games: library, lessons: lessonProgress(), openings: read<Trained>('staunton.openings') ?? {}, endgames: read<Trained>('staunton.endgames') ?? {}, ideas: { chess: chessMastery(), go: mastery() }, teacher: teaching(), learning: learning() })
   const now = new Date()
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
   saveFile(`grand-strategy-backup-${day}.json`, text, 'application/json')
@@ -6363,6 +6636,8 @@ $<HTMLInputElement>('library-file').onchange = async (e) => {
     write('staunton.endgames', mergeTrained(read<Trained>('staunton.endgames') ?? {}, b.endgames))
     write('staunton.chessIdeas', mergeIdeas(chessMastery(), b.ideas.chess))
     write('staunton.goIdeas', mergeIdeas(mastery(), b.ideas.go))
+    const teacher = mergeTeaching(teaching(), b.teacher)
+    if (teacher) keepTeaching(teacher)
     Object.assign(prefs, mergeLearning(learning(), b.learning))
     savePrefs()
     library = await shelf.all()

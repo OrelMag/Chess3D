@@ -169,6 +169,9 @@ Nothing is in progress. Suggested order:
 - [x] Go reviews that read the costly moves through, on a computer’s graphics card
 - [x] Settings › Let the computer work hard: the costly features off, for a quieter, cooler device
 
+- [x] A go teacher in the main menu: sessions of one idea each, lessons, exercises and a guided game, in three stages for new players, those who know the rules and those who play already; what was hard comes back
+- [ ] The go teacher, second step: “Why not here?” (M): press any point during a game and see your move and the better one played out, with the difference. Then the player’s own mistakes among a session’s exercises, sorted by idea
+
 ## Upkeep
 
 - [x] The built site played in Chrome on GitHub's Macs at every push, and a picture beside a link to it

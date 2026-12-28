@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -1458,6 +1458,99 @@ await p.waitForFunction(() => !document.body.classList.contains('course') && doc
 assert.equal(await p.isVisible('#resign'), true)
 step('lessons: shape at go, one chosen from the list, and then a game with its own controls')
 }
+
+// ---- the go teacher: a session of every kind of step, and what it says afterwards
+const front2 = process.argv[2] + '#menu&debug'
+const card = () => p.evaluate(() => Object.fromEntries(['count', 'title', 'text', 'hint', 'show', 'next'].map((k) => [k, document.querySelector(`#course-${k}`).textContent])))
+const kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('staunton.teacher')))
+const curtain = () => p.waitForFunction(() => window.staunton?.go() && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 })
+/** the task on the board is the one the session stands at */
+const onTask = (kind) => p.waitForFunction((kind) => { const s = JSON.parse(localStorage.getItem('staunton.teacher') ?? '{}').session; return s?.tasks[s.at]?.kind === kind && window.staunton?.go()?.settings.taught === `${s.id}/${s.at}` }, kind, { timeout: 30000 })
+const learn = async (topic) => {
+  if (!(await p.evaluate(() => document.querySelector('#teacher').open))) {
+    if (!(await p.evaluate(() => document.querySelector('#menu').open))) await p.evaluate(() => document.querySelector('#menu-open').click())
+    await p.click('#menu-teacher')
+  }
+  await p.evaluate(() => (document.querySelector('#teacher-choose').open = true)); await p.selectOption('#teacher-topic', topic); await p.click('#teacher-start'); await curtain()
+}
+/** leaves out steps until one of this kind */
+const skipTo = async (kind) => { for (let i = 0; i < 12; i++) { const { session: s } = await kept(); if (s.tasks[s.at].kind === kind) return onTask(kind); await onTask(s.tasks[s.at].kind); await p.click('#course-next') } assert.fail(`no ${kind} in the session`) }
+const place = async (at) => { await p.fill('#go-typed-move', at); await p.press('#go-typed-move', 'Enter') }
+/** Show me, as often as the step asks for a move */
+const shown = async () => { for (let i = 0; i < 40; i++) { if (await p.evaluate(() => document.querySelector('#course').classList.contains('done'))) return; await p.evaluate(() => { const b = document.querySelector('#course-show'); if (!b.disabled && !b.hidden && staunton.go().turn === 'b') b.click() }); await p.waitForTimeout(500) } assert.fail(`never done: ${JSON.stringify(await card())}`) }
+if (plays('teacher')) {
+const desk = await fresh({ viewport: { width: 1400, height: 800 } })
+p = await desk.newPage(); watch(p)
+await p.goto(front2); await p.waitForSelector('#menu[open]'); await p.click('#menu-teacher')
+assert.match(await p.textContent('#teacher-next-name'), /^Taking stones$/)
+await p.check('input[name=teacher-stage][value=rules]'); assert.match(await p.textContent('#teacher-next-name'), /^From which side/)
+await p.screenshot({ path: '.shots/e-teacher.png' })
+await learn('net'); await onTask('lesson')
+assert.deepEqual([(await card()).title, (await card()).count], ['The net', 'The net: 1 of 6'])
+await place('E6'); await shown(); assert.equal((await card()).next, 'Go on')
+assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('staunton.prefs')).goTacticsCourse), 0, 'the teacher moved the place in the lessons')
+await p.click('#course-next'); await onTask('drill')
+// the stones it is about are marked, a wrong move is taken back with a hint, and the first word on it stands
+assert.ok((await p.evaluate(() => [...document.querySelectorAll('#go-letters i')].filter((i) => i.textContent === '△').length)) > 0, 'no stone is marked')
+await p.screenshot({ path: '.shots/e-teacher-drill.png' })
+const drill = await p.evaluate(() => { const g = staunton.go(); const near = ['A1', 'J9', 'A9', 'J1', 'E5', 'A5', 'J5', 'E1', 'E9']; return near.find((m) => !g.why(g.parse(m))) })
+await place(drill); await p.waitForFunction(() => document.querySelector('#course-hint').textContent && !staunton.go().moves.length, null, { timeout: 15000 })
+await shown(); assert.equal((await kept()).session.tasks[1].how, 'helped')
+await p.screenshot({ path: '.shots/e-teacher-drill-done.png' })
+step('teacher: a lesson and an exercise, a wrong move taken back')
+await learn('killing'); await skipTo('problem')
+assert.match((await card()).text, /^Black to play\./); assert.equal((await card()).title, 'Kill the group')
+await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-teacher-problem.png' })
+await p.click('#course-watch'); await p.waitForFunction(() => /marked in blue/.test(document.querySelector('#course-hint').textContent))
+await shown(); assert.equal((await card()).next, 'Go on')
+const at = (await kept()).session.at; assert.equal((await kept()).session.tasks[at].how, 'helped')
+assert.equal(await p.evaluate(() => document.body.classList.contains('open')), false)
+step('teacher: a problem of the collection, with a hint and its answer')
+await learn('opening'); await skipTo('corner'); await shown(); await p.waitForTimeout(600); await p.screenshot({ path: '.shots/e-teacher-corner.png' })
+await learn('ending'); await skipTo('endgame'); await shown()
+step('teacher: a corner sequence and an endgame')
+// the game: once it is over the teacher says what it held, and the rank goes down after a loss
+await learn('net'); await skipTo('game'); await p.waitForTimeout(500)
+assert.equal(await p.isVisible('#course'), false); assert.equal(await p.textContent('#teacher-on'), 'To the teacher')
+assert.deepEqual(await p.evaluate(() => [staunton.go().settings.computer.w, staunton.go().settings.coach]), ['18k', 'why'])
+await p.evaluate(() => { const g = staunton.Go.restore({ ...staunton.go().save(), moves: 'C5 D5 C6 H8 D4 G7 E4 H2 J5 J9 A9 A1'.split(' ') }); staunton.enterGo(g, false) })
+await p.click('#go-resign'); await p.waitForSelector('#teacher[open]', { timeout: 20000 })
+await p.waitForFunction(() => /held one chance/.test(document.querySelector('#teacher-game-said').textContent), null, { timeout: 60000 })
+await p.waitForTimeout(400); await p.screenshot({ path: '.shots/e-teacher-after.png' })
+const then = await kept(); assert.equal(then.rank, '19k'); assert.equal(then.session.settled, true)
+assert.match(await p.textContent('#teacher-start'), /Next session/)
+await p.click('#teacher-game-said button'); await p.waitForFunction(() => /^Move 8 of/.test(document.querySelector('#go-summary').textContent))
+step('teacher: after the game, the chance it held for a net is shown on the board')
+}
+
+if (plays('teacherphone')) {
+const hand = await fresh({ viewport: { width: 402, height: 714 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' })
+p = await hand.newPage(); watch(p)
+await p.goto(front2); await p.waitForSelector('#menu[open]'); await p.waitForTimeout(400); await p.screenshot({ path: '.shots/e-teacher-phone-menu.png' })
+assert.ok(await p.evaluate(() => document.querySelector('#menu-settings').getBoundingClientRect().bottom <= innerHeight), 'the menu does not fit a phone')
+// a game of the player's own waits through the whole session
+await p.click('#menu-go'); await p.check('input[name=go-size][value="9"]'); await p.check('input[name=go-who][value=people]'); await p.click('#new-start'); await curtain()
+await p.evaluate(() => { const g = staunton.go(); g.play('E5'); g.play('C3'); g.play('G7'); staunton.enterGo(g, false) })
+await learn('taking'); await onTask('lesson'); await p.waitForTimeout(1200)
+const box = await p.evaluate(() => { const r = document.querySelector('#course').getBoundingClientRect(); return [r.left, r.right, r.bottom, innerWidth] })
+assert.ok(box[0] >= 0 && box[1] <= box[3] && box[2] < 300, `the card covers the board: ${box}`)
+await p.screenshot({ path: '.shots/e-teacher-phone.png' })
+await skipTo('drill'); await p.waitForTimeout(900); await p.screenshot({ path: '.shots/e-teacher-phone-drill.png' })
+// the page loaded again, as Safari does with one long in the background: the step is on the board, and the teacher goes on with it
+const was = await card(); await p.goto('about:blank'); await p.goto(front2); await p.waitForSelector('#menu[open]')
+await p.click('#menu-teacher'); await p.waitForTimeout(300); await p.screenshot({ path: '.shots/e-teacher-phone-steps.png' })
+assert.equal(await p.textContent('#teacher-start'), 'Go on'); await p.click('#teacher-start'); await curtain(); await onTask('drill')
+assert.deepEqual(await card(), was)
+await shown(); await p.click('#course-next'); step('teacher on a phone: a page loaded again goes on with the step')
+await skipTo('game'); assert.equal(await p.evaluate(() => staunton.go().settings.capture), 1)
+await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-teacher-phone-game.png' })
+await p.evaluate(() => document.querySelector('#teacher-on').click()); await p.click('#teacher-skip'); await p.waitForTimeout(300)
+assert.match(await p.textContent('#teacher-start'), /Next session/); await p.screenshot({ path: '.shots/e-teacher-phone-after.png' })
+await p.click('#teacher-game'); await p.waitForFunction(() => staunton.go().moves.join() === 'E5,C3,G7' && !staunton.go().settings.taught)
+assert.equal(await p.isVisible('#course'), false)
+step('teacher on a phone: the player’s own game waits through the session')
+}
+
 
 if (plays('goaids')) {
 // the aids during play at go: capture go, liberties and ladders on the board, the rules, the coach

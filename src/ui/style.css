@@ -897,7 +897,7 @@ a {
     margin-bottom: 0;
   }
   #menu nav {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
   #menu > div,
   #menu nav {
@@ -1962,4 +1962,79 @@ button.link {
   summary {
     touch-action: manipulation;
   }
+}
+
+/* ---- the go teacher ---- */
+#menu-teacher {
+  grid-column: 1 / -1;
+}
+/* a phone on its side has the width for four, and no height to spare */
+@media (max-height: 560px) and (min-width: 640px) {
+  #menu-teacher {
+    grid-column: auto;
+  }
+}
+#teacher > :is(p, ol, h2) {
+  margin: 0 0 12px;
+}
+#teacher p {
+  line-height: 1.45;
+}
+#teacher-choose :is(.pick, fieldset, p) {
+  margin: 10px 0;
+}
+#teacher-choose summary {
+  color: var(--soft);
+  cursor: pointer;
+}
+#teacher > h1 {
+  margin-bottom: 12px;
+}
+/* on a phone the dialog may be longer than the screen: what to press stays in sight */
+#teacher .actions {
+  position: sticky;
+  bottom: -24px;
+  flex-wrap: wrap;
+  margin: 0 -24px -24px;
+  padding: 12px 24px 24px;
+  background: #1c120d;
+}
+#teacher-tasks {
+  padding: 0;
+  list-style: none;
+}
+#teacher-tasks li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--line);
+}
+#teacher-tasks li.here {
+  border-left-color: var(--brass);
+  background: rgb(255 255 255 / 0.05);
+}
+#teacher-tasks i {
+  display: inline-block;
+  width: 1.2em;
+  font-style: normal;
+  text-align: center;
+}
+#teacher-tasks i.clean {
+  color: var(--brass);
+}
+#teacher-keep {
+  padding-left: 12px;
+  border-left: 3px solid var(--brass);
+  font-style: italic;
+}
+#teacher-next h2 {
+  margin: 0;
+  font-size: 20px;
+}
+#teacher-next p {
+  margin: 4px 0 14px;
+}
+#teacher [hidden] {
+  display: none;
 }

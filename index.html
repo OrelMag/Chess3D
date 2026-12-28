@@ -135,6 +135,7 @@
           <ul id="go-ideas-list"></ul>
           <p class="note">Only the moves the coach was sure of. Your first try counts, also where you took it back.</p>
         </section>
+        <button id="teacher-on" class="go-only" hidden>To the teacher</button>
         <div id="go-problem" class="go-only" hidden>
           <p id="go-problem-note" role="status" hidden></p>
           <p id="go-problem-count"></p>
@@ -270,6 +271,7 @@
           <span><strong>Continue</strong><span id="menu-game"></span><small id="menu-detail"></small></span>
         </button>
         <nav aria-label="Main menu">
+          <button id="menu-teacher"><strong>Go teacher</strong><small>Learn go one idea at a time</small></button>
           <button id="menu-chess"><strong>Chess</strong><small>A new game</small></button>
           <button id="menu-go"><strong>Go</strong><small>A new game</small></button>
           <button id="menu-lessons"><strong>Lessons</strong><small>Step by step</small></button>
@@ -278,6 +280,38 @@
           <button id="menu-settings"><strong>Settings</strong><small>Pieces, boards and play</small></button>
         </nav>
         <p id="menu-note" role="status"></p>
+      </div>
+    </dialog>
+
+    <dialog id="teacher" aria-labelledby="teacher-title">
+      <h1 id="teacher-title">Go teacher</h1>
+      <p id="teacher-said" role="status"></p>
+      <ol id="teacher-tasks"></ol>
+      <div id="teacher-game-said"></div>
+      <p id="teacher-keep" hidden></p>
+      <section id="teacher-next" aria-label="What comes next">
+        <h2 id="teacher-next-name"></h2>
+        <p id="teacher-next-about"></p>
+      </section>
+      <details id="teacher-choose">
+        <summary>Choose for yourself</summary>
+      <label class="pick" for="teacher-topic">Topic
+        <select id="teacher-topic"></select>
+      </label>
+      <fieldset id="teacher-stages">
+        <legend>Where are you?</legend>
+        <label><input type="radio" name="teacher-stage" value="first" checked /><span>New to go</span></label>
+        <label><input type="radio" name="teacher-stage" value="rules" /><span>I know the rules</span></label>
+        <label><input type="radio" name="teacher-stage" value="strong" /><span>I play already</span></label>
+      </fieldset>
+      <p id="teacher-stage-about" class="note"></p>
+      </details>
+      <p id="teacher-note" role="status"></p>
+      <div class="actions">
+        <button type="button" id="teacher-close">Close</button>
+        <button type="button" id="teacher-game" hidden>Back to your game</button>
+        <button type="button" id="teacher-skip" hidden>Skip this step</button>
+        <button type="button" id="teacher-start" class="primary">Begin</button>
       </div>
     </dialog>
 

@@ -45,6 +45,10 @@ export interface GoSettings {
   problem?: GoProblemSettings
   /** the game's place in the library, once it has one */
   entry?: string
+  /** the task of the go teacher's session that this is (`markOf` in teacher.ts); whatever starts another game from these settings must drop it */
+  taught?: string
+  /** what the coach does in this game, where that is not the player's own choice */
+  coach?: string
 }
 export interface GoProblemSettings {
   id: string

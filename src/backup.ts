@@ -9,6 +9,7 @@ import type { Mastery } from './ideas'
 import type { Progress } from './lessons'
 import type { Entry } from './library'
 import type { Review } from './review'
+import { readTeaching, type Teaching } from './teacher'
 import type { Trained } from './training'
 
 const APP = 'grand-strategy'
@@ -28,6 +29,8 @@ export interface Backup {
   endgames: Trained
   /** how often in a row the coach saw each idea found, which says when it stops asking */
   ideas: Record<'chess' | 'go', Mastery<string>>
+  /** what the go teacher knows of the player */
+  teacher: Teaching | null
   learning: Learning
 }
 export interface ReadBackup extends Backup {
@@ -37,7 +40,7 @@ export interface ReadBackup extends Backup {
 
 export function packBackup(b: Backup, when = Date.now()): string {
   const learning = Object.fromEntries([...LISTS, ...STEPS].map((k) => [k, b.learning[k]]))
-  return JSON.stringify({ app: APP, version: VERSION, when, games: b.games, lessons: b.lessons, openings: b.openings, endgames: b.endgames, ideas: b.ideas, learning })
+  return JSON.stringify({ app: APP, version: VERSION, when, games: b.games, lessons: b.lessons, openings: b.openings, endgames: b.endgames, ideas: b.ideas, teacher: b.teacher, learning })
 }
 
 // ---- reading one -----------------------------------------------------------------
@@ -115,7 +118,7 @@ export function readBackup(text: string): ReadBackup {
     ...LISTS.map((k) => [k, Array.isArray(l[k]) ? l[k].filter(isText) : []]),
     ...STEPS.map((k) => [k, isCount(l[k]) ? l[k] : 0]),
   ]) as Learning
-  return { games, unread: all.games.length - games.length, lessons: sift(all.lessons, isKnown), openings: sift(all.openings, isTrained), endgames: sift(all.endgames, isTrained), ideas: { chess: sift(ideas.chess, isCount), go: sift(ideas.go, isCount) }, learning }
+  return { games, unread: all.games.length - games.length, lessons: sift(all.lessons, isKnown), openings: sift(all.openings, isTrained), endgames: sift(all.endgames, isTrained), ideas: { chess: sift(ideas.chess, isCount), go: sift(ideas.go, isCount) }, teacher: readTeaching(all.teacher), learning }
 }
 
 // ---- putting it back ---------------------------------------------------------------
