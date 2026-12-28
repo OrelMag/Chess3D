@@ -58,8 +58,9 @@ import { goFacts, stillOpen } from './gorules'
 import { factsOf, inDanger, MOVES, whyNot, whyNotTyped, whyStuck, type Fact } from './rules'
 import type { Going } from './teacher.worker'
 import { proverbFor, saidOf, type Fitting, type ProverbId } from './proverbs'
-import { beginner, captureRule, drillStep, FIRST_RANK, gameOf, LIFE_ASKS, LIFE_TITLES, lifeOf, makeSession, markOf, mergeTeaching, nextTopic, noted, onward as onwardIn, over, rankAfter, readTeaching, settled, taskOf, topicBy, watchedFor, type Chance, type DrillKind, type Stage as TeacherStage, type Task, type Teaching } from './teacher'
-import { drawTeacher } from './ui/teacher'
+import { beginner, captureRule, drillStep, FIRST_RANK, gameOf, KIND_NAMES, LIFE_ASKS, LIFE_TITLES, lifeOf, makeSession, markOf, mergeTeaching, nextTopic, noted, onward as onwardIn, over, rankAfter, readTeaching, settled, taskOf, topicBy, watchedFor, type Chance, type DrillKind, type Stage as TeacherStage, type Task, type Teaching } from './teacher'
+import { chessGame, chessSession, chessSettled, chessTopic, DRILL_SAID, drillBy, drillWhy, FIRST_STEP, mergeChessTeaching, newcomer, nextChess, readChessTeaching, stepAfter, type ChessStage as ChessTeacherStage, type ChessTask, type ChessTeaching, type ChessTopic } from './chessteacher'
+import { drawTeacher, type TeacherOf } from './ui/teacher'
 import { BOOKS, chessStage, GO_BOOKS, goFollow, goStage, goWanted, isBook, isGoBook, type BookName, type CourseStage, type GoBookName, type GoStep, type Shown } from './course'
 import { cornerKey, cornerProblem, CORNERS, pickCorner } from './corners'
 import { GO_LEVELS, hintPoints, leadsHome, pickGoProblem, region, solution, standing, wanted, type GoLevel, type GoProblem, type GoStage } from './goproblems'
@@ -138,6 +139,8 @@ interface Preferences {
   goTacticsCourse: number
   goStrategyCourse: number
   goBook: string
+  /** the game the teacher's dialog was last about; nothing before that */
+  teacher: string
   /** the game of pawns: the computer's level, or `people` */
   pawns: string
   /** when the coach speaks up in a game of chess against the computer */
@@ -229,7 +232,7 @@ const write = (key: string, value: unknown) => {
     // private window: nothing is remembered
   }
 }
-const prefs: Preferences = { elo: 1200, side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, effort: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0 }
+const prefs: Preferences = { elo: 1200, teacher: '', side: 'w', mode: 'play', white: 1500, black: 1800, time: 'none', set: 'boxwood/ebony', board: 'walnut', design: 'staunton', backdrop: 'blue', condition: 'worn', knights: 'king', border: 'inlaid', lacquer: 'glossy', coordinates: true, surface: 'background', evaluation: false, sound: true, more: false, soft: false, shadows: true, effort: true, turning: true, lastMove: true, loose: false, clock: true, puzzle: 1200, streak: 0, seen: [], chessCourse: 0, tacticsCourse: 0, strategyCourse: 0, lessonBook: 'first', learnt: [], rules: true, goCourse: 0, goTacticsCourse: 0, goStrategyCourse: 0, goBook: 'gofirst', goCoach: 'off', pawns: 'gentle', coach: 'off', goCapture: '1', goCaptureWho: 'gentle', goCaptureColour: 'b', opening: 'italian', endgame: 'queen', game: 'chess', goSize: 19, goRules: 'area', goWood: 'kaya', goStones: 'shell', goWear: 'new', goBowls: 'chestnut', goStand: 'table', goHandicap: 0, goWho: 'computer', goColour: 'b', goRank: '10k', goRankW: '1d', goCoordinates: false, chessView: '3d', figures: 'staunty', plain: 'wood', goBare: false, goAim: true, goView: '3d', goMoves: true, goNumbers: false, goAtari: false, goNames: true, goThink: 'instinct', goTime: 'none', goLevel: 'easy', goCorner: 'any', goCornerSide: 'either', goSolved: [], goStreak: 0 }
 /** What was kept, only where it is of the right kind: a damaged preference once kept the page from opening. */
 const wholesome = (kept: object | null) =>
   Object.fromEntries(
@@ -1245,6 +1248,16 @@ function keepTeaching(t: Teaching) {
   taughtKept = t
   write('staunton.teacher', t)
 }
+/** The same of the chess teacher. */
+let chessTaughtKept: ChessTeaching | null | undefined
+const chessTeaching = () => (chessTaughtKept === undefined ? (chessTaughtKept = readChessTeaching(read('staunton.chessTeacher'))) : chessTaughtKept)
+function keepChessTeaching(t: ChessTeaching) {
+  chessTaughtKept = t
+  write('staunton.chessTeacher', t)
+}
+const taughtChess = (g: Game): ChessTask | null => (g.settings.taught ? taskOf(chessTeaching()?.session, g.settings.taught) : null)
+/** the task of a session on the table, at either game */
+const taskHere = (): Task | ChessTask | null => (go ? taught(go) : started ? taughtChess(game) : null)
 /** the task of the teacher's session that the game on the table is */
 const taught = (g: Go | null) => (g?.settings.taught ? taskOf(teaching()?.session, g.settings.taught) : null)
 /** what the player finds without being asked, from earlier guided games */
@@ -1442,6 +1455,7 @@ button('coach-off').onclick = () => {
   // in the teacher's game it is this game's coach that stops
   if (go?.settings.coach) go.settings.coach = 'off'
   else if (go) prefs.goCoach = 'off'
+  else if (game.settings.coach) game.settings = { ...game.settings, coach: 'off' }
   else prefs.coach = 'off'
   savePrefs()
   button('coach-on').click()
@@ -2581,7 +2595,7 @@ function stage(): Stage | null {
 async function startPuzzle() {
   const before = game
   // leaving a puzzle unsolved ends the run
-  if (before.settings.puzzle && !before.settings.puzzle.lesson && !before.settings.puzzle.solved) prefs.streak = 0
+  if (before.settings.puzzle && !before.settings.puzzle.lesson && !before.settings.puzzle.solved && !before.settings.taught) prefs.streak = 0
   say('Choosing a puzzle…')
   let all: Puzzle[]
   try {
@@ -2654,6 +2668,12 @@ async function faultOf(m: Move, signal: AbortSignal): Promise<Verdict | null> {
 }
 function puzzleSolved(also = '') {
   const p = game.settings.puzzle!
+  if (game.settings.taught) {
+    // an exercise of the teacher's: its card says the rest, and the run of puzzles is another matter
+    p.solved = true
+    chessTaskDone(!p.missed)
+    return sync()
+  }
   if (p.lesson) {
     if (!p.solved) {
       p.solved = true
@@ -2773,6 +2793,12 @@ function trainingOver() {
   }
   const opening = openingBy(t.id).name
   say(`${first === of ? `The ${opening} without a slip: all ${of} moves at the first try.` : `The ${opening}: ${first} of ${of} moves at the first try.`} ${game.result ? '' : 'Play on from here, or practise it again against other replies.'}`.trim())
+  if (taughtChess(game)) {
+    say(`${first === of ? 'Without a slip' : `${first} of ${of} moves at the first try`}. ${opening}: ${openingBy(t.id).idea}`)
+    // one slip in so many moves is no lack of knowledge
+    chessTaskDone(first >= of - 1)
+    return sync()
+  }
   sync()
   openPanel(true)
 }
@@ -2895,6 +2921,10 @@ function endgameOver() {
   }
   const how = slips ? ` ${slips} move${slips === 1 ? '' : 's'} needed another try or a hint.` : ' Without a slip.'
   say(done ? `${e.goal === 'draw' ? 'Held: a draw.' : e.goal === 'promote' ? 'The pawn is through, and the rest is a mate with the queen or rook.' : 'Mate.'}${how}` : e.goal === 'draw' ? 'Lost this time. Practise it again.' : 'Only a draw this time. Practise it again.')
+  if (taughtChess(game)) {
+    if (done) chessTaskDone(slips <= 1)
+    return sync()
+  }
   sync()
   openPanel(true)
 }
@@ -2986,6 +3016,7 @@ async function courseTurn() {
   if (control.signal.aborted || game !== mine) return
   if (c.now === 'reply') return perform(steps[step].turns[(game.ply - 1) / 2].reply!)
   courseHint = true
+  game.settings.course!.missed = true
   game.rewind(game.ply - 1)
   announced = null
   present()
@@ -3015,9 +3046,10 @@ function courseDone() {
   const c = course()!
   courseHint = false
   if (go) taskDone(go)
+  else chessTaskDone(!game.settings.course!.missed)
   if (courseWatched || (go && drillOf(go.settings.problem!.course!))) return showCourse()
   // the teacher has an order of its own, and leaves the place in the lessons alone
-  if (!taught(go)) prefs[COURSE_PREF[c.book]] = c.step + 1
+  if (!taskHere()) prefs[COURSE_PREF[c.book]] = c.step + 1
   const key = `${c.book}/${c.told.title}`
   if (!prefs.learnt.includes(key)) prefs.learnt = [...prefs.learnt, key]
   savePrefs()
@@ -3028,19 +3060,19 @@ new ResizeObserver(() => document.body.style.setProperty('--card', `${$('course'
 /** The card over the board: what the lesson says, and the way on. */
 function showCourse() {
   const c = course()
-  const task = taught(go)
+  const task = taskHere()
   const card = !!c || (!!task && task.kind !== 'game')
   document.body.classList.toggle('course', card)
   $('course').hidden = !card
   button('course-back').hidden = !!task
-  if (!c) return card ? showProblemCard(go!, task!) : undefined
+  if (!c) return card ? (go ? showProblemCard(go, task as Task) : showChessCard(task as ChessTask)) : undefined
   button('course-show').textContent = 'Show me'
   const { told, now, step, of } = c
   const last = step === of - 1
   $('course-count').textContent = `${c.book === 'gofirst' ? 'Go' : c.book === 'first' ? 'Chess' : bookOf(c.book).name}, lesson ${step + 1} of ${of}`
   $('course-title').textContent = told.title
   const follow = go && goFollow(goLessonOf(go).told, go.moves)
-  $('course-text').textContent = now === 'done' ? `${told.done}${follow ? ` ${follow.say}` : ''}` : told.text
+  $('course-text').textContent = now === 'done' ? `${told.done}${told.leads && !task ? ` ${told.leads}` : ''}${follow ? ` ${follow.say}` : ''}` : told.text
   if (task) $('course-count').textContent = taskCount(task)
   // a lesson of several moves can be watched first, then tried
   const made = go ? go.moves.length : game.ply
@@ -3076,7 +3108,7 @@ button('course-back').onclick = () => {
 const AFTER_BOOK: Partial<Record<AnyBook, AnyBook>> = { first: 'tactics', tactics: 'strategy', gofirst: 'gotactics', gotactics: 'gostrategy' }
 const bookOf = (b: AnyBook): { name: string; about: string; steps: () => { title: string }[] } => (isGoBook(b) ? GO_BOOKS[b] : BOOKS[b])
 button('course-next').onclick = () => {
-  if (taught(go)) return nextTask()
+  if (taskHere()) return nextHere()
   const c = course()
   if (!c) return
   if (c.step < c.of - 1) return startCourse(c.book, c.step + 1)
@@ -3087,9 +3119,10 @@ button('course-next').onclick = () => {
 /** Makes the move that is asked for. */
 button('course-watch').onclick = async () => {
   const c = course()
-  if (!c) return taught(go) ? button('go-problem-hint').click() : undefined
-  if (courseWatched) return taught(go) ? startTask() : startCourse(c.book, c.step)
+  if (!c) return !go && taskHere() ? hint() : taught(go) ? button('go-problem-hint').click() : undefined
+  if (courseWatched) return taught(go) ? startTask() : taskHere() ? startChessTask() : startCourse(c.book, c.step)
   if (go) markProblem(go, { missed: true })
+  else game.settings.course!.missed = true
   courseWatched = true
   showCourse()
   const [g, chess] = [go, game]
@@ -3102,8 +3135,9 @@ button('course-watch').onclick = async () => {
   }
 }
 button('course-show').onclick = () => {
-  if (!course()) return taught(go) ? button(goStanding(go!)?.stage === 'failed' ? 'go-problem-again' : 'go-problem-answer').click() : undefined
+  if (!course()) return !go && taskHere() ? showChessMove() : taught(go) ? button(goStanding(go!)?.stage === 'failed' ? 'go-problem-again' : 'go-problem-answer').click() : undefined
   if (go) markProblem(go, { missed: true })
+  else game.settings.course!.missed = true
   courseMove()
 }
 function courseMove() {
@@ -3128,21 +3162,22 @@ for (const id of ['chess-lessons', 'go-lessons'])
     startCourse(id === 'go-lessons' ? 'gofirst' : 'first')
   }
 
-// ---- the go teacher --------------------------------------------------------------
+// ---- the teachers of chess and go ------------------------------------------------
 /** The exercise that a step of the lessons is, when its book is none of the books but the teacher's. */
 function drillOf(c: { step: number; book?: string }): GoStep | null {
   const [, kind, n] = /^drill\/(\w+)\/(\d+)$/.exec(c.book ?? '') ?? []
   return kind ? drillStep(kind as DrillKind, Number(n), c.step) : null
 }
 /** The place in the session, told over each task. */
-function taskCount(t: Task) {
-  const s = teaching()!.session!
-  return `${topicBy(t.from ?? s.topic)!.name}${t.from ? ', from before' : ''}: ${s.at + 1} of ${s.tasks.length}`
+function taskCount(t: Task | ChessTask) {
+  const s = (go ? teaching() : chessTeaching())!.session!
+  const id = t.from ?? s.topic
+  return `${(go ? topicBy(id) : chessTopic(id))!.name}${t.from ? ', from before' : ''}: ${s.at + 1} of ${s.tasks.length}`
 }
 /** Begins the task under way, on the board. */
 async function startTask() {
   const s = teaching()?.session
-  if (!s || over(s)) return openTeacher()
+  if (!s || over(s)) return openTeacher('go')
   const t = s.tasks[s.at]
   const mark = markOf(s)
   const from = go
@@ -3157,7 +3192,7 @@ async function startTask() {
     try {
       all = await loadGoProblems()
     } catch {
-      openTeacher()
+      openTeacher('go')
       return void ($('teacher-note').textContent = 'The problems could not be fetched. Check the connection, then press Go on, or skip this one.')
     }
     // something else was chosen meanwhile
@@ -3188,10 +3223,133 @@ function taskDone(g: Go) {
 }
 function nextTask() {
   const t = teaching()
-  if (!t?.session) return openTeacher()
+  if (!t?.session) return openTeacher('go')
   keepTeaching(settled({ ...t, session: onwardIn(t.session) }, Date.now()))
-  if (over(teaching()!.session!)) openTeacher()
+  if (over(teaching()!.session!)) openTeacher('go')
   else void startTask()
+}
+/** The game the player leaves for a session waits, as at go. */
+function putChessAside() {
+  const s = game.settings
+  if (!started || s.taught || s.puzzle || s.course || s.training || s.endgame) return
+  const waits = !s.online && !!game.ply && !game.result
+  if (waits && !s.entry) game.settings = { ...s, entry: newEntryId() }
+  write('staunton.chessAside', waits ? game.save() : null)
+}
+/** what is said as the game of a session begins, and again once the computer has moved, where it begins */
+let greeting: { game: Game; said: string } | null = null
+/** Begins the task of the chess teacher's session that is under way. */
+function startChessTask() {
+  const t = chessTeaching()
+  const s = t?.session
+  if (!s || over(s)) return openTeacher('chess')
+  const task = s.tasks[s.at]
+  if (dialog('teacher').open) dialog('teacher').close()
+  courseHint = courseWatched = false
+  courseRule = null
+  putChessAside()
+  openPanel(false)
+  const base = { elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO), player: 'w' as Color, time: null, taught: markOf(s) }
+  if (task.kind === 'lesson') {
+    const step = BOOKS[task.book].steps().findIndex((x) => x.title === task.title)
+    return begin({ ...base, start: BOOKS[task.book].steps()[step].fen, course: { step, book: task.book } })
+  }
+  if (task.kind === 'puzzle') {
+    const d = drillBy(task.id)!
+    return begin({ ...base, player: other(new Chess(d.fen).turn()), start: d.fen, puzzle: { id: d.id, rating: 0, line: d.line, mate: 0 } })
+  }
+  if (task.kind === 'endgame') {
+    const e = endgameBy(task.id)
+    return begin({ ...base, elo: ENGINE_LEVEL, player: sideOf(e), start: e.fen, endgame: { id: e.id, settled: 0, missed: [] } })
+  }
+  void maia.load().catch(() => undefined)
+  if (task.kind === 'opening') return begin({ ...base, player: openingBy(task.id).side, training: { id: task.id, settled: 0, missed: [] } })
+  const { settings, said } = chessGame(task.play, t, markOf(s))
+  begin(settings)
+  // what a topic teaches of the pieces is of no use where there are only pawns
+  greeting = { game, said: task.play === 'game' ? `${said} ${chessTopic(s.topic)!.keep}` : said }
+  if (table) rule(greeting.said)
+}
+/** A task at chess has come to its end; how it went is judged once. */
+function chessTaskDone(clean: boolean) {
+  const t = chessTeaching()
+  if (t && taughtChess(game)) keepChessTeaching({ ...t, session: noted(t.session!, clean ? 'clean' : 'helped') })
+}
+function nextChessTask() {
+  const t = chessTeaching()
+  if (!t?.session) return openTeacher('chess')
+  keepChessTeaching(chessSettled({ ...t, session: onwardIn(t.session) }, Date.now()))
+  if (over(chessTeaching()!.session!)) openTeacher('chess')
+  else startChessTask()
+}
+const nextHere = () => (go ? nextTask() : nextChessTask())
+/** Once the game of a session is over the session is too, and the teacher says how it went. */
+function tendTaughtChess() {
+  const s = chessTeaching()?.session
+  const mine = started && !!s && !!game.settings.taught?.startsWith(`${s.id}/`) && !game.settings.puzzle && !game.settings.course && !drillStage()
+  button('teacher-on').hidden = !mine
+  button('teacher-on').textContent = game.result ? 'Go on with the teacher' : 'To the teacher'
+  if (!game.result || taughtChess(game)?.kind !== 'game') return
+  const t = chessTeaching()!
+  const { winner } = game.result
+  const step = game.settings.pawns ? t.step : stepAfter(t.step, winner === null ? 0.5 : winner === game.settings.player ? 1 : 0)
+  keepChessTeaching(chessSettled({ ...t, step, session: onwardIn(noted(s!, 'clean')) }, Date.now()))
+  const mineNow = game
+  setTimeout(() => !go && game === mineNow && game.result && !document.querySelector('dialog[open]') && openTeacher('chess'), 2200)
+}
+/** The card over an exercise, an endgame or an opening of a chess session. */
+function showChessCard(t: ChessTask) {
+  const said = $('advice').textContent ?? ''
+  const p = game.settings.puzzle
+  const now = p ? stage() : drillStage()
+  const lost = !!game.settings.endgame && now === 'over' && !reached(endgameBy(game.settings.endgame.id), game.result ? game.result.winner : undefined)
+  const done = p ? now === 'solved' : now === 'over' && !lost
+  const yours = now === 'yours' && viewed === null
+  $('course-count').textContent = taskCount(t)
+  if (t.kind === 'puzzle') {
+    const d = drillBy(t.id)!
+    const { title, ask } = DRILL_SAID[d.kind]
+    $('course-title').textContent = title
+    $('course-text').textContent = done ? drillWhy(d) : `You have ${game.settings.player === 'w' ? 'White' : 'Black'}. ${ask}`
+  } else if (t.kind === 'endgame') {
+    const e = endgameBy(t.id)
+    $('course-title').textContent = e.name
+    $('course-text').textContent = done || lost ? said : `${goalOf(e)}. ${e.idea}`
+  } else if (t.kind === 'opening') {
+    const o = openingBy(t.id)
+    $('course-title').textContent = o.name
+    $('course-text').textContent = done ? said : `You have ${o.side === 'w' ? 'White' : 'Black'}. ${o.idea}${yours ? ` ${trainingAsk()}.` : ''}`
+  }
+  $('course-hint').textContent = (done || lost) ? '' : said
+  $('course').classList.toggle('done', done)
+  const [watch, show, next] = [button('course-watch'), button('course-show'), button('course-next')]
+  watch.hidden = done || lost
+  watch.disabled = !yours
+  watch.textContent = 'Give me a hint'
+  watch.classList.remove('primary')
+  // in an endgame the hint is the move itself
+  show.hidden = done || (t.kind === 'endgame' && !lost)
+  show.disabled = !lost && !yours
+  show.textContent = lost ? 'Try again' : 'Show me'
+  next.hidden = false
+  next.textContent = done ? 'Go on' : 'Skip'
+  next.classList.toggle('primary', done)
+}
+function showChessMove() {
+  if (game.settings.endgame) return startChessTask()
+  if (game.settings.training) return void trainingHelp(true)
+  puzzleSolution()
+}
+/** What the chess coach saw in the game just played, for the session's idea and beside it. */
+function chessChances(topic: ChessTopic) {
+  const all = game.learnt ? chessTold(game.learnt, game.history.map((m) => m.lan)) : []
+  const mine = all.filter((x) => topic.ideas?.includes(x.idea))
+  const first = game.first === 'b' ? 1 : 0
+  const at = (n: number) => `Move ${game.opening().moveNumber() + Math.floor((n + first) / 2)}`
+  return {
+    game: topic.ideas ? mine.flatMap((x) => [...Array.from({ length: x.found + x.helped }, () => ({ at: '', ply: 0, found: true })), ...x.missed.map((n) => ({ at: `${at(n)}: ${CHESS_IDEAS[x.idea].name.toLowerCase()}`, ply: n, found: false }))]) : null,
+    seen: all.filter((x) => !mine.includes(x)).map(({ idea, found, helped, missed }) => ({ name: CHESS_IDEAS[idea].name, found: found + helped, missed: missed.length })),
+  }
 }
 /** what the last game of a session held for its idea, once it has been gone through */
 let taughtChances: { g: Go; all: Chance[] | null } | null = null
@@ -3206,7 +3364,7 @@ function tendTaught(g: Go) {
   const played = g.settings.capture ? t.rank : rankAfter(t.rank, g.result.winner === 'b')
   keepTeaching(settled({ ...t, rank: played, session: onwardIn(noted(s!, 'clean')) }, Date.now()))
   void lookForChances(g)
-  setTimeout(() => go === g && g.result && !document.querySelector('dialog[open]') && openTeacher(), 2200)
+  setTimeout(() => go === g && g.result && !document.querySelector('dialog[open]') && openTeacher('go'), 2200)
 }
 /** Goes through the game for the session's idea; the network has a look at what it finds. */
 async function lookForChances(g: Go) {
@@ -3263,9 +3421,13 @@ function showProblemCard(g: Go, t: Task) {
   button('course-next').textContent = stage === 'solved' ? 'Go on' : 'Skip'
   button('course-next').classList.toggle('primary', stage === 'solved')
 }
+/** the game the teacher's dialog is about: the one last chosen there, or else the one played last */
+const subject = (): TeacherOf => (prefs.teacher === 'go' || prefs.teacher === 'chess' ? prefs.teacher : teaching() || prefs.game === 'go' ? 'go' : 'chess')
 /** the topic chosen in the teacher's dialog in place of the one that comes next */
 let topicChosen = ''
-function openTeacher() {
+function openTeacher(of: TeacherOf = subject()) {
+  prefs.teacher = of
+  savePrefs()
   topicChosen = ''
   $<HTMLDetailsElement>('teacher-choose').open = false
   $('teacher-note').textContent = ''
@@ -3275,43 +3437,78 @@ function openTeacher() {
   dialog('teacher').scrollTop = 0
 }
 /** where someone who has not said so probably stands: the first lessons done, or not */
-const guessStage = (): TeacherStage => (GO_BOOKS.gofirst.steps().filter((s) => prefs.learnt.includes(`gofirst/${s.title}`)).length >= 8 ? 'rules' : 'first')
+const guessStage = (book: 'first' | 'gofirst'): 'first' | 'rules' => (prefs.learnt.filter((l) => l.startsWith(`${book}/`)).length >= 8 ? 'rules' : 'first')
 /** What Begin would begin: a session under way goes on, unless another topic was chosen. */
 function teacherPlan() {
-  const t = teaching() ?? beginner(guessStage())
+  const t = teaching() ?? beginner(guessStage('gofirst'))
   const other = topicBy(topicChosen)
   const under = t.session && !over(t.session) && !other ? t.session : null
   return { t, under, ...(other ? { topic: other, again: !!t.known[other.id] } : nextTopic(t, Date.now())) }
 }
+function chessPlan() {
+  const t = chessTeaching() ?? newcomer(guessStage('first'))
+  const other = chessTopic(topicChosen)
+  const under = t.session && !over(t.session) && !other ? t.session : null
+  return { t, under, ...(other ? { topic: other, again: !!t.known[other.id] } : nextChess(t, Date.now())) }
+}
 function showTeacher() {
-  const { t, under, topic, again } = teacherPlan()
+  const of = subject()
+  mark('teacher-game', of)
+  const chess = of === 'chess'
+  const { t, under, topic, again } = chess ? chessPlan() : teacherPlan()
   mark('teacher-stage', t.stage)
   const last = t.session && over(t.session) && !topicChosen ? t.session : null
+  const settings = chess ? (started && !go ? game.settings : null) : go?.settings
+  /** the game of the session just over is still on the table */
+  const played = !!last && !!settings?.taught?.startsWith(`${last.id}/`)
+  const inGame = chess
+    ? played && game.result && !game.settings.pawns
+      ? chessChances(chessTopic(last.topic)!)
+      : { game: null, seen: [] }
+    : {
+        game: last && taughtChances?.all && go === taughtChances.g ? taughtChances.all.map((c) => ({ at: `Move ${c.ply + 1}: ${KIND_NAMES[c.kind]}`, ply: c.ply, found: c.found })) : null,
+        seen: played && go?.result && go.learnt ? told(go.learnt, go.moves).map(({ idea, found, helped, missed }) => ({ name: IDEAS[idea].name, found: found + helped, missed: missed.length })) : [],
+      }
   drawTeacher({
+    of,
     kept: t,
     under,
     last,
     next: { topic, again },
     chosen: topicChosen,
-    game: last && taughtChances?.all && go === taughtChances.g ? taughtChances.all : null,
-    seen: last && go?.result && go.learnt && go.settings.taught?.startsWith(`${last.id}/`) ? told(go.learnt, go.moves).map(({ idea, found, helped, missed }) => ({ name: IDEAS[idea].name, found: found + helped, missed: missed.length })) : [],
+    ...inGame,
     learnt: prefs.learnt,
     show: (ply) => {
       dialog('teacher').close()
       closeMenu()
-      goLook(ply)
+      if (chess) look(ply)
+      else goLook(ply)
       openPanel(true)
     },
   })
   button('teacher-skip').hidden = !under
   // the session keeps its place, so that a game which waits can be gone back to at any time
-  button('teacher-game').hidden = !go?.settings.taught || !read('staunton.goAside')
+  button('teacher-game').hidden = !settings?.taught || !read(chess ? 'staunton.chessAside' : 'staunton.goAside')
 }
-button('menu-teacher').onclick = openTeacher
-button('teacher-on').onclick = openTeacher
+button('menu-teacher').onclick = () => openTeacher()
+button('teacher-on').onclick = () => openTeacher(go ? 'go' : 'chess')
 button('teacher-close').onclick = () => dialog('teacher').close()
 button('teacher-start').onclick = () => {
   wakeSound()
+  if (subject() === 'chess') {
+    const { t, under, topic, again } = chessPlan()
+    if (!under) keepChessTeaching({ ...t, session: chessSession(t, topic, again, prefs.learnt) })
+    else {
+      const at = under.tasks[under.at]
+      if (at.how && at.how !== 'skipped') return nextChessTask()
+      // it lies on the board already
+      if (!go && started && taughtChess(game)) {
+        dialog('teacher').close()
+        return resume()
+      }
+    }
+    return startChessTask()
+  }
   const { t, under, topic, again } = teacherPlan()
   if (under) {
     const at = under.tasks[under.at]
@@ -3324,21 +3521,43 @@ button('teacher-start').onclick = () => {
   } else keepTeaching({ ...t, session: makeSession(t, topic, again, prefs.learnt) })
   void startTask()
 }
-button('teacher-skip').onclick = () => nextTask()
+button('teacher-skip').onclick = () => (subject() === 'chess' ? nextChessTask() : nextTask())
 button('teacher-game').onclick = () => {
   dialog('teacher').close()
-  button('go-problem-leave').click()
+  if (subject() === 'go') return button('go-problem-leave').click()
+  const aside = read<SavedGame>('staunton.chessAside')
+  write('staunton.chessAside', null)
+  if (!aside) return
+  try {
+    openEntry(chessEntry(Game.restore(aside), null, null))
+  } catch {
+    openNewGame()
+  }
 }
 $<HTMLSelectElement>('teacher-topic').onchange = (e) => {
   topicChosen = (e.target as HTMLSelectElement).value
   showTeacher()
 }
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name=teacher-game]'))
+  r.onchange = () => {
+    const wasOpen = $<HTMLDetailsElement>('teacher-choose').open
+    openTeacher(r.value as TeacherOf)
+    $<HTMLDetailsElement>('teacher-choose').open ||= wasOpen
+    r.focus()
+  }
 for (const r of document.querySelectorAll<HTMLInputElement>('input[name=teacher-stage]'))
   r.onchange = () => {
-    const stage = r.value as TeacherStage
-    const t = teaching() ?? beginner(stage)
-    // the topics of the new stage come next, and its games begin at its own rank
-    keepTeaching({ ...t, stage, rank: stage === t.stage ? t.rank : FIRST_RANK[stage], session: t.session && Object.keys(t.known).length + t.session.at ? t.session : null })
+    // the topics of the new stage come next, and its games begin at its own strength
+    const begun = (t: { known: object; session: { at: number } | null }) => !!t.session && Object.keys(t.known).length + t.session.at > 0
+    if (subject() === 'chess') {
+      const stage = r.value as ChessTeacherStage
+      const t = chessTeaching() ?? newcomer(stage)
+      keepChessTeaching({ ...t, stage, step: stage === t.stage ? t.step : FIRST_STEP[stage], session: begun(t) ? t.session : null })
+    } else {
+      const stage = r.value as TeacherStage
+      const t = teaching() ?? beginner(stage)
+      keepTeaching({ ...t, stage, rank: stage === t.stage ? t.rank : FIRST_RANK[stage], session: begun(t) ? t.session : null })
+    }
     topicChosen = ''
     showTeacher()
   }
@@ -3615,6 +3834,7 @@ function perform(uci: string, animate = true) {
   present()
   table.arrange(game.chess, !game.ply, animate, move.from)
   say(null)
+  if (greeting?.game === game && game.ply === 1 && mover !== game.settings.player) rule(greeting.said)
   sync()
   if (game.result) finish()
   else turnBoard()
@@ -3738,6 +3958,8 @@ function showChessIdeas() {
   }
   drawIdeas('chess-ideas', l ? chessTold(l, moves) : [], chessMastery(), CHESS_IDEAS, named, look)
 }
+/** what the coach does in this game: the player's choice, or the teacher's in a game of a session */
+const coachOf = (g: Game) => g.settings.coach ?? prefs.coach
 const chessCoach = {
   /** the move the game was stopped at, and those the player stood by */
   held: null as { game: Game; key: string; named: Named } | null,
@@ -3748,7 +3970,7 @@ const chessCoach = {
   passed: null as { game: Game; key: string; label: Label; san: string; said: string } | null,
   /** the position a question is looked for in */
   asking: null as { game: Game; key: string; control: AbortController } | null,
-  here: (g: Game) => isCoaching(prefs.coach) && prefs.coach !== 'off' && againstComputer(g) && !g.clock,
+  here: (g: Game) => isCoaching(coachOf(g)) && coachOf(g) !== 'off' && againstComputer(g) && !g.clock,
   /** While the player thinks, the coach looks at the position already. */
   looks() {
     const on = started && !go && this.here(game) && game.playersTurn
@@ -3758,7 +3980,7 @@ const chessCoach = {
       this.asking = null
     }
     if (!on) return
-    if (prefs.coach !== 'why') return void chessLook(game.chess.fen(), { past: pastOf(game.history) }).catch(() => undefined)
+    if (coachOf(game) !== 'why') return void chessLook(game.chess.fen(), { past: pastOf(game.history) }).catch(() => undefined)
     if (!this.asking) {
       this.asking = { game, key, control: new AbortController() }
       void this.ask(this.asking)
@@ -3789,7 +4011,7 @@ const chessCoach = {
   /** the question on the position as it stands; a move shown needs none */
   askedNow() {
     const a = this.asked
-    return a && !a.silent && a.game === game && !go && !game.result && viewed === null && prefs.coach === 'why' && this.here(game) && game.playersTurn && a.key === playedKey(game.ply) && !this.shown(a.key, game.ply) ? a : null
+    return a && !a.silent && a.game === game && !go && !game.result && viewed === null && coachOf(game) === 'why' && this.here(game) && game.playersTurn && a.key === playedKey(game.ply) && !this.shown(a.key, game.ply) ? a : null
   },
   /** whether a hint had the move before it pointed out */
   shown: (key: string, ply: number) => hinted?.game === game && hinted.ply === ply && (hinted.key ?? key) === key,
@@ -3818,7 +4040,7 @@ const chessCoach = {
   },
   /** Notes a mate the player has just given: the game is over with it, so no look at the move follows. */
   mated(g: Game) {
-    if (g.result?.reason !== 'checkmate' || prefs.coach !== 'why' || !this.here(g)) return
+    if (g.result?.reason !== 'checkmate' || coachOf(g) !== 'why' || !this.here(g)) return
     const before = playedKey(g.ply - 1)
     const a = this.asked?.game === g && this.asked.key === before ? this.asked : null
     const how = this.shown(before, g.ply - 1) ? 'shown' : a?.hinted ? 'hint' : a && !a.silent ? 'asked' : 'alone'
@@ -3831,9 +4053,9 @@ const chessCoach = {
     try {
       const named = await nameMove(g.history.slice(), g.ply, null, chessLook, signal, book ? (fen) => book!.has(positionKey(fen)) : undefined)
       if (!named || signal.aborted || game !== g) return false
-      if (prefs.coach === 'why') await this.notes(g, named, signal)
+      if (coachOf(g) === 'why') await this.notes(g, named, signal)
       if (signal.aborted || game !== g) return false
-      if (!named.fault || !(CHESS_COACHING[prefs.coach as keyof typeof CHESS_COACHING] as readonly string[]).includes(named.label)) return false
+      if (!named.fault || !(CHESS_COACHING[coachOf(g) as keyof typeof CHESS_COACHING] as readonly string[]).includes(named.label)) return false
       this.held = { game: g, key, named }
       return true
     } catch {
@@ -3849,7 +4071,7 @@ const chessCoach = {
   /** the word on an answer, until the player's next move */
   passing() {
     const p = this.passed
-    return p && !go && prefs.coach === 'why' && p.game === game && !game.result && viewed === null && (p.key === playedKey(game.ply) || p.key === playedKey(game.ply - 1)) ? p : null
+    return p && !go && coachOf(game) === 'why' && p.game === game && !game.result && viewed === null && (p.key === playedKey(game.ply) || p.key === playedKey(game.ply - 1)) ? p : null
   },
   draw() {
     this.looks()
@@ -4054,7 +4276,7 @@ function finish() {
   }
   layDown()
   // a lesson says in its own card what the end of the game means
-  if (!posing && !game.settings.course) openPanel(true)
+  if (!posing && !game.settings.course && (taughtChess(game)?.kind ?? 'game') === 'game') openPanel(true)
 }
 
 // ---- advice ---------------------------------------------------------------------
@@ -4143,10 +4365,11 @@ function showTold() {
   $('told').textContent = text
   $('told').hidden = !text
   // the teacher's card says it instead
-  const task = taught(go)
+  const task = taskHere()
   if (task && !course() && task.kind !== 'game') {
     $('told').hidden = true
-    showProblemCard(go!, task)
+    if (go) showProblemCard(go, task as Task)
+    else showChessCard(task as ChessTask)
   }
 }
 /** What was last said of a move that is not allowed. */
@@ -4323,6 +4546,7 @@ function showMaia() {
 }
 function sync() {
   if (go) return
+  tendTaughtChess()
   showCourse()
   chessCoach.draw()
   showTold()
@@ -5076,9 +5300,9 @@ button('play-on').onclick = () => {
   const ply = viewed ?? (drillStage() ? game.ply : null)
   if (ply === null || !game.canRewind) return
   const fault = improving ? faultAt(ply) : undefined
-  if (drillStage()) game.settings = { ...game.settings, training: undefined, endgame: undefined }
+  if (drillStage()) game.settings = { ...game.settings, training: undefined, endgame: undefined, taught: undefined }
   if (game.settings.puzzle) {
-    game.settings = { ...game.settings, puzzle: undefined, elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO) }
+    game.settings = { ...game.settings, puzzle: undefined, taught: undefined, elo: prefs.elo, playerElo: Math.min(prefs.elo, MAX_HUMAN_ELO) }
     if (prefs.elo < ENGINE_LEVEL) void maia.load().catch(() => undefined)
   }
   rewrite(() => {
@@ -6678,6 +6902,7 @@ function openEntry(e: Entry) {
     return
   }
   const saved = forOpening(e)
+  if (read<SavedGame>('staunton.chessAside')?.settings.entry === e.id) write('staunton.chessAside', null)
   if (started) shelveChess(true)
   leaveGo()
   thinking?.abort()
@@ -6727,6 +6952,7 @@ const learning = () => Object.fromEntries([...LISTS, ...STEPS].map((k) => [k, pr
 addEventListener('storage', (e) => {
   // a session gone on with in another tab goes on from there
   if (e.key === 'staunton.teacher') return void (taughtKept = undefined)
+  if (e.key === 'staunton.chessTeacher') return void (chessTaughtKept = undefined)
   if (e.key !== 'staunton.prefs' || !e.newValue) return
   const theirs = { ...learning(), ...(wholesome(read<object>('staunton.prefs')) as Partial<Learning>) }
   // the lists of both; the lesson to go on with is the one last begun, which may be an earlier one
@@ -6745,7 +6971,7 @@ button('library-backup').onclick = async () => {
   } catch {
     return void ($('library-note').textContent = 'The library could not be read, so there is no backup.')
   }
-  const text = packBackup({ games: library, lessons: lessonProgress(), openings: read<Trained>('staunton.openings') ?? {}, endgames: read<Trained>('staunton.endgames') ?? {}, ideas: { chess: chessMastery(), go: mastery() }, teacher: teaching(), learning: learning() })
+  const text = packBackup({ games: library, lessons: lessonProgress(), openings: read<Trained>('staunton.openings') ?? {}, endgames: read<Trained>('staunton.endgames') ?? {}, ideas: { chess: chessMastery(), go: mastery() }, teacher: teaching(), chessTeacher: chessTeaching(), learning: learning() })
   const now = new Date()
   const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
   saveFile(`grand-strategy-backup-${day}.json`, text, 'application/json')
@@ -6777,6 +7003,8 @@ $<HTMLInputElement>('library-file').onchange = async (e) => {
     write('staunton.goIdeas', mergeIdeas(mastery(), b.ideas.go))
     const teacher = mergeTeaching(teaching(), b.teacher)
     if (teacher) keepTeaching(teacher)
+    const chessTeacher = mergeChessTeaching(chessTeaching(), b.chessTeacher)
+    if (chessTeacher) keepChessTeaching(chessTeacher)
     Object.assign(prefs, mergeLearning(learning(), b.learning))
     savePrefs()
     library = await shelf.all()

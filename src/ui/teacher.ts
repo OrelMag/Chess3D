@@ -1,17 +1,47 @@
-/** The go teacher's dialog: the session under way or just over, step by step, and what comes next. */
-import { KIND_NAMES, over, sits, STAGES, tally, topicBy, TOPICS, tried, type Chance, type Session, type Stage, type Task, type Teaching, type Topic } from '../teacher'
+/** The teachers' dialog, for chess and for go: the session under way or just over, step by step, and what comes next. */
+import { CHESS_STAGES, CHESS_TOPICS, type ChessTask } from '../chessteacher'
+import { endgameBy } from '../endgames'
+import { over, sits, tally, tried, type Kept, type SessionOf, type Stages, type Step, type TopicOf } from '../sessions'
+import { STAGES, TOPICS, type Task } from '../teacher'
+import { openingBy } from '../training'
 
 const $ = (id: string) => document.getElementById(id)!
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', more: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), { textContent: text }, more)
 
-const KIND: Record<Task['kind'], string> = { lesson: 'Lesson', drill: 'Exercise', problem: 'Problem', corner: 'Corner sequence', endgame: 'Endgame', game: 'Game' }
-const named = (t: Task) =>
-  t.kind === 'lesson' ? `Lesson: ${t.title}` : t.kind === 'game' ? ('capture' in t.play ? 'A game of capture go' : `A game on ${t.play.size}×${t.play.size}, with the coach`) : `${KIND[t.kind]}${t.from ? ` from before: ${topicBy(t.from)!.name}` : ''}`
+/** What the dialog says of either game. A step's name begins with a word that takes an s where there are several. */
+interface Subject {
+  title: string
+  stages: Stages<string>
+  topics: readonly TopicOf<string>[]
+  named: (t: Step) => string
+}
+export type TeacherOf = 'chess' | 'go'
+const KIND = { drill: 'Exercise', problem: 'Problem', corner: 'Corner sequence', endgame: 'Endgame' }
+export const SUBJECTS: Record<TeacherOf, Subject> = {
+  chess: {
+    title: 'Chess teacher',
+    stages: CHESS_STAGES,
+    topics: CHESS_TOPICS,
+    named: (step) => {
+      const t = step as ChessTask
+      return t.kind === 'lesson' ? `Lesson: ${t.title}` : t.kind === 'puzzle' ? 'Exercise' : t.kind === 'endgame' ? `Endgame: ${endgameBy(t.id).name}` : t.kind === 'opening' ? `Opening: ${openingBy(t.id).name}` : t.play === 'game' ? 'A game, with the coach' : 'The game of pawns'
+    },
+  },
+  go: {
+    title: 'Go teacher',
+    stages: STAGES,
+    topics: TOPICS,
+    named: (step) => {
+      const t = step as Task
+      return t.kind === 'lesson' ? `Lesson: ${t.title}` : t.kind === 'game' ? ('capture' in t.play ? 'A game of capture go' : `A game on ${t.play.size}×${t.play.size}, with the coach`) : KIND[t.kind]
+    },
+  },
+}
 /** Exercises of one sort in a row share a line, with a sign for each. */
-function rows(s: Session): { text: string; tasks: Task[]; here: boolean }[] {
-  const out: { text: string; tasks: Task[]; here: boolean }[] = []
+function rows(s: SessionOf<Step>, { topics, named }: Subject): { text: string; tasks: Step[]; here: boolean }[] {
+  const out: { text: string; tasks: Step[]; here: boolean }[] = []
   for (const [i, t] of s.tasks.entries()) {
-    const text = named(t)
+    const text = `${named(t)}${t.from ? ` from before: ${topics.find((x) => x.id === t.from)!.name}` : ''}`
     const before = out.at(-1)
     const row = before?.text === text && t.kind !== 'lesson' ? before : (out.push({ text, tasks: [], here: false }), out.at(-1)!)
     row.tasks.push(t)
@@ -29,16 +59,17 @@ function when(due: number, now: number): string {
 }
 
 export interface TeacherShown {
-  kept: Teaching
+  of: TeacherOf
+  kept: Kept<Step, string>
   /** the session under way */
-  under: Session | null
+  under: SessionOf<Step> | null
   /** the one just over */
-  last: Session | null
-  next: { topic: Topic; again: boolean }
+  last: SessionOf<Step> | null
+  next: { topic: TopicOf<string>; again: boolean }
   /** the topic chosen by the player, or nothing */
   chosen: string
-  /** what the game held for the session's idea */
-  game: Chance[] | null
+  /** what the game held for the session's idea: the move, and what was to be found there */
+  game: { at: string; ply: number; found: boolean }[] | null
   /** what else the coach saw in it */
   seen: { name: string; found: number; missed: number }[]
   /** lessons done, as book/title */
@@ -46,9 +77,11 @@ export interface TeacherShown {
   /** shows the game after so many half-moves */
   show: (ply: number) => void
 }
-export function drawTeacher({ kept, under, last, next, chosen, game, seen, learnt, show }: TeacherShown, now = Date.now()) {
+export function drawTeacher({ of: which, kept, under, last, next, chosen, game, seen, learnt, show }: TeacherShown, now = Date.now()) {
+  const subject = SUBJECTS[which]
+  $('teacher-title').textContent = subject.title
   const s = under ?? last
-  const topic = s && topicBy(s.topic)!
+  const topic = s && subject.topics.find((t) => t.id === s.topic)!
   const { of, clean } = s ? tally(s) : { of: 0, clean: 0 }
   const due = topic && kept.known[topic.id]?.due
   $('teacher-said').textContent = under
@@ -63,7 +96,7 @@ export function drawTeacher({ kept, under, last, next, chosen, game, seen, learn
   $('teacher-said').hidden = !$('teacher-said').textContent
   $('teacher-tasks').replaceChildren(
     ...(s
-      ? rows(s).map(({ text, tasks, here }) => {
+      ? rows(s, subject).map(({ text, tasks, here }) => {
           const li = make('li', text)
           li.classList.toggle('here', here && !over(s))
           if (here && !over(s)) li.ariaCurrent = 'step'
@@ -86,7 +119,7 @@ export function drawTeacher({ kept, under, last, next, chosen, game, seen, learn
     if (!game.length) said.push(make('p', 'The teacher found no clear chance for this idea in your game.'))
     else {
       const p = make('p', `The teacher found ${game.length === 1 ? 'one chance' : `${game.length} chances`} for this idea in your game. ${game.length === 1 ? (found ? 'You used it.' : 'You missed it.') : found === game.length ? 'You used them all.' : `You used ${found || 'none'}.`} `)
-      for (const c of missed.slice(0, 3)) p.append(make('button', `Move ${c.ply + 1}: ${KIND_NAMES[c.kind]}`, { type: 'button', className: 'link', onclick: () => show(c.ply) }), ' ')
+      for (const c of missed.slice(0, 3)) p.append(make('button', c.at, { type: 'button', className: 'link', onclick: () => show(c.ply) }), ' ')
       said.push(p)
     }
   }
@@ -99,10 +132,10 @@ export function drawTeacher({ kept, under, last, next, chosen, game, seen, learn
   const select = $('teacher-topic') as HTMLSelectElement
   select.replaceChildren(
     make('option', under ? 'The one under way' : 'What the teacher suggests', { value: '' }),
-    ...(Object.keys(STAGES) as Stage[]).map((stage) => {
-      const group = make('optgroup', '', { label: STAGES[stage].name })
+    ...Object.keys(subject.stages).map((stage) => {
+      const group = make('optgroup', '', { label: subject.stages[stage].name })
       group.append(
-        ...TOPICS.filter((t) => t.stage === stage).map((t) => {
+        ...subject.topics.filter((t) => t.stage === stage).map((t) => {
           const known = kept.known[t.id]
           const done = known ? known.runs > 0 : t.lessons.length > 0 && t.lessons.every((l) => learnt.includes(l.join('/')))
           return make('option', `${t.name}${done ? ' ✓' : ''}`, { value: t.id })
@@ -114,6 +147,7 @@ export function drawTeacher({ kept, under, last, next, chosen, game, seen, learn
   select.value = chosen
   // the choices are made once; after that they wait below
   if (!s) ($('teacher-choose') as HTMLDetailsElement).open = true
-  $('teacher-stage-about').textContent = STAGES[kept.stage].about
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name=teacher-stage]')) r.nextElementSibling!.textContent = subject.stages[r.value].name
+  $('teacher-stage-about').textContent = subject.stages[kept.stage].about
   $('teacher-start').textContent = under ? 'Go on' : s && !chosen ? 'Next session' : 'Begin'
 }

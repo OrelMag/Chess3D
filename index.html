@@ -145,7 +145,7 @@
           <ul id="go-ideas-list"></ul>
           <p class="note">Only the moves the coach was sure of. Your first try counts, also where you took it back.</p>
         </section>
-        <button id="teacher-on" class="go-only" hidden>To the teacher</button>
+        <button id="teacher-on" hidden>To the teacher</button>
         <div id="go-problem" class="go-only" hidden>
           <p id="go-problem-note" role="status" hidden></p>
           <p id="go-problem-count"></p>
@@ -284,7 +284,7 @@
           <span><strong>Continue</strong><span id="menu-game"></span><small id="menu-detail"></small></span>
         </button>
         <nav aria-label="Main menu">
-          <button id="menu-teacher"><strong>Go teacher</strong><small>One idea at a time</small></button>
+          <button id="menu-teacher"><strong>Teacher</strong><small>Chess or go</small></button>
           <button id="menu-chess"><strong>Chess</strong><small>A new game</small></button>
           <button id="menu-go"><strong>Go</strong><small>A new game</small></button>
           <button id="menu-lessons"><strong>Lessons</strong><small>Step by step</small></button>
@@ -297,7 +297,12 @@
     </dialog>
 
     <dialog id="teacher" aria-labelledby="teacher-title">
-      <h1 id="teacher-title">Go teacher</h1>
+      <h1 id="teacher-title">Teacher</h1>
+      <fieldset id="teacher-games" class="row">
+        <legend>Which game?</legend>
+        <label><input type="radio" name="teacher-game" value="chess" checked /><span>Chess</span></label>
+        <label><input type="radio" name="teacher-game" value="go" /><span>Go</span></label>
+      </fieldset>
       <p id="teacher-said" role="status"></p>
       <ol id="teacher-tasks"></ol>
       <div id="teacher-game-said"></div>

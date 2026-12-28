@@ -172,8 +172,10 @@ Nothing is in progress. Suggested order:
 - [x] A go teacher in the main menu: sessions of one idea each, lessons, exercises and a guided game, in three stages for new players, those who know the rules and those who play already; what was hard comes back
 - [x] The go teacher, second step: “Why not here?”: press any point during a game and see your move and the better one played out, with the difference
 - [x] Proverbs from the go coach, where one truly fits: as the first hint before a move, and after a costly one, each with its meaning, until it is followed
+- [x] A chess teacher beside the go teacher, under Teacher in the main menu: sessions of one idea each, on the lessons, puzzles by theme, endgames and openings, with a guided game against a computer that grows with the player
+- [ ] “Why not this move?” at chess, as at go: try a move and see the best answer, what it costs, and the better move beside it (M)
 - [ ] A collection of the go proverbs met, each with a position from the player’s own games, and one at the end of a teacher’s session (S to M)
-- [ ] The go teacher, third step (M): the player’s own mistakes among a session’s exercises, sorted by idea
+- [ ] Both teachers, third step (M): the player’s own mistakes among a session’s exercises, sorted by idea
 
 ## Upkeep
 

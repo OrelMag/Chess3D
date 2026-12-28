@@ -39,13 +39,17 @@ export interface Settings {
   /** an endgame being practised (`endgames.ts`) against Stockfish, from `start` */
   endgame?: EndgameSettings
   /** a step of the lessons (`course.ts`), of the first ones when no book is named */
-  course?: { step: number; book?: string }
+  course?: { step: number; book?: string; /** a wrong move or help along the way */ missed?: boolean }
   /** the game of pawns (`pawns.ts`): the first pawn across wins. The computer's level, or `people` for two at the board */
   pawns?: string
   /** the side that begins with half the time, as odds */
   halved?: Color
   /** a friend plays the other side from their own browser; `player` is the side played here */
   online?: { id: string }
+  /** the task of the chess teacher's session that the game is (`chessteacher.ts`), as session/place */
+  taught?: string
+  /** what the coach does in this game, where that is not the player's own choice */
+  coach?: string
   /** the game's place in the library, once it has one */
   entry?: string
 }

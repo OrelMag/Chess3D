@@ -1887,6 +1887,25 @@ button.link {
     left: 10px;
     width: auto;
   }
+  /* its buttons share a row, so that it leaves the far men in sight */
+  #course:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 6px;
+  }
+  #course > * {
+    grid-column: 1 / -1;
+  }
+  #course-watch:not([hidden]) {
+    grid-column: 1;
+    width: auto;
+    margin-top: 10px;
+  }
+  #course-watch:not([hidden]) + .tools {
+    grid-column: 2;
+    margin-left: 0;
+    padding-left: 0;
+  }
 }
 
 /* ---- what is said in an exercise, where the menu is closed ---- */
@@ -1981,7 +2000,7 @@ button.link {
   }
 }
 
-/* ---- the go teacher ---- */
+/* ---- the teachers of chess and go ---- */
 #menu-teacher {
   grid-column: 1 / -1;
 }
@@ -2008,6 +2027,13 @@ button.link {
   margin-bottom: 12px;
 }
 /* on a phone the dialog may be longer than the screen: what to press stays in sight */
+#teacher-games {
+  margin: 0 0 14px;
+}
+#teacher-games legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
 #teacher .actions {
   position: sticky;
   bottom: -24px;

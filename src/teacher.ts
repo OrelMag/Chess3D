@@ -11,7 +11,7 @@ import { RANKS } from './engine/kata'
 import { Go, LETTERS, type GoSize, type Stone } from './go'
 import { endgameKey, goEndgameBy, pickGoEndgame } from './goendgames'
 import { turned } from './gonames'
-import { answered, type Progress } from './lessons'
+import { isObject, mergeKept, newId, nextIn, readKept, settledIn, some, type Kept, type SessionOf, type Step, type TopicOf } from './sessions'
 import { KINDS, spot, type Kind } from './spot'
 import { DRILLS, LIFE } from './teacherlist'
 
@@ -35,14 +35,7 @@ type Practice =
   | { corner: string; side: CornerSide }
   | { endgame: number }
 export type Play = { capture: 1 | 5; who: CaptureLevel } | { size: GoSize }
-export interface Topic {
-  id: string
-  stage: Stage
-  name: string
-  /** what it is about, before it begins */
-  about: string
-  /** the sentence to take away */
-  keep: string
+export interface Topic extends TopicOf<Stage> {
   lessons: [GoBookName, string][]
   practise: Practice[]
   play: Play
@@ -336,8 +329,7 @@ export function drillStep(kind: DrillKind, n: number, way = 0): GoStep | null {
 }
 
 // ---- sessions --------------------------------------------------------------------
-/** how a task went: found at the first try, after a miss or with help, or left out */
-export type How = 'clean' | 'helped' | 'skipped'
+export { markOf, noted, onward, over, sits, tally, taskOf, tried, type How } from './sessions'
 export type Task = (
   | { kind: 'lesson'; book: GoBookName; title: string }
   | { kind: 'drill'; of: DrillKind; n: number; way: number }
@@ -345,48 +337,19 @@ export type Task = (
   | { kind: 'corner'; id: string; side: CornerSide; way: number }
   | { kind: 'endgame'; id: string }
   | { kind: 'game'; play: Play }
-) & {
-  /** the idea an exercise comes back from, when it is another than the session's */
-  from?: string
-  how?: How
-}
-export interface Session {
-  id: string
-  topic: string
-  /** gone through before, so that its lessons are not told again */
-  again: boolean
-  tasks: Task[]
-  /** the task under way; past the last one, the session is over */
-  at: number
-  /** what is known has been brought up to date with it */
-  settled?: boolean
-}
-export interface Teaching {
-  stage: Stage
-  /** by topic: how often it went well in a row, and when it comes back */
-  known: Progress
-  /** exercises of late, not to be set again so soon */
-  used: string[]
+) &
+  Pick<Step, 'from' | 'how'>
+export type Session = SessionOf<Task>
+export interface Teaching extends Kept<Task, Stage> {
   /** the rank the computer plays the games of a session at */
   rank: string
-  session: Session | null
 }
 export const FIRST_RANK: Record<Stage, string> = { first: '20k', rules: '18k', strong: '12k' }
 export const beginner = (stage: Stage): Teaching => ({ stage, known: {}, used: [], rank: FIRST_RANK[stage], session: null })
 
-const ORDER: Stage[] = ['first', 'rules', 'strong']
-/** The idea to go on with, and whether it comes back: what is due and what is new by turns, so that neither waits for ever. */
-export function nextTopic(t: Teaching, now: number): { topic: Topic; again: boolean } {
-  const due = (x: Topic) => t.known[x.id]?.due ?? Infinity
-  const back = TOPICS.filter((x) => due(x) <= now).sort((a, b) => due(a) - due(b))[0]
-  const fresh = TOPICS.find((x) => ORDER.indexOf(x.stage) >= ORDER.indexOf(t.stage) && !t.known[x.id])
-  if (back && (!fresh || !t.session?.again)) return { topic: back, again: true }
-  if (fresh) return { topic: fresh, again: false }
-  // all is learnt, and nothing due: what comes back soonest
-  return { topic: [...TOPICS].sort((a, b) => due(a) - due(b))[0], again: true }
-}
+/** The idea to go on with, and whether it comes back. */
+export const nextTopic = (t: Teaching, now: number): { topic: Topic; again: boolean } => nextIn(TOPICS, STAGES, t, now)
 
-const pick = <T>(all: readonly T[], random: () => number) => all[Math.min(all.length - 1, Math.floor(random() * all.length))]
 export const taskKey = (t: Task) =>
   t.kind === 'drill' ? `${t.of}/${t.n}` : t.kind === 'problem' ? t.id : t.kind === 'corner' ? cornerKey(t.id, t.side) : t.kind === 'endgame' ? endgameKey(t.id) : ''
 /** the ids of a theme's problems, the easy ones first */
@@ -404,20 +367,9 @@ export const LIFE_ASKS: Record<Theme, string> = {
 
 function exercises(p: Practice, avoid: Set<string>, random: () => number): Task[] {
   const out: Task[] = []
-  /** `n` of these keys, those not set of late first, in the order they are listed in: the easier ones come first */
-  const some = (keys: string[], n: number) => {
-    const fresh = keys.filter((k) => !avoid.has(k))
-    const from = fresh.length >= n ? fresh : keys
-    // from the easier end, but not the same each time
-    const near = from.length <= 6 ? from : from.slice(0, Math.max(n, Math.ceil(from.length / 2)))
-    const took = new Set<string>()
-    while (took.size < Math.min(n, near.length)) took.add(pick(near.filter((k) => !took.has(k)), random))
-    for (const k of took) avoid.add(k)
-    return keys.filter((k) => took.has(k))
-  }
   if ('drill' in p)
-    for (const k of some(Array.from({ length: drillsOf(p.drill) }, (_, n) => `${p.drill}/${n}`), p.n)) out.push({ kind: 'drill', of: p.drill, n: Number(k.split('/')[1]), way: Math.floor(random() * 8) })
-  else if ('problem' in p) for (const id of some(LIVES[p.problem].filter((id) => id.startsWith(`${p.level}-`)), p.n)) out.push({ kind: 'problem', id })
+    for (const k of some(Array.from({ length: drillsOf(p.drill) }, (_, n) => `${p.drill}/${n}`), p.n, avoid, random)) out.push({ kind: 'drill', of: p.drill, n: Number(k.split('/')[1]), way: Math.floor(random() * 8) })
+  else if ('problem' in p) for (const id of some(LIVES[p.problem].filter((id) => id.startsWith(`${p.level}-`)), p.n, avoid, random)) out.push({ kind: 'problem', id })
   else if ('corner' in p) {
     const { id, side, way } = pickCorner(p.corner, p.side, new Set(), undefined, random)
     out.push({ kind: 'corner', id, side, way })
@@ -440,45 +392,12 @@ export function makeSession(t: Teaching, topic: Topic, again: boolean, learnt: r
   const older = before
     ? exercises({ ...(before.practise.find((p) => 'drill' in p) as { drill: DrillKind; n: number }), n: 1 }, avoid, random).map((x) => ({ ...x, from: before.id }))
     : []
-  return { id: Math.floor(random() * 2 ** 40).toString(36), topic: topic.id, again, tasks: [...lessons, ...own, ...older, { kind: 'game', play: topic.play }], at: 0 }
+  return { id: newId(random), topic: topic.id, again, tasks: [...lessons, ...own, ...older, { kind: 'game', play: topic.play }], at: 0 }
 }
 
-/** The task that a game on the table is, by its mark, or null when it is of no session under way. */
-export const markOf = (s: Session) => `${s.id}/${s.at}`
-export const taskOf = (s: Session | null | undefined, mark: string | undefined): Task | null => (s && mark && mark === markOf(s) ? (s.tasks[s.at] ?? null) : null)
+/** What is known once a session is over. */
+export const settled = (t: Teaching, now: number): Teaching => settledIn(t, now, taskKey)
 
-/** How the task under way went. The first word on it stands, but one left out may be done after all. */
-export function noted(s: Session, how: How): Session {
-  const tasks = s.tasks.map((t, i) => (i === s.at && (!t.how || t.how === 'skipped') ? { ...t, how } : t))
-  return { ...s, tasks }
-}
-/** On to the next task; one that was not done has been left out. */
-export const onward = (s: Session): Session => ({ ...noted(s, 'skipped'), at: Math.min(s.tasks.length, s.at + 1) })
-export const over = (s: Session) => s.at >= s.tasks.length
-
-const isExercise = (t: Task) => t.kind !== 'lesson' && t.kind !== 'game'
-/** The exercises on the session's own idea: how many there were, and how many went well at the first try. */
-export function tally(s: Session): { of: number; clean: number } {
-  const own = s.tasks.filter((t) => isExercise(t) && !t.from)
-  return { of: own.length, clean: own.filter((t) => t.how === 'clean').length }
-}
-/** Whether an idea sits: two exercises in three at the first try. */
-export const sits = (s: Session) => {
-  const { of, clean } = tally(s)
-  return clean * 3 >= of * 2
-}
-/** whether any exercise on the session's own idea was tried */
-export const tried = (s: Session) => s.tasks.some((x) => isExercise(x) && !x.from && !!x.how && x.how !== 'skipped')
-/** What is known once a session is over. One whose exercises were all left out says nothing. */
-export function settled(t: Teaching, now: number): Teaching {
-  const s = t.session
-  if (!s || s.settled || !over(s)) return t
-  let known = tried(s) ? answered(t.known, s.topic, sits(s), now) : t.known
-  // an older idea that was missed comes back
-  for (const x of s.tasks) if (x.from && x.how === 'helped') known = answered(known, x.from, false, now)
-  const used = [...t.used, ...s.tasks.map(taskKey).filter(Boolean)].slice(-60)
-  return { ...t, known, used, session: { ...s, settled: true } }
-}
 // ---- the game of a session --------------------------------------------------------
 /** A chance the game held to use the idea of the session. */
 export interface Chance {
@@ -542,14 +461,9 @@ export function rankAfter(rank: string, won: boolean): string {
 }
 
 // ---- what is kept ----------------------------------------------------------------
-type Loose = Record<string, unknown>
-const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isWay = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 8
 /** A task as another version of the page may have kept it: whether this one can set it. */
-function stands(x: unknown): x is Task {
-  if (!isObject(x)) return false
-  if (x.how !== undefined && x.how !== 'clean' && x.how !== 'helped' && x.how !== 'skipped') return false
-  if (x.from !== undefined && !(typeof x.from === 'string' && topicBy(x.from))) return false
+function stands(x: Record<string, unknown>): boolean {
   switch (x.kind) {
     case 'lesson':
       return typeof x.book === 'string' && isGoBook(x.book) && GO_BOOKS[x.book].steps().some((s) => s.title === x.title)
@@ -571,21 +485,9 @@ function stands(x: unknown): x is Task {
 /** What was kept of the teacher, with whatever does not hold left out; null where there is nothing. */
 export function readTeaching(x: unknown): Teaching | null {
   if (!isObject(x) || !isStage(x.stage)) return null
-  const known = Object.fromEntries(
-    Object.entries(isObject(x.known) ? x.known : {}).filter(([id, k]) => topicBy(id) && isObject(k) && Number.isInteger(k.runs) && (k.runs as number) >= 0 && (k.due === null || Number.isFinite(k.due))),
-  ) as Progress
-  const s = x.session
-  const whole = isObject(s) && typeof s.id === 'string' && typeof s.topic === 'string' && !!topicBy(s.topic) && Array.isArray(s.tasks) && s.tasks.length > 0 && s.tasks.every(stands) && Number.isInteger(s.at) && (s.at as number) >= 0 && (s.at as number) <= s.tasks.length
-  return {
-    stage: x.stage,
-    known,
-    used: Array.isArray(x.used) ? x.used.filter((u) => typeof u === 'string').slice(-60) : [],
-    rank: typeof x.rank === 'string' && LADDER.includes(x.rank) ? x.rank : FIRST_RANK[x.stage],
-    session: whole ? { ...(s as unknown as Session), again: !!s.again } : null,
-  }
+  return { ...readKept<Task>(x, (id) => !!topicBy(id), stands), stage: x.stage, rank: typeof x.rank === 'string' && LADDER.includes(x.rank) ? x.rank : FIRST_RANK[x.stage] }
 }
-/** What was learnt on two devices: what is known here of an idea stands, as with lessons, and the session here goes on. */
-export const mergeTeaching = (here: Teaching | null, file: Teaching | null): Teaching | null => (here && file ? { ...here, known: { ...file.known, ...here.known } } : (here ?? (file && { ...file, session: null })))
+export const mergeTeaching = (here: Teaching | null, file: Teaching | null): Teaching | null => mergeKept(here, file)
 
 /** what decides a game of capture go, in a sentence */
 export const captureRule = (n: number) => (n === 1 ? 'whoever takes a stone first wins.' : `whoever takes ${n} stones first wins.`)

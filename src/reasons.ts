@@ -100,6 +100,17 @@ export function forkOf(m: Move): Square[] {
     .map((p) => p!.square)
   return hit.length > 1 ? hit.sort((a, b) => PRICE[c.get(b)!.type] - PRICE[c.get(a)!.type]) : []
 }
+/** The mate that the side not to move would give at once if it could, or null. A king in check has no time to be threatened. */
+export function mateLooming(fen: string): string | null {
+  const c = new Chess(fen)
+  if (c.inCheck()) return null
+  const [men, turn, castling] = fen.split(' ')
+  try {
+    return new Chess(`${men} ${turn === 'w' ? 'b' : 'w'} ${castling} - 0 1`).moves().find((m) => m.endsWith('#')) ?? null
+  } catch {
+    return null
+  }
+}
 /** The man a move pins to its king, or null: the first two men on the mover's line are that man and the king. */
 export function pinOf(m: Move): Square | null {
   const c = new Chess(m.after)

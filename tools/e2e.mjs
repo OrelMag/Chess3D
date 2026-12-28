@@ -1,10 +1,10 @@
 // Plays the built site with a real mouse.  node tools/e2e.mjs http://localhost:5198/chess/ [parts]
-// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, whynot, proverbs, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
+// The parts (chess, games, draws, watch, phone, go, views, library, openings, endgames, lessons, golessons, teacher, teacherphone, chessteacher, chessteacherphone, whynot, proverbs, goaids, dialogs, coach, coachphone, pawns, goendgames, rules, offline, menu, menusettings, menuphone, menuturn) need nothing of one another, so several runs can share them out:
 // node tools/e2e.mjs <url> go,phone. Without a name every part is played, one after the other.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const url = process.argv[2] + '#debug'
-const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'whynot', 'proverbs', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
+const PARTS = ['chess', 'games', 'draws', 'watch', 'phone', 'go', 'views', 'library', 'openings', 'endgames', 'lessons', 'golessons', 'teacher', 'teacherphone', 'chessteacher', 'chessteacherphone', 'whynot', 'proverbs', 'goaids', 'dialogs', 'coach', 'coachphone', 'pawns', 'goendgames', 'rules', 'offline', 'menu', 'menusettings', 'menuphone', 'menuturn']
 const parts = process.argv[3]?.split(',') ?? PARTS
 for (const name of parts) assert.ok(PARTS.includes(name), `There is no part ${name}: ${PARTS.join(', ')}`)
 const plays = (name) => parts.includes(name)
@@ -1471,7 +1471,7 @@ const learn = async (topic) => {
     if (!(await p.evaluate(() => document.querySelector('#menu').open))) await p.evaluate(() => document.querySelector('#menu-open').click())
     await p.click('#menu-teacher')
   }
-  await p.evaluate(() => (document.querySelector('#teacher-choose').open = true)); await p.selectOption('#teacher-topic', topic); await p.click('#teacher-start'); await curtain()
+  await p.check('input[name=teacher-game][value=go]'); await p.evaluate(() => (document.querySelector('#teacher-choose').open = true)); await p.selectOption('#teacher-topic', topic); await p.click('#teacher-start'); await curtain()
 }
 /** leaves out steps until one of this kind */
 const skipTo = async (kind) => { for (let i = 0; i < 12; i++) { const { session: s } = await kept(); if (s.tasks[s.at].kind === kind) return onTask(kind); await onTask(s.tasks[s.at].kind); await p.click('#course-next') } assert.fail(`no ${kind} in the session`) }
@@ -1481,7 +1481,7 @@ const shown = async () => { for (let i = 0; i < 40; i++) { if (await p.evaluate(
 if (plays('teacher')) {
 const desk = await fresh({ viewport: { width: 1400, height: 800 } })
 p = await desk.newPage(); watch(p)
-await p.goto(front2); await p.waitForSelector('#menu[open]'); await p.click('#menu-teacher')
+await p.goto(front2); await p.waitForSelector('#menu[open]'); await p.click('#menu-teacher'); await p.check('input[name=teacher-game][value=go]')
 assert.match(await p.textContent('#teacher-next-name'), /^Taking stones$/)
 await p.check('input[name=teacher-stage][value=rules]'); assert.match(await p.textContent('#teacher-next-name'), /^From which side/)
 await p.screenshot({ path: '.shots/e-teacher.png' })
@@ -1566,6 +1566,120 @@ for (const jspi of [true, false]) {
   assert.equal(await p.evaluate(() => document.body.classList.contains('flat')), !jspi)
   step(`teacher on a phone's graphics card, ${jspi ? 'beside the scene' : 'from photographs'}: a lesson, a problem and a game`); await p.close()
 }
+}
+
+
+// ---- the chess teacher: a session of every kind of step, and what it says afterwards
+const chessKept = () => p.evaluate(() => JSON.parse(localStorage.getItem('staunton.chessTeacher')))
+const chessCurtain = () => p.waitForFunction(() => window.staunton && !staunton.go() && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 })
+/** the task on the board is the one the session stands at */
+const chessTask = (kind) => p.waitForFunction((kind) => { const s = JSON.parse(localStorage.getItem('staunton.chessTeacher') ?? '{}').session; return s?.tasks[s.at]?.kind === kind && window.staunton?.game().settings.taught === `${s.id}/${s.at}` }, kind, { timeout: 30000 })
+const learnChess = async (topic) => {
+  if (!(await p.evaluate(() => document.querySelector('#teacher').open))) {
+    if (!(await p.evaluate(() => document.querySelector('#menu').open))) await p.evaluate(() => document.querySelector('#menu-open').click())
+    await p.click('#menu-teacher')
+  }
+  await p.check('input[name=teacher-game][value=chess]'); await p.evaluate(() => (document.querySelector('#teacher-choose').open = true)); await p.selectOption('#teacher-topic', topic); await p.click('#teacher-start'); await chessCurtain()
+}
+const chessSkipTo = async (kind) => { for (let i = 0; i < 12; i++) { const { session: s } = await chessKept(); if (s.tasks[s.at].kind === kind) return chessTask(kind); await chessTask(s.tasks[s.at].kind); await p.click('#course-next') } assert.fail(`no ${kind} in the session`) }
+/** Show me, as often as the step asks for a move */
+const chessShown = async () => { for (let i = 0; i < 120; i++) { if (await p.evaluate(() => document.querySelector('#course').classList.contains('done'))) return; await p.evaluate(() => { const b = document.querySelector('#course-show'); if (!b.disabled && !b.hidden) b.click() }); await p.waitForTimeout(400) } assert.fail(`never done: ${JSON.stringify(await card())}`) }
+const typeMove = async (san) => { await p.fill('#typed-move', san); await p.press('#typed-move', 'Enter') }
+const howNow = async () => { const { session: s } = await chessKept(); return s.tasks[s.at].how }
+if (plays('chessteacher')) {
+const desk = await fresh({ viewport: { width: 1400, height: 800 } })
+p = await desk.newPage(); watch(p)
+await p.goto(front2); await p.waitForSelector('#menu[open]'); await p.click('#menu-teacher')
+assert.deepEqual([await p.textContent('#teacher-title'), await p.textContent('#teacher-next-name')], ['Chess teacher', 'Pawns, rooks and bishops'])
+await p.screenshot({ path: '.shots/e-chessteacher.png' })
+// one dialog for both games, each with a memory of its own
+await p.check('input[name=teacher-game][value=go]'); assert.deepEqual([await p.textContent('#teacher-title'), await p.textContent('#teacher-next-name')], ['Go teacher', 'Taking stones'])
+await p.check('input[name=teacher-game][value=chess]'); await p.check('input[name=teacher-stage][value=rules]'); assert.equal(await p.textContent('#teacher-next-name'), 'Forks')
+await learnChess('skewer'); await chessTask('lesson'); assert.deepEqual([(await card()).title, (await card()).count], ['The skewer', 'Skewers: 1 of 6'])
+await chessShown(); assert.equal((await card()).next, 'Go on'); assert.equal(await howNow(), 'helped')
+const before = await p.evaluate(() => JSON.parse(localStorage.getItem('staunton.prefs')))
+assert.equal(before.tacticsCourse, 0, 'the teacher moved the place in the lessons')
+await p.click('#course-next'); await chessTask('puzzle')
+// a wrong move is taken back and named, and the first word on the exercise stands
+await p.waitForFunction(() => !document.querySelector('#course-show').disabled)
+const wrong = await p.evaluate(() => { const g = staunton.game(); return g.chess.moves({ verbose: true }).find((m) => m.lan !== g.settings.puzzle.line[g.ply] && !m.san.includes('#')).san })
+await typeMove(wrong); await p.waitForFunction(() => /is not the move\. Try again\./.test(document.querySelector('#course-hint').textContent) && !document.querySelector('#course-show').disabled, null, { timeout: 15000 })
+await p.click('#course-watch'); await p.waitForFunction(() => /^Move the /.test(document.querySelector('#course-hint').textContent))
+await p.screenshot({ path: '.shots/e-chessteacher-puzzle.png' })
+await chessShown(); assert.match((await card()).text, / is right\. It /); assert.equal(await howNow(), 'helped')
+assert.equal(await p.evaluate(() => document.body.classList.contains('open')), false, 'the menu lies over the card')
+await p.click('#course-next'); await chessTask('puzzle')
+// done by the player alone
+for (let i = 0; i < 6 && !(await howNow()); i++) {
+  await p.waitForFunction(() => !document.querySelector('#course-show').disabled || document.querySelector('#course').classList.contains('done'))
+  if (await howNow()) break
+  const n = await plies(); await typeMove(await p.evaluate(() => { const g = staunton.game(); return g.chess.moves({ verbose: true }).find((m) => m.lan === g.settings.puzzle.line[g.ply]).san }))
+  await p.waitForFunction((n) => staunton.game().ply > n, n)
+}
+assert.equal(await howNow(), 'clean')
+const after = await p.evaluate(() => JSON.parse(localStorage.getItem('staunton.prefs')))
+assert.deepEqual([after.streak, after.seen, after.puzzle], [before.streak, before.seen, before.puzzle], 'the teacher touched the puzzles')
+step('chess teacher: a lesson and exercises, a wrong move taken back')
+await learnChess('begin'); await chessSkipTo('opening'); await chessShown(); assert.equal((await card()).next, 'Go on')
+await p.screenshot({ path: '.shots/e-chessteacher-opening.png' })
+step('chess teacher: an opening')
+await learnChess('race'); await chessSkipTo('endgame'); assert.equal((await card()).title, 'King before the pawn')
+await typeMove('Kd5'); await p.waitForFunction(() => /lets the win slip/.test(document.querySelector('#course-hint').textContent), null, { timeout: 30000 })
+await p.waitForFunction(() => !staunton.game().ply && staunton.game().playersTurn)
+for (let i = 0; i < 14 && !(await howNow()); i++) {
+  const n = await plies()
+  await p.click('#course-watch'); await p.waitForFunction(() => /^Consider/.test(document.querySelector('#course-hint').textContent), null, { timeout: 30000 })
+  await typeMove(/^Consider (\S+?)\.(\s|$)/.exec(await p.textContent('#course-hint'))[1])
+  await p.waitForFunction((n) => document.querySelector('#course').classList.contains('done') || (staunton.game().ply >= n + 2 && staunton.game().playersTurn), n, { timeout: 30000 })
+}
+assert.equal(await howNow(), 'helped'); assert.match((await card()).text, /^The pawn is through/); assert.equal((await card()).next, 'Go on')
+assert.equal(await p.evaluate(() => document.body.classList.contains('open')), false)
+await p.screenshot({ path: '.shots/e-chessteacher-endgame.png' })
+step('chess teacher: an endgame, with a slip and hints')
+// the game: its own coach stops at a blunder though the player has none, and afterwards the teacher says what came up
+await learnChess('fork'); await chessSkipTo('game'); await p.waitForTimeout(300)
+assert.equal(await p.isVisible('#course'), false); assert.equal(await p.textContent('#teacher-on'), 'To the teacher')
+assert.deepEqual(await p.evaluate(() => [staunton.game().settings.elo, staunton.game().settings.coach, JSON.parse(localStorage.getItem('staunton.prefs')).coach]), [700, 'why', 'off'])
+await p.evaluate(() => { const { taught } = staunton.game().settings; staunton.begin({ elo: 700, playerElo: 700, player: 'w', time: null, coach: 'why', taught }); for (const m of ['f2f3', 'e7e5']) staunton.perform(m) })
+await typeMove('g4'); await p.waitForFunction(() => !document.querySelector('#coach').hidden && /mate/.test(document.querySelector('#coach-said').textContent), null, { timeout: 60000 })
+await p.click('#coach-back'); await p.waitForFunction(() => staunton.game().ply === 2 && staunton.game().playersTurn)
+await p.evaluate(() => (staunton.game().learnt = { seen: [{ before: '', idea: 'fork', how: 'missed' }, { before: 'f2f3 e7e5', idea: 'fork', how: 'alone' }, { before: 'f2f3', idea: 'mate', how: 'missed' }] }))
+await p.click('#resign'); await p.waitForSelector('#teacher[open]', { timeout: 20000 }); await p.waitForTimeout(300)
+assert.match(await p.textContent('#teacher-game-said'), /found 2 chances for this idea in your game\. You used 1\. Move 1: forks and double attacks/); assert.match(await p.textContent('#teacher-game-said'), /The coach also saw: mates to be found \(missed 1\)/)
+await p.screenshot({ path: '.shots/e-chessteacher-after.png' })
+const end = await chessKept(); assert.equal(end.step, 3); assert.equal(end.session.settled, true)
+await p.click('#teacher-game-said button'); await p.waitForFunction(() => document.querySelector('#app').classList.contains('past'))
+step('chess teacher: after the game, what came up and where')
+}
+
+if (plays('chessteacherphone')) {
+const iphone = { viewport: { width: 402, height: 714 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' }
+p = await (await fresh(iphone)).newPage(); watch(p)
+await p.goto(front2); await p.waitForSelector('#menu[open]')
+assert.ok(await p.evaluate(() => document.querySelector('#menu-settings').getBoundingClientRect().bottom <= innerHeight), 'the menu does not fit a phone')
+// a game of the player's own, too short for the library, waits through the whole session
+await p.click('#menu-chess'); await p.click('#new-start'); await chessCurtain(); await p.evaluate(() => { staunton.begin({ elo: 1000, playerElo: 1000, player: 'w', time: null }); for (const m of ['e2e4', 'e7e5']) staunton.perform(m) })
+await learnChess('lines'); await chessTask('lesson'); await p.waitForTimeout(1200)
+const box = await p.evaluate(() => { const r = document.querySelector('#course').getBoundingClientRect(); return [r.left, r.right, r.bottom, innerWidth] })
+assert.ok(box[0] >= 0 && box[1] <= box[3] && box[2] < 300, `the card covers the board: ${box}`)
+await chessSkipTo('puzzle'); await p.waitForFunction(() => !document.querySelector('#course-show').disabled); await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-chessteacher-phone.png' })
+// the page loaded again, as Safari does with one long in the background
+const was = await card(); await p.goto('about:blank'); await p.goto(front2); await p.waitForSelector('#menu[open]'); await p.click('#menu-teacher'); await p.waitForTimeout(300)
+await p.screenshot({ path: '.shots/e-chessteacher-phone-steps.png' })
+assert.equal(await p.textContent('#teacher-start'), 'Go on'); await p.click('#teacher-start'); await chessCurtain(); await chessTask('puzzle'); await p.waitForFunction(() => !document.querySelector('#course-show').disabled)
+assert.deepEqual(await card(), was); await chessShown(); await p.click('#course-next')
+step('chess teacher on a phone: a page loaded again goes on with the step')
+await chessSkipTo('game'); assert.equal(await p.evaluate(() => staunton.game().settings.pawns), 'gentle'); await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-chessteacher-phone-game.png' })
+await p.evaluate(() => document.querySelector('#teacher-on').click()); await p.click('#teacher-skip'); await p.waitForTimeout(300); assert.match(await p.textContent('#teacher-start'), /Next session/)
+await p.click('#teacher-game'); await p.waitForFunction(() => staunton.game().history.map((m) => m.lan).join() === 'e2e4,e7e5' && !staunton.game().settings.taught); assert.equal(await p.isVisible('#course'), false)
+step('chess teacher on a phone: the player’s own game waits through the session'); await p.close()
+// chosen from a page that go has to itself, which has no chess board: the session comes through the page being loaded again
+p = await (await fresh(iphone)).newPage(); watch(p)
+await p.addInitScript(() => { if (location.protocol === 'about:') return; delete WebAssembly.Suspending; if (!localStorage.getItem('staunton.kataGpuChoice')) localStorage.setItem('staunton.kataGpuChoice', 'on') })
+await p.goto(front2); await p.waitForSelector('#menu[open]'); await learn('taking'); await p.waitForFunction(() => window.staunton?.go() && document.body.classList.contains('flat') && staunton.table.pictured && document.querySelector('#loading').classList.contains('gone'), null, { timeout: 60000 }); await p.waitForTimeout(500)
+await learnChess('pin').catch((e) => { if (!/context was destroyed|navigation/i.test(e.message)) throw e }); await chessCurtain(); await chessTask('lesson'); assert.equal((await card()).title, 'The pin'); await chessShown()
+assert.equal(await p.evaluate(() => document.body.classList.contains('flat')), false)
+step('chess teacher on a phone: begun from a page that only go has'); await p.close()
 }
 
 

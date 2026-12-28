@@ -13,6 +13,8 @@ interface Told {
   text: string
   /** said when it is done */
   done: string
+  /** where to go from there, said after it: not in a session of the teacher's, which has a way of its own */
+  leads?: string
   /** said when another move was made */
   hint: string
 }
@@ -180,7 +182,8 @@ export const CHESS_COURSE: ChessStep[] = [
     text: 'Most games are decided by attacking two things at once. Find the knight’s move that gives check and attacks a rook as well, then collect the rook.',
     fen: 'r3k3/ppp2ppp/8/3N4/8/8/PPP2PPP/4K3 w q - 0 1',
     turns: [{ ok: san('Nxc7'), reply: 'e8d7' }, { ok: san('Nxa8') }],
-    done: 'A rook won. You know the rules and your first trick. Now play: choose a rating of 600, where the opponent makes mistakes as beginners do.',
+    done: 'A rook won. You know the rules and your first trick.',
+    leads: 'Now play: choose a rating of 600, where the opponent makes mistakes as beginners do.',
     hint: 'From c7 the knight attacks both e8 and a8. Once the king has moved, take the rook.',
   },
 ]
