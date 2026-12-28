@@ -910,6 +910,15 @@ a {
   #menu button {
     padding: 10px 12px;
   }
+  /* one line each: with an iPhone's letters, wider than others, a second one pushed Settings off the screen */
+  #menu nav button {
+    min-width: 0;
+  }
+  #menu nav small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 /* ---- loading ---- */
 #loading {

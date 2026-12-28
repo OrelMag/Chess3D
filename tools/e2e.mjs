@@ -1621,11 +1621,16 @@ for (const phone of [false, true]) {
   await known(3); await sit(MISTAKE, 9, 'w'); await p.waitForTimeout(500); await say('B8'); await p.waitForSelector('#coach-back:not([hidden])', { timeout: 90000 }); await p.waitForTimeout(300)
   assert.equal(await p.isVisible('#coach-proverb'), false); assert.equal(await known(), 2)
   // before a move: the proverb first, then the place
-  await sit('D11 K4 K11 C3 C5 D4 D5 E5 C8 E3 L6 K6 K7 J7 K8 L5 M6 M5 J8 H7 H8 G7 G8 F7 F8 D7 E8', 13, 'b')
-  await p.waitForSelector('#coach-hint:not([hidden])', { timeout: 90000 }); await p.click('#coach-hint')
-  assert.match(await p.textContent('#coach-said'), /weak\. .*“Your opponent’s key point/); assert.equal(await p.textContent('#coach-hint'), 'Another hint')
+  await sit('F7 C3 G4 C7 E3 E4 F4 D3 E2 D2 E1', 9, 'b')
+  // a machine too slow to play lines on, as GitHub's may be, puts no questions
+  if (!(await p.waitForSelector('#coach-hint:not([hidden])', { timeout: 60000 }).catch(() => null))) {
+    const look = await p.evaluate(() => staunton.goPlayer.lookAt(9)); assert.ok(look > 150, `no question, though a look takes ${look} ms`)
+    await p.close(); step(`go: proverbs from the coach, ${phone ? 'on a phone' : 'on a desk'}, too slow for questions`); continue
+  }
+  await p.click('#coach-hint')
+  assert.match(await p.textContent('#coach-said'), /something bigger\? “Your opponent’s key point/); assert.equal(await p.textContent('#coach-hint'), 'Another hint')
   await p.waitForTimeout(400); await p.screenshot({ path: `.shots/e-proverb-hint-${phone ? 'phone' : 'desk'}.png` })
-  await p.click('#coach-hint'); assert.match(await p.textContent('#coach-said'), /Look around C5/); assert.equal(await p.isVisible('#coach-hint'), false)
+  await p.click('#coach-hint'); assert.match(await p.textContent('#coach-said'), /somewhere on the E line/); assert.equal(await p.isVisible('#coach-hint'), false)
   await p.close(); step(`go: proverbs from the coach, ${phone ? 'on a phone' : 'on a desk'}`)
 }
 }
