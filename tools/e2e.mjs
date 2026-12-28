@@ -1730,6 +1730,28 @@ for (const phone of [false, true]) {
   assert.equal(await p.evaluate(() => document.querySelector('#why-not').hidden), true)
   step(`chess: why not this move?${phone ? ' on a phone' : ''}`); await p.close()
 }
+// with the coach asking questions: one that comes while a move is thought of waits, and a move seen here was not found alone
+for (const [name, viewport] of [['', { width: 1280, height: 800 }], [' on a phone on its side', { width: 714, height: 402 }]]) {
+  p = await (await fresh(name ? { viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1' } : { viewport })).newPage(); watch(p)
+  await p.goto(url); await p.waitForSelector('#new-game[open]'); await p.waitForFunction(() => document.querySelector('#loading').classList.contains('gone'))
+  // the coach is this game's own, as in the teacher's
+  await p.evaluate(() => { document.querySelector('#new-game').close(); staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null, coach: 'why' }, { start: 'r2qk2r/1p2bp2/p2pp1p1/8/4b2P/4B3/PPPQB3/2K3RR w kq - 0 18', moves: [], result: null, turn: 'w', games: 1 }) })
+  await p.evaluate(() => document.querySelector('#why-not').click())
+  await p.waitForFunction(() => staunton.asked()?.game === staunton.game(), null, { timeout: 60000 }); await p.waitForTimeout(400)
+  assert.deepEqual([await p.isVisible('#trying'), await p.isVisible('#coach')], [true, false], 'the question lies over the card')
+  await p.click('#trying-close'); await p.waitForFunction(() => !document.querySelector('#coach').hidden); await p.evaluate(() => document.querySelector('#why-not').click()); await p.waitForTimeout(300)
+  if (name) {
+    // every man of the player's can be pressed beside the card
+    const under = await p.evaluate(() => { const { stage, pieces } = staunton.table; return staunton.game().chess.board().flat().filter((m) => m?.color === 'w').map((m) => { const v = pieces.all[0].position.clone().set(m.square.charCodeAt(0) - 97 - 3.5, 0, 4.5 - Number(m.square[1])).project(stage.camera); return [m.square, document.elementFromPoint(((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight)?.tagName] }).filter(([, on]) => on !== 'CANVAS') })
+    assert.deepEqual(under, [], 'the card covers men that are to be moved')
+  }
+  const [x, y] = await at('a2'), [u, v] = await at('a3'); await (name ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)); await p.waitForTimeout(250); await (name ? p.touchscreen.tap(u, v) : p.mouse.click(u, v))
+  await p.waitForFunction(() => / a3\. /.test(document.querySelector('#trying-said').textContent) && !document.querySelector('#trying-better').hidden, null, { timeout: 30000 }); await p.waitForTimeout(500)
+  await p.screenshot({ path: `.shots/e-whynotmove-${name ? 'sideways' : 'coach'}.png` })
+  await p.click('#trying-better'); await p.waitForTimeout(400); await p.click('#trying-play'); assert.equal(await p.evaluate(() => staunton.game().history[0].san), 'Qd4')
+  await p.waitForFunction(() => staunton.game().learnt?.seen.length, null, { timeout: 30000 }); assert.deepEqual(await p.evaluate(() => staunton.game().learnt.seen.map((s) => s.how)), ['shown'])
+  step(`chess: why not this move?, beside the coach's questions${name}`); await p.close()
+}
 }
 
 

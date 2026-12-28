@@ -1501,6 +1501,22 @@ body:not(.go) .go-only {
   #trying.above {
     top: max(8px, env(safe-area-inset-top));
     bottom: auto;
+    /* over the opponent's name, which must not show through */
+    background: #1c120d;
+  }
+}
+/* and one on its side has room beside it, where the lessons' card stands */
+@media (max-height: 560px) and (orientation: landscape) {
+  #trying.above {
+    top: max(8px, env(safe-area-inset-top));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: auto;
+    left: auto;
+    translate: none;
+    width: 236px;
+    max-height: calc(100% - 80px);
+    overflow: auto;
+    background: #1c120d;
   }
 }
 :is(#coach, #trying)[hidden] {

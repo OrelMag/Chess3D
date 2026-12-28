@@ -2605,6 +2605,13 @@ function endTrying() {
   takeLineBack()
   trialled = null
 }
+/** Where the card helped, by the moves before: a move weighed there was not found alone, and a better one seen there was shown. */
+const helped = new WeakMap<Game, Map<string, 'hint' | 'shown'>>()
+function helpedBy(g: Game, key: string, how: 'hint' | 'shown') {
+  const all = helped.get(g) ?? new Map<string, 'hint' | 'shown'>()
+  helped.set(g, all)
+  if (all.get(key) !== 'shown') all.set(key, how)
+}
 async function tryMove(uci: string) {
   const was = tryingMove()
   const move = game.movesFrom(uci.slice(0, 2)).find((m) => m.lan === uci)
@@ -2617,9 +2624,7 @@ async function tryMove(uci: string) {
     const t = await weighMove(game.history.slice(), move, chessLook, control.signal, book ? (fen) => book!.has(positionKey(fen)) : undefined)
     if (!t || trialled !== mine) return
     mine.t = t
-    // an answer found this way was not found alone
-    const a = chessCoach.asked
-    if (a?.game === mine.game && a.key === mine.key) a.hinted = true
+    helpedBy(mine.game, mine.key, 'hint')
   } catch {
     mine.trouble = 'The engine could not be loaded, so the move cannot be looked at.'
   } finally {
@@ -2635,6 +2640,7 @@ async function showLine(which: 'mine' | 'better') {
   takeLineBack()
   if (again) return sync()
   now.shown = which
+  if (which === 'better') helpedBy(now.game, now.key, 'shown')
   const { signal } = (now.playing = new AbortController())
   sync()
   for (const [i, m] of (which === 'mine' ? now.t.line : now.t.better).entries()) {
@@ -4171,7 +4177,8 @@ const chessCoach = {
     if (!top || signal.aborted || game !== g) return
     const idea = a?.q.idea ?? ideaBehind(m, top, reply, costly, earlier.at(-1))
     if (!idea) return
-    const how = costly ? 'missed' : this.shown(before, g.ply - 1) ? 'shown' : a?.hinted ? 'hint' : a && !a.silent ? 'asked' : 'alone'
+    const help = helped.get(g)?.get(before)
+    const how = costly ? 'missed' : this.shown(before, g.ply - 1) || help === 'shown' ? 'shown' : a?.hinted || help ? 'hint' : a && !a.silent ? 'asked' : 'alone'
     note((g.learnt ??= { seen: [] }), { before, idea, how, hard: !!a })
     // the answer to a question is not met with silence
     if (a && !a.silent && found && how !== 'shown')
@@ -4182,7 +4189,8 @@ const chessCoach = {
     if (g.result?.reason !== 'checkmate' || coachOf(g) !== 'why' || !this.here(g)) return
     const before = playedKey(g.ply - 1)
     const a = this.asked?.game === g && this.asked.key === before ? this.asked : null
-    const how = this.shown(before, g.ply - 1) ? 'shown' : a?.hinted ? 'hint' : a && !a.silent ? 'asked' : 'alone'
+    const help = helped.get(g)?.get(before)
+    const how = this.shown(before, g.ply - 1) || help === 'shown' ? 'shown' : a?.hinted || help ? 'hint' : a && !a.silent ? 'asked' : 'alone'
     note((g.learnt ??= { seen: [] }), { before, idea: 'mate', how, hard: !!a })
   },
   /** Looks at the player's last move before the computer answers it; true when it was bad enough to stop at. */
@@ -4217,7 +4225,8 @@ const chessCoach = {
     const h = this.now()
     const a = h ? null : this.askedNow()
     const p = h || a ? null : this.passing()
-    $('coach').hidden = !h && !a && !p
+    // a question found meanwhile waits until the move that is thought of has been seen to
+    $('coach').hidden = (!h && !a && !p) || !!tryingMove()
     // the card is shared with go, where a good move has other buttons
     $('coach').classList.toggle('passing', !!p)
     button('coach-line').hidden = $('coach-asked').hidden = true

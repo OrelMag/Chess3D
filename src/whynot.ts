@@ -44,7 +44,7 @@ export async function weighMove(moves: readonly Move[], m: Move, search: (fen: s
   const line = [m, ...movesOf(m.after, reply?.pv ?? [])]
   const score = reply ? -reply.score : named.after * sign
   const bad = isFault(label) && !!fault
-  const good = () => goodOf(m, line, score, moves.at(-1)) ?? (label === 'book' ? 'It is a known move of the opening.' : label === 'best' ? 'The engine would play it too.' : 'Nothing speaks against it.')
+  const good = () => goodOf(m, line, score, moves.at(-1)) ?? (label === 'book' ? 'It is a known move of the opening.' : label === 'best' ? 'The engine would play it too.' : 'It changes little.')
   const said = after.isCheckmate()
     ? 'It is checkmate.'
     : end
