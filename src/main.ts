@@ -3310,7 +3310,7 @@ function showChessCard(t: ChessTask) {
     const d = drillBy(t.id)!
     const { title, ask } = DRILL_SAID[d.kind]
     $('course-title').textContent = title
-    $('course-text').textContent = done ? drillWhy(d) : `You have ${game.settings.player === 'w' ? 'White' : 'Black'}. ${ask}`
+    $('course-text').textContent = done ? drillWhy(d, game.history[1]) : `You have ${game.settings.player === 'w' ? 'White' : 'Black'}. ${ask}`
   } else if (t.kind === 'endgame') {
     const e = endgameBy(t.id)
     $('course-title').textContent = e.name

@@ -1504,7 +1504,7 @@ await p.waitForTimeout(1200); await p.screenshot({ path: '.shots/e-teacher-probl
 await p.click('#course-watch'); await p.waitForFunction(() => /marked in blue/.test(document.querySelector('#course-hint').textContent))
 await shown(); assert.equal((await card()).next, 'Go on')
 const at = (await kept()).session.at; assert.equal((await kept()).session.tasks[at].how, 'helped')
-assert.equal(await p.evaluate(() => document.body.classList.contains('open')), false)
+assert.equal(await p.evaluate(() => document.querySelector('#panel').classList.contains('open')), false)
 step('teacher: a problem of the collection, with a hint and its answer')
 await learn('opening'); await skipTo('corner'); await shown(); await p.waitForTimeout(600); await p.screenshot({ path: '.shots/e-teacher-corner.png' })
 await learn('ending'); await skipTo('endgame'); await shown()
@@ -1607,7 +1607,7 @@ await typeMove(wrong); await p.waitForFunction(() => /is not the move\. Try agai
 await p.click('#course-watch'); await p.waitForFunction(() => /^Move the /.test(document.querySelector('#course-hint').textContent))
 await p.screenshot({ path: '.shots/e-chessteacher-puzzle.png' })
 await chessShown(); assert.match((await card()).text, / is right\. It /); assert.equal(await howNow(), 'helped')
-assert.equal(await p.evaluate(() => document.body.classList.contains('open')), false, 'the menu lies over the card')
+assert.equal(await p.evaluate(() => document.querySelector('#panel').classList.contains('open')), false, 'the menu lies over the card')
 await p.click('#course-next'); await chessTask('puzzle')
 // done by the player alone
 for (let i = 0; i < 6 && !(await howNow()); i++) {
@@ -1633,7 +1633,7 @@ for (let i = 0; i < 14 && !(await howNow()); i++) {
   await p.waitForFunction((n) => document.querySelector('#course').classList.contains('done') || (staunton.game().ply >= n + 2 && staunton.game().playersTurn), n, { timeout: 30000 })
 }
 assert.equal(await howNow(), 'helped'); assert.match((await card()).text, /^The pawn is through/); assert.equal((await card()).next, 'Go on')
-assert.equal(await p.evaluate(() => document.body.classList.contains('open')), false)
+assert.equal(await p.evaluate(() => document.querySelector('#panel').classList.contains('open')), false)
 await p.screenshot({ path: '.shots/e-chessteacher-endgame.png' })
 step('chess teacher: an endgame, with a slip and hints')
 // the game: its own coach stops at a blunder though the player has none, and afterwards the teacher says what came up
@@ -1650,6 +1650,13 @@ await p.screenshot({ path: '.shots/e-chessteacher-after.png' })
 const end = await chessKept(); assert.equal(end.step, 3); assert.equal(end.session.settled, true)
 await p.click('#teacher-game-said button'); await p.waitForFunction(() => document.querySelector('#app').classList.contains('past'))
 step('chess teacher: after the game, what came up and where')
+// a new player's game: the computer has left its queen out, and answers
+
+await p.evaluate(() => document.querySelector('#teacher-on').click()); await p.evaluate(() => (document.querySelector('#teacher-choose').open = true)); await p.check('input[name=teacher-stage][value=first]'); await learnChess('mate'); await chessSkipTo('game')
+assert.equal(await p.evaluate(() => staunton.game().chess.get('d8') ?? null), null, 'the computer has its queen'); assert.match(await p.textContent('#advice'), /without its queen/)
+await typeMove('e4'); await p.waitForFunction(() => staunton.game().ply === 2 && staunton.game().playersTurn, null, { timeout: 90000 })
+await p.screenshot({ path: '.shots/e-chessteacher-odds.png' })
+step('chess teacher: a game without the computer’s queen, which it answers')
 }
 
 if (plays('chessteacherphone')) {
@@ -1669,7 +1676,8 @@ await p.screenshot({ path: '.shots/e-chessteacher-phone-steps.png' })
 assert.equal(await p.textContent('#teacher-start'), 'Go on'); await p.click('#teacher-start'); await chessCurtain(); await chessTask('puzzle'); await p.waitForFunction(() => !document.querySelector('#course-show').disabled)
 assert.deepEqual(await card(), was); await chessShown(); await p.click('#course-next')
 step('chess teacher on a phone: a page loaded again goes on with the step')
-await chessSkipTo('game'); assert.equal(await p.evaluate(() => staunton.game().settings.pawns), 'gentle'); await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-chessteacher-phone-game.png' })
+await chessSkipTo('game'); assert.deepEqual(await p.evaluate(() => [staunton.game().settings.pawns, staunton.game().chess.fen().split(' ')[0]]), ['gentle', '4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3']);
+await p.click('#panel-toggle'); await typeMove('e4'); await p.waitForFunction(() => staunton.game().ply === 2, null, { timeout: 30000 }); await p.click('#panel-toggle'); await p.waitForTimeout(500); await p.screenshot({ path: '.shots/e-chessteacher-phone-game.png' })
 await p.evaluate(() => document.querySelector('#teacher-on').click()); await p.click('#teacher-skip'); await p.waitForTimeout(300); assert.match(await p.textContent('#teacher-start'), /Next session/)
 await p.click('#teacher-game'); await p.waitForFunction(() => staunton.game().history.map((m) => m.lan).join() === 'e2e4,e7e5' && !staunton.game().settings.taught); assert.equal(await p.isVisible('#course'), false)
 step('chess teacher on a phone: the player’s own game waits through the session'); await p.close()

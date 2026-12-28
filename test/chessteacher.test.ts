@@ -8,6 +8,7 @@ import { BOOKS } from '../src/course'
 import { ENDGAMES } from '../src/endgames'
 import { Game } from '../src/game'
 import { oddsOf } from '../src/odds'
+import { PAWNS_START } from '../src/pawns'
 import { stageOf } from '../src/puzzles'
 import { forkOf, mateLooming } from '../src/reasons'
 import { noted, onward, over, sits, tally, taskOf } from '../src/sessions'
@@ -62,6 +63,11 @@ describe('the exercises', () => {
       expect(drillWhy(d), d.id).toMatch(/ is right\. (It|The) .+\.$/)
       if (/^mate/.test(kind)) expect(c.isCheckmate(), d.id).toBe(true)
     }
+  })
+  test('another mate than the one in the list is as right, and named', () => {
+    const d = { id: 'x', kind: 'mate1' as const, fen: '7k/8/5KQ1/8/8/8/8/8 b - - 0 1', line: ['h8h7', 'g6g7'] }
+    const c = new Chess('8/8/5KQ1/8/8/8/8/7k w - - 0 1')
+    expect(drillWhy(d, { ...c.moves({ verbose: true })[0], lan: 'g6h6', san: 'Qh6#' } as never)).toBe('Qh6# is right. It is checkmate.')
   })
   test('show what they are about', () => {
     const first = (kind: DrillKind) =>
@@ -145,6 +151,11 @@ describe('sessions', () => {
 })
 
 describe('the game of a session', () => {
+  test('of pawns has only pawns and kings on the board', () => {
+    const { settings } = chessGame({ pawns: 'gentle' }, newcomer('first'), 'a/1')
+    expect(new Game(settings).opening().fen()).toBe(PAWNS_START)
+    expect(settings).toMatchObject({ pawns: 'gentle', player: 'w', taught: 'a/1' })
+  })
   test('begins without a queen for new players, who have White', () => {
     const { settings, said } = chessGame('game', newcomer('first'), 'a/1', () => 0.9)
     expect(settings).toMatchObject({ elo: 600, player: 'w', coach: 'why', taught: 'a/1' })

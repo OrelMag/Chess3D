@@ -11,7 +11,7 @@ import { ENDGAMES } from './endgames'
 import type { Settings } from './game'
 import { oddsStart, type ManOdds } from './odds'
 import { OPENINGS } from './training'
-import type { PawnLevel } from './pawns'
+import { PAWNS_START, type PawnLevel } from './pawns'
 import { goodOf, mateLooming } from './reasons'
 import { isObject, mergeKept, newId, nextIn, pick, readKept, settledIn, some, type Kept, type SessionOf, type Step, type TopicOf } from './sessions'
 
@@ -383,8 +383,9 @@ export const DRILL_SAID: Record<DrillKind, { title: string; ask: string }> = {
   rooks: { title: 'A rook ending', ask: 'Rooks and pawns. Find the move that decides.' },
   pawns: { title: 'A pawn ending', ask: 'Only one move is right here. Count before you play.' },
 }
-/** What the first move of an exercise was good for, said once it is solved. */
-export function drillWhy(d: Drill): string {
+/** What the first move of an exercise was good for, said once it is solved. `played` is the player's first move, as another mate is as good. */
+export function drillWhy(d: Drill, played?: Move): string {
+  if (played && played.lan !== d.line[1]) return `${played.san} is right. It is checkmate.`
   const c = new Chess(d.fen)
   const [last, ...line] = d.line.map((m): Move => c.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] }))
   const mate = d.kind === 'hold' && mateLooming(line[0].before)
@@ -439,7 +440,7 @@ export function chessSession(t: ChessTeaching, topic: ChessTopic, again: boolean
 
 /** The game of a session, with the task it is. New players have White; later the colours change by chance. */
 export function chessGame(play: ChessPlay, { stage, step }: ChessTeaching, mark: string, random = Math.random): { settings: Settings; said: string } {
-  if (play !== 'game') return { settings: { elo: 600, playerElo: 600, player: 'w', time: null, pawns: play.pawns, taught: mark }, said: 'Now the game of pawns: whoever brings a pawn across first wins.' }
+  if (play !== 'game') return { settings: { elo: 600, playerElo: 600, player: 'w', time: null, start: PAWNS_START, pawns: play.pawns, taught: mark }, said: 'Now the game of pawns: whoever brings a pawn across first wins.' }
   const { elo, without } = STEPS[step]
   const player = stage === 'first' || random() < 0.5 ? 'w' : 'b'
   const start = without && oddsStart(without, player === 'w' ? 'b' : 'w')
