@@ -183,7 +183,7 @@ export class FlatTable extends GoOnly {
   }
   /** the photographs, if they show the board as it is seen now: it makes way for the card beside it, and they do not */
   private get pictured() {
-    return this.pictures && this.pictures.size === this.goban.size && !this.stage.inset() && !(this.turned && this.goban.labels) && this.stage.atSeat ? this.pictures : null
+    return this.pictures && this.pictures.size === this.goban.size && !this.stage.inset() && !this.stage.lowered && !(this.turned && this.goban.labels) && this.stage.atSeat ? this.pictures : null
   }
   /** the point of the photographs that stands for point `p` */
   private seen = (p: number) => (this.turned ? this.goban.size ** 2 - 1 - p : p)

@@ -12,7 +12,8 @@ const side = at('G4 H4 H3 J4')
  * A network of rules for White's move 4 after E5 C3 G7: G5 makes the right side White's, anything else leaves it to
  * Black. `holds` false: the end of every line says otherwise than the first look.
  */
-function network(holds = true) {
+function network(holds = true, size: 9 | 13 = 9) {
+  const board = new Go({ ...settings, size })
   const looks: string[] = []
   const think = async (go: Go): Promise<Reading> => {
     looks.push(go.moves.join(' '))
@@ -22,9 +23,9 @@ function network(holds = true) {
     const owner = (white ? -0.9 : 0.9) * (early || holds ? 1 : -1)
     const lead = (white ? -3 : 3) * (early || holds ? 1 : -1)
     const s = go.turn === 'b' ? 1 : -1
-    const own = new Float32Array(81)
-    for (const p of side) own[p] = s * owner
-    const free = Array.from({ length: 81 }, (_, p) => p).find((p) => go.legal(p))!
+    const own = new Float32Array(size ** 2)
+    for (const p of ['G4', 'H4', 'H3', 'J4']) own[board.parse(p)!] = s * owner
+    const free = Array.from({ length: size ** 2 }, (_, p) => p).find((p) => go.legal(p))!
     const move = go.moves.length === 3 ? go.parse('G5')! : free
     return { moves: [{ move, p: 0.9 }], win: 0.5 + s * lead * 0.1, lead: s * lead, ownership: own }
   }
@@ -142,18 +143,23 @@ describe('why a move of go is good or costly', () => {
   })
 
   it('looks further for a reason where a stronger network can confirm it, and tells none that it denies', async () => {
-    const { think } = network()
+    const large: GoSettings = { ...settings, size: 13 }
+    const { think } = network(true, 13)
     // at the first look the right side only leans; it is settled at the end of the lines
     const leaning = async (go: Go) => {
       const r = await think(go)
       return go.moves.length <= 4 ? { ...r, ownership: r.ownership.map((x) => x * 0.2) } : r
     }
-    expect(await new WhyReader(settings, leaning, () => 12).why([...start, 'B2'])).toMatchObject({ kind: null })
-    expect(await new WhyReader(settings, leaning, () => 12, () => network().think).why([...start, 'B2'])).toMatchObject({ kind: 'area' })
-    expect(await new WhyReader(settings, leaning, () => 12, () => network(false).think).why([...start, 'B2'])).toMatchObject({ kind: null, label: 'blunder' })
+    expect(await new WhyReader(large, leaning, () => 12).why([...start, 'B2'])).toMatchObject({ kind: null })
+    expect(await new WhyReader(large, leaning, () => 12, () => network(true, 13).think).why([...start, 'B2'])).toMatchObject({ kind: 'area' })
+    expect(await new WhyReader(large, leaning, () => 12, () => network(false, 13).think).why([...start, 'B2'])).toMatchObject({ kind: null, label: 'blunder' })
+    // not on 9×9, where what was found so held less often
+    const small = network().think
+    const leans = async (go: Go) => ((r) => (go.moves.length <= 4 ? { ...r, ownership: r.ownership.map((x) => x * 0.2) } : r))(await small(go))
+    expect(await new WhyReader(settings, leans, () => 12, () => small).why([...start, 'B2'])).toMatchObject({ kind: null })
     // what the first look finds is held to it too
-    expect(await new WhyReader(settings, think, () => 12, () => network(false).think).why([...start, 'B2'])).toMatchObject({ kind: null })
-    expect(await new WhyReader(settings, leaning, () => 12, () => () => Promise.reject(new Error('gone'))).why([...start, 'B2'])).toMatchObject({ kind: null })
+    expect(await new WhyReader(large, think, () => 12, () => network(false, 13).think).why([...start, 'B2'])).toMatchObject({ kind: null })
+    expect(await new WhyReader(large, leaning, () => 12, () => () => Promise.reject(new Error('gone'))).why([...start, 'B2'])).toMatchObject({ kind: null })
   })
 
   it('stops on a large board for the chances or a big loss', () => {

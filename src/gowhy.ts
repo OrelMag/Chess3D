@@ -340,7 +340,7 @@ export class WhyReader {
     const [won, points, later] = [chances(good) - chances(other), s * (good.first.lead - other.first.lead), s * (good.last.lead - other.last.lead)]
     if (judgeGo(points, won) === 'good' || later < 1) return null
     // of the questions that KataGo found to be about less than a point, each was about fewer points or chances than this
-    if (won < 0.1 && Math.min(points, later) < 2.5) return null
+    if (won < 0.1 && Math.min(points, later) < 3) return null
     // as for a costly move: not about stones that play never comes near
     const changed = between(go, go.turn, good, other)
     const found = changed && reached(go, changed.points, [best, go.name(usual), ...other.moves.slice(0, SHOWN)]) ? changed : null
@@ -418,8 +418,8 @@ export class WhyReader {
         const judge = this.judge()
         let changed: Changed | null = null
         if (judge) {
-          // more is looked for where it can be confirmed; a network that fails leaves only the cost
-          const wide = changes(go, colour, rival, played, true).map((c) => c.found).find(near)
+          // on the larger boards more is looked for where it can be confirmed: on 9×9 what it found held less often. A network that fails leaves only the cost
+          const wide = changes(go, colour, rival, played, go.size > 9).map((c) => c.found).find(near)
           if (wide) changed = await this.confirmed(judge, colour, [...earlier, best], moves, wide).catch(() => null)
         } else {
           const c = between(go, colour, rival, played)

@@ -5623,16 +5623,29 @@ function besideCard(): number {
   if (portraying || siteTesting || !matchMedia('(max-height: 560px) and (orientation: landscape)').matches) return 0
   const due = go ? coachable(go) || !!tryingHere(go) : started && (chessCoach.here(game) || !!tryingMove())
   // the card ends where the button Menu does, which keeps clear of the notch
-  return due ? 236 + 16 + innerWidth - $('panel-toggle').getBoundingClientRect().right : 0
+  return due ? 236 + 16 + innerWidth - ($('panel-toggle').getBoundingClientRect().right || innerWidth - 16) : 0
+}
+/** How far down the coach's card reaches on an upright phone. On most there is room for it over the board. */
+function overCard(): number {
+  if (portraying || siteTesting || !matchMedia('(max-width: 820px) and (orientation: portrait)').matches) return 0
+  const card = [$('coach'), $('trying')].find((c) => !c.hidden)
+  return card ? Math.round(card.getBoundingClientRect().bottom) : 0
 }
 let strip = 0
-/** Has the board make way, or takes the room back. */
+let covered = 0
+/** Has the board make way for the card, or take the room back. */
 function tendStrip() {
-  if (table && !posing && table.stage.inset() !== strip) lookFrom(above)
+  if (!table || posing) return
+  if (table.stage.inset() !== strip) lookFrom(above)
+  else if (overCard() !== covered) {
+    covered = overCard()
+    table.stage.makeWay(performance.now())
+  }
 }
 function lookFrom(top: boolean, animate = true) {
   above = top
   strip = table.stage.inset()
+  covered = overCard()
   // in 2D there is one view, and the button brings it back after the board was slid and zoomed
   button('top').textContent = planned() ? 'Whole board' : above ? 'Seat view' : 'Top view'
   table.stage.view(side, above ? 'top' : 'seat', performance.now(), animate)
@@ -7350,10 +7363,11 @@ async function open(target: Go | null, then?: () => void) {
   table.onframe = placeBadge
   table.pieces.onland = (p, hard) => knock((table.pieces.design.size[p.type].h - 0.8) / 0.95, hard ? 1 : 0.4)
   table.stage.inset = () => (matchMedia('(max-width: 820px), (max-height: 560px)').matches ? besideCard() : 252)
+  table.stage.over = overCard
   table.stage.resize()
   // The go bowls stand by the shape of the picture. The window's own resize event comes before the stage has taken the new
   // shape; this observer, made after the stage's, is told after it.
-  new ResizeObserver(() => go && !posing && showGo(false)).observe($('scene'))
+  new ResizeObserver(() => !posing && (go ? showGo(false) : tendStrip())).observe($('scene'))
   // there is room beside the network for every pixel the screen has: the player wants the board crisp, whatever the network does
   if (page === 'full' && besideScene() && !siteTesting) table.stage.keepSharp()
   table.stage.setSoft(prefs.soft)

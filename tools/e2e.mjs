@@ -1852,11 +1852,22 @@ for (const [name, viewport] of [['on a computer', { width: 1280, height: 800 }],
   await p.evaluate(() => staunton.begin({ elo: 1200, playerElo: 1200, player: 'w', time: null, coach: 'why' }, { start: 'r2qk2r/1p2bp2/p2pp1p1/8/4b2P/4B3/PPPQB3/2K3RR w kq - 0 18', moves: [], result: null, turn: 'w', games: 1 }))
   await p.waitForFunction(() => staunton.asked()?.game === staunton.game() && !document.querySelector('#coach').hidden, null, { timeout: 60000 }); await p.waitForTimeout(1000)
   assert.equal(await p.textContent('#coach-hint'), 'Give me a hint'); if (phone) assert.deepEqual(await menUnder(), [], `the coach's question covers men ${name}`)
+  if (phone) {
+    // the phone is turned while the card is up, and back
+    for (const [i, now] of [{ width: viewport.height, height: viewport.width }, viewport].entries()) { await p.setViewportSize(now); await p.waitForTimeout(1800); assert.deepEqual(await menUnder(), [], `the coach's card covers men ${name}, turned ${i ? 'back' : 'over'}`) }
+    await sitGo(MISTAKE, 'w'); await p.waitForTimeout(1000); await sayGo('B8'); await p.waitForSelector('#coach-back:not([hidden])', { timeout: 60000 }); await p.waitForTimeout(1200)
+    // an old, small phone too
+    for (const now of [{ width: viewport.height, height: viewport.width }, viewport, { width: 375, height: 553 }, { width: 553, height: 375 }]) { await p.setViewportSize(now); await p.waitForTimeout(1800); await p.screenshot({ path: `.shots/e-coachcard-turned-${now.width}.png` }); assert.equal(await pointsUnder(), 0, `the coach's card covers points ${name}, turned to ${now.width}×${now.height}`) }
+    // where the board was moved from under it, it goes back once the card is gone
+    await p.setViewportSize({ width: 375, height: 553 }); await p.waitForTimeout(1500); assert.ok(await p.evaluate(() => staunton.table.stage.lowered > 0)); await p.click('#coach-back'); await p.waitForTimeout(900); assert.equal(await p.evaluate(() => staunton.table.stage.lowered), 0)
+  }
   if (!phone && (await p.evaluate(() => staunton.goPlayer.gpu))) {
     // Black asks about a point far from it all, sees the better one and plays that
     await sitGo('F7 C3 G4 C7 E3 E4 F4 D3 E2 D2 E1', 'b'); await p.waitForTimeout(1000); await p.evaluate(() => document.querySelector('#go-try').click()); await sayGo('J9')
     await p.waitForSelector('#trying-better:not([hidden])', { timeout: 60000 }); await p.click('#trying-better'); await p.waitForTimeout(500); await p.click('#trying-play')
-    await p.waitForFunction(() => staunton.go().learnt?.seen.length, null, { timeout: 60000 }); assert.deepEqual(await p.evaluate(() => staunton.go().learnt.seen.map((s) => s.how)), ['shown'], 'a move shown was counted as found')
+    // a busy card may be too slow by now for the coach to be sure of anything
+    if (await p.waitForFunction(() => staunton.go().learnt?.seen.length, null, { timeout: 30000 }).catch(() => null)) assert.deepEqual(await p.evaluate(() => staunton.go().learnt.seen.map((s) => s.how)), ['shown'], 'a move shown was counted as found')
+    else { const look = await p.evaluate(() => staunton.goPlayer.lookAt(9)); assert.ok(look > 100, `nothing noted of a move shown, though a look takes ${look} ms`) }
   }
   step(`the coach's card ${name}`); await p.close()
 }

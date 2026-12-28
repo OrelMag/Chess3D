@@ -18,6 +18,10 @@ export abstract class View {
   protected posing: { position: Vector3; target: Vector3; aspect: number } | null = null
   /** CSS pixels at the right covered by the panel; the board is centred in the rest */
   inset: () => number = () => 0
+  /** CSS pixels at the top covered by a card on an upright phone: a board that reaches under it is moved down, as far as there is room */
+  over: () => number = () => 0
+  /** how far it was moved, as a share of the picture's height */
+  lowered = 0
   /** half the width and depth of a board other than the chess board, which the view then fits instead */
   protected field: { x: number; z: number; h: number } | null = null
   /** Fits the view to another board from now on (half its width and depth, and its height), or to the chess board with null; the next view makes room. */
@@ -119,7 +123,11 @@ export abstract class View {
       else near = d
     }
     const { left, right, top, bottom } = this.spread(far, polar, azimuth)
-    return { distance: far, lean: new Vector2(this.also.length ? (left + right) / 4 : 0, middling ? -(top + bottom) / 4 : 0) }
+    const h = this.canvas.clientHeight
+    const by = Math.max(0, Math.min(this.over() - ((1 - top) / 2) * h, ((1 + bottom) / 2) * h - 4)) / h
+    // a card on the board's far edge alone hides no point, and does not move it
+    this.lowered = by > 0.06 ? by : 0
+    return { distance: far, lean: new Vector2(this.also.length ? (left + right) / 4 : 0, (middling ? -(top + bottom) / 4 : 0) - this.lowered) }
   }
   /** shares of the picture's width and height by which it leans; see `fit` */
   protected lean = new Vector2()
@@ -148,6 +156,14 @@ export abstract class View {
     while (to.z - from.z > Math.PI) to.z -= 2 * Math.PI
     while (to.z - from.z < -Math.PI) to.z += 2 * Math.PI
     this.glide = { from, to, start: now, length: 900, leanFrom: this.lean, leanTo: lean, aimFrom: this.controls.target.clone(), aimTo: aim }
+  }
+  /** Moves the board out from under a card, or back, and leaves the view as the player has it. */
+  makeWay(now: number) {
+    if (this.posing || this.near) return
+    const from = new Vector3(this.controls.getDistance(), this.controls.getPolarAngle(), this.controls.getAzimuthalAngle())
+    const to = this.glide?.to ?? from.clone()
+    const { lean } = this.fit(to.y, to.z)
+    this.glide = { from, to, start: now, length: 500, leanFrom: this.lean, leanTo: lean, aimFrom: this.controls.target.clone(), aimTo: this.glide?.aimTo ?? this.controls.target.clone() }
   }
   protected near: { x: number; z: number; share: number } | null = null
   /** Looks at a part of the board from now on, about a point and from a share of the distance, or at all of it with null; the next view goes there. */
